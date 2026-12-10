@@ -223,8 +223,11 @@ public final class ReplayHarness {
             BigDecimal rowParts = BigDecimal.ZERO;
             for (Map<String, String> pp
                     : parts.getOrDefault(woId, List.of())) {
-                rowParts = rowParts.add(Money.product(num(pp, "Quantity"),
-                        num(pp, "Price")));
+                // EXACT product (no per-line rounding): a 2-decimal legacy
+                // header is within 0.0099 of the exact sum under any
+                // rounding mode; larger gaps are line/header drift
+                rowParts = rowParts.add(num(pp, "Quantity")
+                        .multiply(num(pp, "Price")));
             }
             // parts tolerance 0.01: a truncating legacy header always
             // differs from the exact line sum by < 0.01; anything larger
@@ -266,8 +269,9 @@ public final class ReplayHarness {
                 BigDecimal exact = BigDecimal.ZERO;
                 for (Map<String, String> pp
                         : parts.getOrDefault(woId, List.of())) {
-                    exact = exact.add(Money.product(num(pp, "Quantity"),
-                            num(pp, "Price")));
+                    // EXACT product: legacy truncates the exact line sum
+                    exact = exact.add(num(pp, "Quantity")
+                            .multiply(num(pp, "Price")));
                 }
                 BigDecimal trunc = exact.setScale(2,
                         java.math.RoundingMode.DOWN);
