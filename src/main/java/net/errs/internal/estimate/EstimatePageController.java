@@ -1,0 +1,125 @@
+package net.errs.internal.estimate;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import net.errs.common.engine.EngineHolder;
+import net.errs.common.nav.NavItem;
+import net.errs.common.nav.NavMenu;
+import net.errs.common.nav.NavMenuContributor;
+import net.errs.engine.ErrsException;
+import net.errs.engine.estimate.EstimateService;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/** Quick Estimates pages (legacy Work Orders/Estimates menu). */
+@Controller
+public class EstimatePageController implements NavMenuContributor {
+
+    private final EstimateViewService view;
+    private final net.errs.internal.workorder.WorkOrderViewService wos;
+    private final EngineHolder engines;
+
+    public EstimatePageController(EstimateViewService view,
+                                  net.errs.internal.workorder
+                                          .WorkOrderViewService wos,
+                                  EngineHolder engines) {
+        this.view = view;
+        this.wos = wos;
+        this.engines = engines;
+    }
+
+    @Override
+    public NavMenu menu() {
+        return new NavMenu("Work Orders/Estimates", List.of(
+                new NavItem("Quick Estimates", "/estimates"),
+                new NavItem("New Estimate", "/estimates/new")));
+    }
+
+    @GetMapping("/estimates")
+    public String list(@RequestParam(required = false) String q,
+                       Model model) {
+        model.addAttribute("rows", view.list(q, 200));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("title", "Quick Estimates");
+        return "internal/pages/estimate/list";
+    }
+
+    @GetMapping("/estimates/new")
+    public String form(@RequestParam(required = false) String q,
+                       Model model) {
+        model.addAttribute("nextNumber", view.nextEstimateNumber());
+        model.addAttribute("customers",
+                wos.customerSearch(q, 50));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("title", "New Estimate");
+        return "internal/pages/estimate/new";
+    }
+
+    @PostMapping("/estimates")
+    public String create(@RequestParam Map<String, String> form) {
+        EstimateService est = engines.engine().estimates();
+        long id = est.createEstimate(
+                form.getOrDefault("estimateNumber",
+                        view.nextEstimateNumber()),
+                Long.parseLong(form.get("customerId")),
+                form.get("assetId") == null || form.get("assetId").isBlank()
+                        ? null : Long.parseLong(form.get("assetId")),
+                form.get("problem"),
+                form.get("validUntil") == null
+                        || form.get("validUntil").isBlank()
+                        ? null : LocalDate.parse(form.get("validUntil")));
+        return "redirect:/estimates/" + id;
+    }
+
+    @GetMapping("/estimates/{id}")
+    public String detail(@PathVariable long id, Model model) {
+        view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("employees", wos.employees());
+        model.addAttribute("parts", wos.partSearch("", 20));
+        model.addAttribute("title", "Estimate " + id);
+        return "internal/pages/estimate/detail";
+    }
+
+    @PostMapping("/estimates/{id}/lines")
+    public String addLine(@PathVariable long id,
+                          @RequestParam Map<String, String> form) {
+        engines.engine().estimates().addLine(id,
+                new EstimateService.Line(
+                        form.get("kind"),
+                        blankId(form.get("partId")),
+                        blankId(form.get("laborCodeId")),
+                        form.get("description"),
+                        new java.math.BigDecimal(form.get("quantity")),
+                        new java.math.BigDecimal(form.get("unitPrice")),
+                        Boolean.parseBoolean(form.get("taxable"))));
+        return "redirect:/estimates/" + id;
+    }
+
+    @PostMapping("/estimates/{id}/convert")
+    public String convert(@PathVariable long id,
+                          @RequestParam Map<String, String> form) {
+        long woId = engines.engine().estimates().convertToWo(id,
+                form.getOrDefault("woNumber", wos.nextWoNumber()),
+                blankId(form.get("employeeId")),
+                form.get("taxRate") == null || form.get("taxRate").isBlank()
+                        ? null : new java.math.BigDecimal(
+                                form.get("taxRate")));
+        return "redirect:/workorders/" + woId;
+    }
+
+    @GetMapping("/estimates/{id}/print")
+    public String print(@PathVariable long id, Model model) {
+        view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("title", "Estimate Print");
+        return "internal/pages/estimate/print";
+    }
+
+    private static Long blankId(String s) {
+        return s == null || s.isBlank() ? null : Long.parseLong(s.trim());
+    }
+}

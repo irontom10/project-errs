@@ -1,0 +1,100 @@
+package net.errs.engine;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.util.Map;
+import net.errs.internal.customer.CustomerService;
+import net.errs.internal.estimate.EstimateViewService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
+
+/** Quick Estimates lifecycle: create, lines, engine-computed totals,
+ *  conversion to a work order (single, idempotent), validation. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("dev")
+class EngineEstimateTest {
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    ObjectMapper mapper;
+    @Autowired
+    CustomerService customers;
+    @Autowired
+    EstimateViewService view;
+    @Autowired
+    net.errs.common.engine.EngineHolder engines;
+
+    private long newCustomer() {
+        return customers.create(Map.of(
+                "customerKind", "business",
+                "companyName", "EST TEST " + System.nanoTime()));
+    }
+
+    private MvcResult call(String url, Object body, int expected)
+            throws Exception {
+        return mvc.perform(post(url)
+                .contentType("application/json")
+                .content(mapper.writeValueAsString(body)))
+                .andExpect(status().is(expected))
+                .andReturn();
+    }
+
+    @Test
+    void createLinesAndConvert() throws Exception {
+        long cust = newCustomer();
+        MvcResult created = call("/api/v1/estimates",
+                Map.of("customerId", String.valueOf(cust),
+                        "problem", "test problem"), 200);
+        long estId = Long.parseLong(created.getResponse()
+                .getContentAsString().replaceAll("\\D+", ""));
+
+        call("/api/v1/estimates/" + estId + "/lines",
+                Map.of("kind", "labor", "description", "diag",
+                        "quantity", "2", "unitPrice", "50",
+                        "taxable", "true"), 200);
+        call("/api/v1/estimates/" + estId + "/lines",
+                Map.of("kind", "part", "description", "filter",
+                        "quantity", "1", "unitPrice", "19.99",
+                        "taxable", "true"), 200);
+
+        var detail = view.detail(estId);
+        assertEquals(0, ((java.math.BigDecimal) detail.get("total"))
+                .compareTo(new java.math.BigDecimal("119.99")));
+
+        MvcResult conv = call("/api/v1/estimates/" + estId + "/convert",
+                Map.of("woNumber", "ESTWO-" + System.nanoTime()), 200);
+        long woId = Long.parseLong(conv.getResponse().getContentAsString()
+                .replaceAll("\\D+", ""));
+        assertTrue(woId > 0);
+        // converting twice is rejected (estimate no longer draft/sent)
+        call("/api/v1/estimates/" + estId + "/convert",
+                Map.of("woNumber", "ESTWO2-" + System.nanoTime()), 409);
+    }
+
+    @Test
+    void invalidLineRejected() throws Exception {
+        long estId = Long.parseLong(call("/api/v1/estimates",
+                Map.of("customerId", String.valueOf(newCustomer())),
+                200).getResponse().getContentAsString()
+                .replaceAll("\\D+", ""));
+        call("/api/v1/estimates/" + estId + "/lines",
+                Map.of("kind", "labor", "description", "bad",
+                        "quantity", "-1", "unitPrice", "50",
+                        "taxable", "false"), 400);
+    }
+
+    @Test
+    void importedHistoricalEstimatesReadable() {
+        assertTrue(view.list("", 5).size() <= 5);
+    }
+}
