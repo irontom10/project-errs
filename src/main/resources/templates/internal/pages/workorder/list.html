@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Work Orders')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${title})}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" th:action="@{/workorders}"
+              th:if="${mode == 'open'}"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Find #:</label>
+          <input class="a2k-input" style="width:120px" name="q"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <form method="get" th:action="@{/workorders/closed}"
+              th:if="${mode == 'closed'}"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">#:</label>
+          <input class="a2k-input" style="width:100px" name="q"
+                 th:value="${q}"/>
+          <label class="a2k-label">From:</label>
+          <input class="a2k-input" style="width:110px" name="from"
+                 th:value="${from}" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">To:</label>
+          <input class="a2k-input" style="width:110px" name="to"
+                 th:value="${to}" placeholder="YYYY-MM-DD"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/workorders/new}">New Work Order</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>WO #</th><th>Status</th><th>Customer</th>
+              <th>Vehicle</th><th>Received</th><th>Total</th>
+              <th>Complaint</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td class="num">
+                <a class="a2k-link" th:href="@{/workorders/{id}(id=${r.id})}"
+                   th:text="${r.number}">1</a></td>
+              <td th:text="${r.status}">open</td>
+              <td th:text="${r.customer}">c</td>
+              <td th:text="${r.vehicle}">v</td>
+              <td th:text="${r.received}">r</td>
+              <td class="num" th:text="${r.total}">0.00</td>
+              <td th:text="${r.complaint}">x</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="7" class="a2k-center">No work orders.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

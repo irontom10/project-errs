@@ -1,0 +1,205 @@
+package net.errs.internal.workorder;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import net.errs.common.engine.EngineHolder;
+import net.errs.common.nav.NavItem;
+import net.errs.common.nav.NavMenu;
+import net.errs.common.nav.NavMenuContributor;
+import net.errs.engine.ErrsException;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/** Work Orders / Estimates pages (legacy Work Orders/Estimates menu). */
+@Controller
+public class WorkOrderPageController implements NavMenuContributor {
+
+    private final WorkOrderViewService view;
+    private final EngineHolder engines;
+
+    public WorkOrderPageController(WorkOrderViewService view,
+                                   EngineHolder engines) {
+        this.view = view;
+        this.engines = engines;
+    }
+
+    @Override
+    public NavMenu menu() {
+        return new NavMenu("Work Orders/Estimates", List.of(
+                new NavItem("Open Workorders", "/workorders"),
+                new NavItem("Closed Workorders", "/workorders/closed"),
+                new NavItem("New Work Order", "/workorders/new"),
+                new NavItem("Quick Estimates", "/estimates")));
+    }
+
+    @GetMapping("/workorders")
+    public String open(@RequestParam(required = false) String q,
+                       Model model) {
+        model.addAttribute("mode", "open");
+        model.addAttribute("rows", view.openList(q, 200));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("title", "Open Workorders");
+        return "internal/pages/workorder/list";
+    }
+
+    @GetMapping("/workorders/closed")
+    public String closed(@RequestParam(required = false) String q,
+                         @RequestParam(required = false) String from,
+                         @RequestParam(required = false) String to,
+                         Model model) {
+        model.addAttribute("mode", "closed");
+        model.addAttribute("rows",
+                view.closedList(q, from, to, 500));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("from", from == null ? "" : from);
+        model.addAttribute("to", to == null ? "" : to);
+        model.addAttribute("title", "Closed Workorders");
+        return "internal/pages/workorder/list";
+    }
+
+    @GetMapping("/workorders/new")
+    public String wizard(@RequestParam(required = false) String q,
+                         @RequestParam(required = false) Long customerId,
+                         Model model) {
+        model.addAttribute("nextNumber", view.nextWoNumber());
+        model.addAttribute("customers", view.customerSearch(q, 50));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("customerId", customerId);
+        if (customerId != null) {
+            model.addAttribute("vehicles", view.vehiclesOf(customerId));
+        }
+        model.addAttribute("employees", view.employees());
+        model.addAttribute("title", "New Work Order");
+        return "internal/pages/workorder/new";
+    }
+
+    @PostMapping("/workorders")
+    public String create(@RequestParam Map<String, String> form) {
+        long id = engines.engine().workOrders().createWo(
+                form.getOrDefault("woNumber", view.nextWoNumber()),
+                Long.parseLong(form.get("customerId")),
+                form.get("assetId") == null || form.get("assetId").isBlank()
+                        ? null : Long.parseLong(form.get("assetId")),
+                form.get("employeeId") == null
+                        || form.get("employeeId").isBlank()
+                        ? null : Long.parseLong(form.get("employeeId")),
+                form.get("taxRate") == null || form.get("taxRate").isBlank()
+                        ? null : new BigDecimal(form.get("taxRate")),
+                Boolean.parseBoolean(form.get("taxExempt")),
+                form.get("complaint"), null);
+        return "redirect:/workorders/" + id;
+    }
+
+    @GetMapping("/workorders/{id}")
+    public String detail(@PathVariable long id, Model model) {
+        view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("terms", view.terms());
+        model.addAttribute("employees", view.employees());
+        model.addAttribute("parts", view.partSearch("", 20));
+        model.addAttribute("title", "Work Order " + id);
+        return "internal/pages/workorder/detail";
+    }
+
+    @PostMapping("/workorders/{id}/labor")
+    public String addLabor(@PathVariable long id,
+                           @RequestParam Map<String, String> form) {
+        engines.engine().workOrders().addLabor(id,
+                form.get("description"), new BigDecimal(form.get("hours")),
+                new BigDecimal(form.get("rate")),
+                Boolean.parseBoolean(form.get("taxable")),
+                form.get("laborCodeId") == null
+                        || form.get("laborCodeId").isBlank()
+                        ? null : Long.parseLong(form.get("laborCodeId")),
+                form.get("employeeId") == null
+                        || form.get("employeeId").isBlank()
+                        ? null : Long.parseLong(form.get("employeeId")),
+                Boolean.parseBoolean(form.get("warranty")));
+        return "redirect:/workorders/" + id;
+    }
+
+    @PostMapping("/workorders/{id}/parts")
+    public String addPart(@PathVariable long id,
+                          @RequestParam Map<String, String> form) {
+        engines.engine().workOrders().addPart(id,
+                blankId(form.get("partId")), blankId(form.get("vendorId")),
+                form.get("description"),
+                new BigDecimal(form.get("quantity")),
+                new BigDecimal(form.get("unitPrice")),
+                form.get("unitCost") == null || form.get("unitCost").isBlank()
+                        ? null : new BigDecimal(form.get("unitCost")),
+                null, null, null,
+                Boolean.parseBoolean(form.get("taxable")),
+                Boolean.parseBoolean(form.get("warranty")));
+        return "redirect:/workorders/" + id;
+    }
+
+    @PostMapping("/workorders/{id}/sublets")
+    public String addSublet(@PathVariable long id,
+                            @RequestParam Map<String, String> form) {
+        engines.engine().workOrders().addSublet(id,
+                blankId(form.get("vendorId")), form.get("description"),
+                new BigDecimal(form.get("salePrice")),
+                new BigDecimal(form.get("cost")),
+                Boolean.parseBoolean(form.get("taxable")));
+        return "redirect:/workorders/" + id;
+    }
+
+    @PostMapping("/workorders/{id}/charges")
+    public String addCharge(@PathVariable long id,
+                            @RequestParam Map<String, String> form) {
+        engines.engine().workOrders().addCharge(id, form.get("kind"),
+                form.get("description"), new BigDecimal(form.get("amount")),
+                Boolean.parseBoolean(form.get("taxable")));
+        return "redirect:/workorders/" + id;
+    }
+
+    @PostMapping("/workorders/{id}/complete")
+    public String complete(@PathVariable long id,
+                           @RequestParam Map<String, String> form) {
+        String terms = form.get("terms");
+        boolean toAr = "13".equals(terms); // legacy T5: terms 13 -> AR
+        engines.engine().workOrders().complete(id, toAr,
+                form.getOrDefault("method", "CASH"), terms);
+        return "redirect:/workorders/" + id;
+    }
+
+    @PostMapping("/workorders/{id}/reopen")
+    public String reopen(@PathVariable long id,
+                         @RequestParam String reason) {
+        engines.engine().workOrders().reopen(id, reason);
+        return "redirect:/workorders/" + id;
+    }
+
+    @PostMapping("/workorders/{id}/reclose")
+    public String reclose(@PathVariable long id,
+                          @RequestParam Map<String, String> form) {
+        int seq = view.invoiceCount(id) + 1;
+        String terms = form.get("terms");
+        engines.engine().workOrders().reclose(id, "13".equals(terms),
+                form.getOrDefault("method", "CASH"), terms, seq);
+        return "redirect:/workorders/" + id;
+    }
+
+    @PostMapping("/workorders/{id}/delete")
+    public String delete(@PathVariable long id,
+                         @RequestParam String reason) {
+        engines.engine().workOrders().deleteOpen(id, reason);
+        return "redirect:/workorders";
+    }
+
+    @GetMapping("/workorders/{id}/invoice")
+    public String invoice(@PathVariable long id, Model model) {
+        view.invoice(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("title", "Invoice");
+        return "internal/pages/workorder/invoice";
+    }
+
+    private static Long blankId(String s) {
+        return s == null || s.isBlank() ? null : Long.parseLong(s.trim());
+    }
+}

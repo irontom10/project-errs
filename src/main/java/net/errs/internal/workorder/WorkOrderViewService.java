@@ -1,0 +1,340 @@
+package net.errs.internal.workorder;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.sql.DataSource;
+import net.errs.engine.EngineDb;
+import net.errs.engine.ErrsException;
+import net.errs.engine.workorder.WoCalculator;
+import org.springframework.stereotype.Service;
+
+/** Read-side views for Work Orders / Estimates pages. Mutations go
+ *  through the engine (WorkOrderService); this service only reads. */
+@Service
+public class WorkOrderViewService {
+
+    private final DataSource ds;
+    private final net.errs.common.engine.EngineHolder engines;
+
+    public WorkOrderViewService(DataSource ds,
+                                net.errs.common.engine.EngineHolder engines) {
+        this.ds = ds;
+        this.engines = engines;
+    }
+
+    public record WoRow(long id, String number, String status,
+                        String customer, String vehicle, String received,
+                        String complaint, BigDecimal total) {}
+
+    private static final String BASE =
+            "SELECT w.work_order_id, w.work_order_number, w.status,"
+            + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+            + " COALESCE(c.first_name, ''), ' ',"
+            + " COALESCE(c.last_name, ''))),"
+            + " COALESCE(a.unit_number, a.vin, ''), COALESCE(w.received_at, ''),"
+            + " COALESCE(w.complaint, '') FROM work_orders w"
+            + " JOIN customers c ON c.customer_id = w.customer_id"
+            + " LEFT JOIN assets a ON a.asset_id = w.asset_id"
+            + " WHERE w.shop_id = ? AND w.deleted_at IS NULL";
+
+    public List<WoRow> openList(String q, int limit) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        return engines.engine().readTx(conn -> {
+            List<WoRow> rows = EngineDb.queryList(conn,
+                    BASE + " AND w.status IN ('open', 'in_progress',"
+                    + " 'waiting') AND (w.work_order_number LIKE ?"
+                    + " OR c.company_name LIKE ? OR c.last_name LIKE ?)"
+                    + " ORDER BY w.work_order_id DESC LIMIT ?",
+                    WorkOrderViewService::mapRow, engines.engine()
+                            .config().shopId(), like, like, like, limit);
+            return withTotals(conn, rows);
+        });
+    }
+
+    public List<WoRow> closedList(String q, String from, String to,
+                                  int limit) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        return engines.engine().readTx(conn -> {
+            List<WoRow> rows = EngineDb.queryList(conn,
+                    BASE + " AND w.status IN ('completed', 'invoiced',"
+                    + " 'closed') AND w.work_order_number LIKE ?"
+                    + " AND (? = '' OR w.received_at >= ?)"
+                    + " AND (? = '' OR w.received_at <= ?)"
+                    + " ORDER BY w.work_order_id DESC LIMIT ?",
+                    WorkOrderViewService::mapRow, engines.engine()
+                            .config().shopId(), like,
+                    from == null ? "" : from, from == null ? "" : from,
+                    to == null ? "" : to, to == null ? "" : to, limit);
+            return withTotals(conn, rows);
+        });
+    }
+
+    private List<WoRow> withTotals(Connection conn, List<WoRow> rows)
+            throws SQLException {
+        List<WoRow> out = new java.util.ArrayList<>();
+        for (WoRow r : rows) {
+            WoCalculator.Totals t = engines.engine().workOrders()
+                    .computeTotals(conn, r.id());
+            out.add(new WoRow(r.id(), r.number(), r.status(), r.customer(),
+                    r.vehicle(), r.received(), r.complaint(),
+                    t.grandTotal()));
+        }
+        return out;
+    }
+
+    private static WoRow mapRow(java.sql.ResultSet rs) throws SQLException {
+        return new WoRow(rs.getLong(1), rs.getString(2), rs.getString(3),
+                rs.getString(4).trim(), rs.getString(5), rs.getString(6),
+                rs.getString(7), null);
+    }
+
+    public Map<String, Object> detail(long woId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> head = EngineDb.querySingle(conn,
+                    BASE + " AND w.work_order_id = ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("number", rs.getString(2));
+                        m.put("status", rs.getString(3));
+                        m.put("customer", rs.getString(4).trim());
+                        m.put("vehicle", rs.getString(5));
+                        m.put("received", rs.getString(6));
+                        m.put("complaint", rs.getString(7));
+                        return m;
+                    }, engines.engine().config().shopId(), woId);
+            if (head == null) {
+                throw new ErrsException.Validation(
+                        "work order not found: " + woId);
+            }
+            head.put("labor", lines(conn,
+                    "SELECT line_number, description, quantity, unit_price,"
+                    + " taxable, employee_id FROM work_order_labor"
+                    + " WHERE work_order_id = ? ORDER BY line_number",
+                    woId));
+            head.put("parts", lines(conn,
+                    "SELECT line_number, description, quantity, unit_price,"
+                    + " taxable, part_id FROM work_order_parts"
+                    + " WHERE work_order_id = ? ORDER BY line_number",
+                    woId));
+            head.put("sublets", lines(conn,
+                    "SELECT line_number, description, sale_price, cost,"
+                    + " taxable, vendor_id FROM work_order_sublets"
+                    + " WHERE work_order_id = ? ORDER BY line_number",
+                    woId));
+            head.put("charges", lines(conn,
+                    "SELECT line_number, description, amount, taxable,"
+                    + " kind FROM work_order_charges"
+                    + " WHERE work_order_id = ? ORDER BY line_number",
+                    woId));
+            head.put("totals", engines.engine().workOrders()
+                    .computeTotals(conn, woId));
+            return head;
+        });
+    }
+
+    private List<Map<String, Object>> lines(Connection conn, String sql,
+                                            long woId) {
+        try {
+            return EngineDb.queryList(conn, sql, rs -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("line", rs.getInt(1));
+                m.put("description", rs.getString(2));
+                m.put("qty", rs.getBigDecimal(3));
+                m.put("price", rs.getBigDecimal(4));
+                m.put("taxable", rs.getBoolean(5));
+                m.put("refId", rs.getObject(6) == null ? null
+                        : rs.getLong(6));
+                return m;
+            }, woId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("lines failed", e);
+        }
+    }
+
+    /** Invoice + lines for the print view (latest invoice of the WO). */
+    public Map<String, Object> invoice(long woId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> inv = EngineDb.querySingle(conn,
+                    "SELECT i.invoice_id, i.invoice_number, i.status,"
+                    + " i.subtotal, i.tax_amount, i.total_amount,"
+                    + " i.issued_on, i.bill_to_name FROM invoices i"
+                    + " WHERE i.work_order_id = ?"
+                    + " ORDER BY i.invoice_id DESC LIMIT 1",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("number", rs.getString(2));
+                        m.put("status", rs.getString(3));
+                        m.put("subtotal", rs.getBigDecimal(4));
+                        m.put("tax", rs.getBigDecimal(5));
+                        m.put("total", rs.getBigDecimal(6));
+                        m.put("issued", rs.getString(7));
+                        m.put("billTo", rs.getString(8));
+                        return m;
+                    }, woId);
+            if (inv == null) {
+                throw new ErrsException.State(
+                        "work order " + woId + " has no invoice");
+            }
+            long invoiceId = (Long) inv.get("id");
+            inv.put("lines", EngineDb.queryList(conn,
+                    "SELECT line_number, line_kind, description, quantity,"
+                    + " unit_price, line_subtotal, tax_amount, line_total"
+                    + " FROM invoice_lines WHERE invoice_id = ?"
+                    + " ORDER BY line_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("line", rs.getInt(1));
+                        m.put("kind", rs.getString(2));
+                        m.put("description", rs.getString(3));
+                        m.put("qty", rs.getBigDecimal(4));
+                        m.put("price", rs.getBigDecimal(5));
+                        m.put("subtotal", rs.getBigDecimal(6));
+                        m.put("tax", rs.getBigDecimal(7));
+                        m.put("total", rs.getBigDecimal(8));
+                        return m;
+                    }, invoiceId));
+            return inv;
+        });
+    }
+
+    /** Vehicles of a customer with a current ownership link. */
+    public List<Map<String, Object>> vehiclesOf(long customerId) {
+        try (Connection conn = ds.getConnection()) {
+            return EngineDb.queryList(conn,
+                    "SELECT a.asset_id, COALESCE(a.unit_number, ''),"
+                    + " COALESCE(a.vin, ''), COALESCE(a.manufacturer, ''),"
+                    + " COALESCE(a.model, '') FROM assets a"
+                    + " JOIN asset_customer_links l"
+                    + " ON l.asset_id = a.asset_id"
+                    + " WHERE a.deleted_at IS NULL AND l.customer_id = ?"
+                    + " AND (l.valid_until IS NULL OR l.valid_until >"
+                    + " CURRENT_DATE) ORDER BY a.asset_id DESC",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("unit", rs.getString(2));
+                        m.put("vin", rs.getString(3));
+                        m.put("make", rs.getString(4));
+                        m.put("model", rs.getString(5));
+                        return m;
+                    }, customerId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vehicles failed", e);
+        }
+    }
+
+    /** Invoices posted for a WO (drives reclose sequence). */
+    public int invoiceCount(long woId) {
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM invoices WHERE work_order_id = ?",
+                    rs -> rs.getLong(1), woId);
+            return n == null ? 0 : n.intValue();
+        });
+    }
+
+    /** Next work order number (legacy sequential numbers preserved as
+     *  plain integers; numbering config lives in the System module). */
+    public String nextWoNumber() {
+        return engines.engine().readTx(conn -> {
+            Long max = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(MAX(work_order_id), 0) FROM work_orders"
+                    + " WHERE shop_id = ?", rs -> rs.getLong(1),
+                    engines.engine().config().shopId());
+            return String.valueOf((max == null ? 0 : max) + 1);
+        });
+    }
+
+    /** Customer/vehicle pickers for the new-WO wizard. */
+    public List<Map<String, Object>> customerSearch(String q, int limit) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection conn = ds.getConnection()) {
+            return EngineDb.queryList(conn,
+                    "SELECT customer_id, COALESCE(company_name, ''),"
+                    + " COALESCE(first_name, ''), COALESCE(last_name, ''),"
+                    + " COALESCE((SELECT phone FROM customer_contacts"
+                    + " WHERE customer_id = c.customer_id"
+                    + " AND is_primary = TRUE LIMIT 1), '') FROM customers c"
+                    + " WHERE c.deleted_at IS NULL AND"
+                    + " (c.company_name LIKE ? OR c.last_name LIKE ?"
+                    + " OR c.first_name LIKE ?) ORDER BY c.customer_id DESC"
+                    + " LIMIT ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("company", rs.getString(2));
+                        m.put("first", rs.getString(3));
+                        m.put("last", rs.getString(4));
+                        m.put("phone", rs.getString(5));
+                        return m;
+                    }, like, like, like, limit);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("customer search failed", e);
+        }
+    }
+
+    public List<Map<String, Object>> partSearch(String q, int limit) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection conn = ds.getConnection()) {
+            return EngineDb.queryList(conn,
+                    "SELECT part_id, part_number,"
+                    + " COALESCE(description, ''), stock_item,"
+                    + " COALESCE(minimum_quantity, 0) FROM parts"
+                    + " WHERE (part_number LIKE ? OR description LIKE ?)"
+                    + " ORDER BY part_number LIMIT ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("number", rs.getString(2));
+                        m.put("desc", rs.getString(3));
+                        m.put("stock", rs.getBoolean(4));
+                        m.put("min", rs.getInt(5));
+                        return m;
+                    }, like, like, limit);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("part search failed", e);
+        }
+    }
+
+    /** Payment terms available at completion (legacy terms list). */
+    public List<Map<String, Object>> terms() {
+        try (Connection conn = ds.getConnection()) {
+            return EngineDb.queryList(conn,
+                    "SELECT DISTINCT payment_terms FROM invoices"
+                    + " WHERE shop_id = ? AND payment_terms IS NOT NULL"
+                    + " ORDER BY payment_terms",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("code", rs.getString(1));
+                        return m;
+                    }, engines.engine().config().shopId());
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("terms failed", e);
+        }
+    }
+
+    /** Employees for technician assignment. */
+    public List<Map<String, Object>> employees() {
+        try (Connection conn = ds.getConnection()) {
+            return EngineDb.queryList(conn,
+                    "SELECT employee_id, COALESCE(first_name, ''),"
+                    + " COALESCE(last_name, '') FROM employees"
+                    + " ORDER BY last_name, first_name",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("name", (rs.getString(2) + " "
+                                + rs.getString(3)).trim());
+                        return m;
+                    });
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("employees failed", e);
+        }
+    }
+}

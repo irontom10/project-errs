@@ -66,6 +66,10 @@ public class EngineHolder {
             synchronized (this) {
                 if (engine == null) {
                     engine = new ErrsEngine(dataSource, config());
+                    // fail closed at first use: missing/inactive account
+                    // slots surface as Mapping before any mutation
+                    // (compat-matrix 1.6)
+                    engine.accounts();
                 }
                 local = engine;
             }

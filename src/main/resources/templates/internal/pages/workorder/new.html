@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('New Work Order')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Find Customer for New Work Order')}"></div>
+
+      <div class="a2k-toolbar">
+        <form method="get" action="/workorders/new"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Find (name/company):</label>
+          <input class="a2k-input" style="width:200px" name="q"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Select</th><th>Company</th><th>Name</th>
+            <th>Phone</th></tr></thead>
+          <tbody>
+            <tr th:each="c : ${customers}">
+              <td>
+                <a class="a2k-link"
+                   th:href="@{/workorders/new(customerId=${c.id})}">
+                   Choose</a></td>
+              <td th:text="${c.company}">co</td>
+              <td th:text="${c.first} + ' ' + ${c.last}">n</td>
+              <td th:text="${c.phone}">p</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div th:if="${customerId != null}">
+        <div class="a2k-maroon-band">New Work Order</div>
+        <div class="a2k-plain">
+          <form method="post" action="/workorders" class="a2k-fieldrow">
+            <input type="hidden" name="customerId" th:value="${customerId}"/>
+            <label class="a2k-label">WO number</label>
+            <input class="a2k-input" name="woNumber"
+                   th:value="${nextNumber}"/>
+            <label class="a2k-label">Vehicle</label>
+            <select class="a2k-select" name="assetId">
+              <option value="">(none)</option>
+              <option th:each="v : ${vehicles}" th:value="${v.id}"
+                      th:text="${v.unit} + ' ' + ${v.make} + ' ' + ${v.model}">
+              </option>
+            </select>
+            <label class="a2k-label">Technician</label>
+            <select class="a2k-select" name="employeeId">
+              <option value="">(unassigned)</option>
+              <option th:each="e : ${employees}" th:value="${e.id}"
+                      th:text="${e.name}"></option>
+            </select>
+            <label class="a2k-label">Tax rate</label>
+            <input class="a2k-input" name="taxRate" placeholder="0.07"/>
+            <label class="a2k-label">Tax exempt</label>
+            <select class="a2k-select" name="taxExempt">
+              <option value="false">No</option>
+              <option value="true">Yes</option>
+            </select>
+            <label class="a2k-label">Complaint</label>
+            <textarea class="a2k-textarea wide" name="complaint"></textarea>
+            <span></span>
+            <button class="a2k-btn" type="submit">Create Work Order</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

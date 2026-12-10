@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Work Order')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Work Order ' + ${number})}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Status:</span>
+        <span class="a2k-note" th:text="${status}">open</span>
+        <span class="a2k-label">Customer:</span>
+        <span th:text="${customer}">c</span>
+        <span class="a2k-label">Vehicle:</span>
+        <span th:text="${vehicle}">v</span>
+        <span class="a2k-label">Received:</span>
+        <span th:text="${received}">r</span>
+        <span class="a2k-label">Complaint:</span>
+        <span th:text="${complaint}">x</span>
+      </div>
+      <div class="a2k-toolbar">
+        <form method="post" th:action="@{/workorders/{id}/complete(id=${id})}"
+              th:if="${status == 'open' or status == 'in_progress' or status == 'waiting'}"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Method:</label>
+          <select class="a2k-select" style="width:90px" name="method">
+            <option value="CASH">CASH</option>
+            <option value="CHECK">CHECK</option>
+            <option value="CREDIT">CREDIT</option>
+          </select>
+          <label class="a2k-label">Terms:</label>
+          <select class="a2k-select" style="width:90px" name="terms">
+            <option th:each="t : ${terms}" th:value="${t.code}"
+                    th:text="${t.code}">13</option>
+          </select>
+          <button class="a2k-toolbtn" type="submit">Complete</button>
+        </form>
+        <form method="post" th:action="@{/workorders/{id}/reopen(id=${id})}"
+              th:if="${status == 'completed' or status == 'invoiced' or status == 'closed'}"
+              style="display:flex; gap:4px; align-items:center;">
+          <input class="a2k-input" style="width:180px" name="reason"
+                 placeholder="reopen reason"/>
+          <button class="a2k-toolbtn" type="submit">Reopen</button>
+        </form>
+        <form method="post" th:action="@{/workorders/{id}/reclose(id=${id})}"
+              th:if="${status != 'open' and status != 'in_progress' and status != 'waiting' and status != 'completed' and status != 'invoiced' and status != 'closed'}"
+              style="display:flex; gap:4px; align-items:center;">
+          <select class="a2k-select" style="width:90px" name="terms">
+            <option th:each="t : ${terms}" th:value="${t.code}"
+                    th:text="${t.code}">13</option>
+          </select>
+          <button class="a2k-toolbtn" type="submit">Re-close</button>
+        </form>
+        <form method="post" th:action="@{/workorders/{id}/delete(id=${id})}"
+              th:if="${status == 'open' or status == 'in_progress' or status == 'waiting'}"
+              style="display:flex; gap:4px; align-items:center;">
+          <input class="a2k-input" style="width:180px" name="reason"
+                 placeholder="delete reason"/>
+          <button class="a2k-toolbtn" type="submit">Delete</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/workorders/{id}/invoice(id=${id})}">
+          Print Invoice</a>
+      </div>
+
+      <div class="a2k-plain" style="text-align:right;">
+        <span class="a2k-label">Labor:</span>
+        <span th:text="${totals.laborTotal}">0.00</span>
+        <span class="a2k-label"> Parts:</span>
+        <span th:text="${totals.partsTotal}">0.00</span>
+        <span class="a2k-label"> Sublet:</span>
+        <span th:text="${totals.subletTotal}">0.00</span>
+        <span class="a2k-label"> Fees:</span>
+        <span th:text="${totals.feesTotal}">0.00</span>
+        <span class="a2k-label"> Discount:</span>
+        <span th:text="${totals.discountTotal}">0.00</span>
+        <span class="a2k-label"> Tax:</span>
+        <span th:text="${totals.taxAmount}">0.00</span>
+        <span class="a2k-heading-blue"> TOTAL:</span>
+        <span class="a2k-heading-blue" th:text="${totals.grandTotal}">0.00</span>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>#</th><th>Labor</th><th>Hours</th><th>Rate</th>
+            <th>Taxable</th><th>Ext</th></tr></thead>
+          <tbody>
+            <tr th:each="l : ${labor}">
+              <td class="num" th:text="${l.line}">1</td>
+              <td th:text="${l.description}">d</td>
+              <td class="num" th:text="${l.qty}">h</td>
+              <td class="num" th:text="${l.price}">r</td>
+              <td th:text="${l.taxable} ? 'Y' : ''">t</td>
+              <td class="num"
+                  th:text="${l.qty} * ${l.price}">e</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <form method="post" th:action="@{/workorders/{id}/labor(id=${id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Description</label>
+          <input class="a2k-input" name="description"/>
+          <label class="a2k-label">Hours</label>
+          <input class="a2k-input" name="hours"/>
+          <label class="a2k-label">Rate</label>
+          <input class="a2k-input" name="rate"/>
+          <label class="a2k-label">Taxable</label>
+          <select class="a2k-select" name="taxable">
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+          <label class="a2k-label">Technician</label>
+          <select class="a2k-select" name="employeeId">
+            <option value="">(none)</option>
+            <option th:each="e : ${employees}" th:value="${e.id}"
+                    th:text="${e.name}"></option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add labor</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>#</th><th>Part</th><th>Qty</th><th>Price</th>
+            <th>Taxable</th><th>Ext</th></tr></thead>
+          <tbody>
+            <tr th:each="p : ${parts}">
+              <td class="num" th:text="${p.line}">1</td>
+              <td th:text="${p.description}">d</td>
+              <td class="num" th:text="${p.qty}">q</td>
+              <td class="num" th:text="${p.price}">r</td>
+              <td th:text="${p.taxable} ? 'Y' : ''">t</td>
+              <td class="num" th:text="${p.qty} * ${p.price}">e</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <form method="post" th:action="@{/workorders/{id}/parts(id=${id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Part #</label>
+          <input class="a2k-input" name="partNumber" list="partlist"
+                 placeholder="search parts"/>
+          <datalist id="partlist">
+            <option th:each="p : ${parts}" th:value="${p.number}"
+                    th:label="${p.desc}"></option>
+          </datalist>
+          <label class="a2k-label">Description</label>
+          <input class="a2k-input" name="description"/>
+          <label class="a2k-label">Qty</label>
+          <input class="a2k-input" name="quantity"/>
+          <label class="a2k-label">Unit price</label>
+          <input class="a2k-input" name="unitPrice"/>
+          <label class="a2k-label">Taxable</label>
+          <select class="a2k-select" name="taxable">
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add part</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>#</th><th>Sublet</th><th>Sale</th>
+            <th>Cost</th><th>Taxable</th></tr></thead>
+          <tbody>
+            <tr th:each="s : ${sublets}">
+              <td class="num" th:text="${s.line}">1</td>
+              <td th:text="${s.description}">d</td>
+              <td class="num" th:text="${s.price}">s</td>
+              <td class="num" th:text="${s.refId}">c</td>
+              <td th:text="${s.taxable} ? 'Y' : ''">t</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <form method="post" th:action="@{/workorders/{id}/sublets(id=${id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Description</label>
+          <input class="a2k-input" name="description"/>
+          <label class="a2k-label">Sale price</label>
+          <input class="a2k-input" name="salePrice"/>
+          <label class="a2k-label">Cost</label>
+          <input class="a2k-input" name="cost"/>
+          <label class="a2k-label">Taxable</label>
+          <select class="a2k-select" name="taxable">
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add sublet</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>#</th><th>Kind</th><th>Description</th>
+            <th>Amount</th></tr></thead>
+          <tbody>
+            <tr th:each="c : ${charges}">
+              <td class="num" th:text="${c.line}">1</td>
+              <td th:text="${c.description}">k</td>
+              <td th:text="${c.description}">d</td>
+              <td class="num" th:text="${c.price}">a</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <form method="post" th:action="@{/workorders/{id}/charges(id=${id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Kind</label>
+          <select class="a2k-select" name="kind">
+            <option value="fee">Fee (shop supplies)</option>
+            <option value="discount">Discount</option>
+          </select>
+          <label class="a2k-label">Description</label>
+          <input class="a2k-input" name="description"/>
+          <label class="a2k-label">Amount</label>
+          <input class="a2k-input" name="amount"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add charge</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

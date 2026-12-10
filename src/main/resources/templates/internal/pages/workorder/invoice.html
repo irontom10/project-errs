@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Invoice')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px; display:flex; justify-content:center;">
+    <div class="a2k-window" style="width:760px; background:#fff;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Invoice ' + ${number})}"></div>
+      <div style="padding:16px; background:#fff; color:#000; font-size:12px;">
+        <div style="text-align:center; font-size:18px; font-weight:bold;">
+          INVOICE <span th:text="${number}">1</span></div>
+        <div style="text-align:center;" th:text="${issued}">date</div>
+        <div style="margin-top:8px;" th:text="${billTo}">bill to</div>
+        <table style="width:100%; border-collapse:collapse; margin-top:10px;">
+          <thead>
+            <tr style="border-bottom:1px solid #000;">
+              <th style="text-align:left;">#</th>
+              <th style="text-align:left;">Description</th>
+              <th style="text-align:right;">Qty</th>
+              <th style="text-align:right;">Price</th>
+              <th style="text-align:right;">Tax</th>
+              <th style="text-align:right;">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="l : ${lines}" style="border-bottom:1px solid #ccc;">
+              <td th:text="${l.line}">1</td>
+              <td th:text="${l.description}">d</td>
+              <td style="text-align:right;" th:text="${l.qty}">q</td>
+              <td style="text-align:right;" th:text="${l.price}">p</td>
+              <td style="text-align:right;" th:text="${l.tax}">t</td>
+              <td style="text-align:right;" th:text="${l.total}">e</td>
+            </tr>
+          </tbody>
+        </table>
+        <table style="width:300px; margin-left:auto; margin-top:10px;">
+          <tr><td>Subtotal</td>
+            <td style="text-align:right;" th:text="${subtotal}">0.00</td></tr>
+          <tr><td>Tax</td>
+            <td style="text-align:right;" th:text="${tax}">0.00</td></tr>
+          <tr style="font-weight:bold;"><td>TOTAL</td>
+            <td style="text-align:right;" th:text="${total}">0.00</td></tr>
+        </table>
+        <div style="margin-top:16px;">
+          <button class="a2k-btn" type="button"
+                  onclick="window.print()">Print</button>
+          <button class="a2k-btn" type="button"
+                  onclick="history.back()">Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
