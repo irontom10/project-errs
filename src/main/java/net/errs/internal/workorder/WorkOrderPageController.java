@@ -33,8 +33,7 @@ public class WorkOrderPageController implements NavMenuContributor {
         return new NavMenu("Work Orders/Estimates", List.of(
                 new NavItem("Open Workorders", "/workorders"),
                 new NavItem("Closed Workorders", "/workorders/closed"),
-                new NavItem("New Work Order", "/workorders/new"),
-                new NavItem("Quick Estimates", "/estimates")));
+                new NavItem("New Work Order", "/workorders/new")));
     }
 
     @GetMapping("/workorders")

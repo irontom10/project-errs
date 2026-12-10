@@ -1,0 +1,151 @@
+package net.errs.internal.estimate;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.sql.DataSource;
+import net.errs.common.engine.EngineHolder;
+import net.errs.engine.EngineDb;
+import net.errs.engine.ErrsException;
+import net.errs.engine.workorder.WoCalculator;
+import org.springframework.stereotype.Service;
+
+/** Read-side views for Quick Estimates pages. Mutations go through the
+ *  engine EstimateService; totals use the engine WoCalculator. */
+@Service
+public class EstimateViewService {
+
+    private final DataSource ds;
+    private final EngineHolder engines;
+
+    public EstimateViewService(DataSource ds, EngineHolder engines) {
+        this.ds = ds;
+        this.engines = engines;
+    }
+
+    public List<Map<String, Object>> list(String q, int limit) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        return engines.engine().readTx(conn -> {
+            List<Map<String, Object>> rows = EngineDb.queryList(conn,
+                    "SELECT e.estimate_id, e.estimate_number, e.status,"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ',"
+                    + " COALESCE(c.last_name, ''))), COALESCE(e.problem, ''),"
+                    + " COALESCE(e.valid_until, '') FROM estimates e"
+                    + " JOIN customers c ON c.customer_id = e.customer_id"
+                    + " WHERE e.shop_id = ?"
+                    + " AND e.status IN ('draft', 'sent')"
+                    + " AND (e.estimate_number LIKE ? OR c.company_name LIKE ?)"
+                    + " ORDER BY e.estimate_id DESC LIMIT ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("number", rs.getString(2));
+                        m.put("status", rs.getString(3));
+                        m.put("customer", rs.getString(4).trim());
+                        m.put("problem", rs.getString(5));
+                        m.put("validUntil", rs.getString(6));
+                        return m;
+                    }, engines.engine().config().shopId(),
+                    like, like, limit);
+            for (Map<String, Object> r : rows) {
+                r.put("total", estimateTotal(conn, (Long) r.get("id")));
+            }
+            return rows;
+        });
+    }
+
+    public Map<String, Object> detail(long estimateId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> head = EngineDb.querySingle(conn,
+                    "SELECT e.estimate_id, e.estimate_number, e.status,"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ',"
+                    + " COALESCE(c.last_name, ''))), COALESCE(e.problem, ''),"
+                    + " COALESCE(e.valid_until, '') FROM estimates e"
+                    + " JOIN customers c ON c.customer_id = e.customer_id"
+                    + " WHERE e.estimate_id = ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("number", rs.getString(2));
+                        m.put("status", rs.getString(3));
+                        m.put("customer", rs.getString(4).trim());
+                        m.put("problem", rs.getString(5));
+                        m.put("validUntil", rs.getString(6));
+                        return m;
+                    }, estimateId);
+            if (head == null) {
+                throw new ErrsException.Validation(
+                        "estimate not found: " + estimateId);
+            }
+            head.put("lines", EngineDb.queryList(conn,
+                    "SELECT line_number, line_kind, description, quantity,"
+                    + " unit_price, taxable FROM estimate_lines"
+                    + " WHERE estimate_id = ? ORDER BY line_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("line", rs.getInt(1));
+                        m.put("kind", rs.getString(2));
+                        m.put("description", rs.getString(3));
+                        m.put("qty", rs.getBigDecimal(4));
+                        m.put("price", rs.getBigDecimal(5));
+                        m.put("taxable", rs.getBoolean(6));
+                        return m;
+                    }, estimateId));
+            head.put("total", estimateTotal(conn, estimateId));
+            return head;
+        });
+    }
+
+    /** Estimate money total: engine WoCalculator over the line set. */
+    public java.math.BigDecimal estimateTotal(Connection conn,
+                                              long estimateId) {
+        try {
+            List<WoCalculator.Line> lines = new java.util.ArrayList<>();
+            for (Map<String, Object> l : EngineDb.queryList(conn,
+                    "SELECT line_kind, description, quantity, unit_price,"
+                    + " taxable FROM estimate_lines"
+                    + " WHERE estimate_id = ? ORDER BY line_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("kind", rs.getString(1));
+                        m.put("desc", rs.getString(2));
+                        m.put("qty", rs.getBigDecimal(3));
+                        m.put("price", rs.getBigDecimal(4));
+                        m.put("taxable", rs.getBoolean(5));
+                        return m;
+                    }, estimateId)) {
+                String kind = (String) l.get("kind");
+                if ("labor".equals(kind)) {
+                    lines.add(new WoCalculator.LaborLine(
+                            (java.math.BigDecimal) l.get("qty"),
+                            (java.math.BigDecimal) l.get("price"),
+                            (Boolean) l.get("taxable")));
+                } else {
+                    lines.add(new WoCalculator.PartLine(
+                            (java.math.BigDecimal) l.get("qty"),
+                            (java.math.BigDecimal) l.get("price"),
+                            null, null, null, null,
+                            (Boolean) l.get("taxable")));
+                }
+            }
+            return WoCalculator.compute(lines, null,
+                    engines.engine().config().taxPolicy()).grandTotal();
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("estimate total failed", e);
+        }
+    }
+
+    public String nextEstimateNumber() {
+        return engines.engine().readTx(conn -> {
+            Long max = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(MAX(estimate_id), 0) FROM estimates"
+                    + " WHERE shop_id = ?", rs -> rs.getLong(1),
+                    engines.engine().config().shopId());
+            return String.valueOf((max == null ? 0 : max) + 1);
+        });
+    }
+}

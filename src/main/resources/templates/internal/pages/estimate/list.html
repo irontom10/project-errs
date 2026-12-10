@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Quick Estimates')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Quick Estimates')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/estimates"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Find:</label>
+          <input class="a2k-input" style="width:180px" name="q"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/estimates/new}">New Estimate</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Est #</th><th>Status</th><th>Customer</th>
+            <th>Problem</th><th>Valid until</th><th>Total</th></tr></thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td class="num"><a class="a2k-link"
+                     th:href="@{/estimates/{id}(id=${r.id})}"
+                     th:text="${r.number}">1</a></td>
+              <td th:text="${r.status}">draft</td>
+              <td th:text="${r.customer}">c</td>
+              <td th:text="${r.problem}">p</td>
+              <td th:text="${r.validUntil}">v</td>
+              <td class="num" th:text="${r.total}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="6" class="a2k-center">No estimates.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

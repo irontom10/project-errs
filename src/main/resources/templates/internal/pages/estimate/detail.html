@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Estimate')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Estimate ' + ${number})}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Status:</span>
+        <span class="a2k-note" th:text="${status}">draft</span>
+        <span class="a2k-label">Customer:</span>
+        <span th:text="${customer}">c</span>
+        <span class="a2k-label">Problem:</span>
+        <span th:text="${problem}">p</span>
+        <span class="a2k-heading-blue"> TOTAL:</span>
+        <span class="a2k-heading-blue" th:text="${total}">0.00</span>
+        <a class="a2k-toolbtn" th:href="@{/estimates/{id}/print(id=${id})}">
+          Print</a>
+      </div>
+      <form th:if="${status == 'draft' or status == 'sent'}" method="post"
+            th:action="@{/estimates/{id}/convert(id=${id})}"
+            class="a2k-toolbar">
+        <label class="a2k-label">WO number:</label>
+        <input class="a2k-input" style="width:90px" name="woNumber"/>
+        <label class="a2k-label">Technician:</label>
+        <select class="a2k-select" style="width:140px" name="employeeId">
+          <option value="">(unassigned)</option>
+          <option th:each="e : ${employees}" th:value="${e.id}"
+                  th:text="${e.name}"></option>
+        </select>
+        <label class="a2k-label">Tax rate:</label>
+        <input class="a2k-input" style="width:70px" name="taxRate"
+               placeholder="0.07"/>
+        <button class="a2k-toolbtn" type="submit">Convert to Work Order</button>
+      </form>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>#</th><th>Kind</th><th>Description</th>
+            <th>Qty</th><th>Price</th><th>Taxable</th></tr></thead>
+          <tbody>
+            <tr th:each="l : ${lines}">
+              <td class="num" th:text="${l.line}">1</td>
+              <td th:text="${l.kind}">k</td>
+              <td th:text="${l.description}">d</td>
+              <td class="num" th:text="${l.qty}">q</td>
+              <td class="num" th:text="${l.price}">p</td>
+              <td th:text="${l.taxable} ? 'Y' : ''">t</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <form method="post"
+              th:action="@{/estimates/{id}/lines(id=${id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Kind</label>
+          <select class="a2k-select" name="kind">
+            <option value="labor">Labor</option>
+            <option value="part">Part</option>
+          </select>
+          <label class="a2k-label">Description</label>
+          <input class="a2k-input" name="description"/>
+          <label class="a2k-label">Qty / hours</label>
+          <input class="a2k-input" name="quantity"/>
+          <label class="a2k-label">Unit price / rate</label>
+          <input class="a2k-input" name="unitPrice"/>
+          <label class="a2k-label">Taxable</label>
+          <select class="a2k-select" name="taxable">
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add line</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

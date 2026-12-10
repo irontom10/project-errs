@@ -71,6 +71,16 @@ public final class EstimateService {
                 .contains(line.kind())) {
             throw new ErrsException.Validation("bad estimate line kind");
         }
+        // negative lines are returns/credits: unsupported legacy class
+        // (compat-matrix 2.11) — refuse explicitly instead of inventing
+        if (line.quantity() == null || line.quantity().signum() <= 0) {
+            throw new ErrsException.Validation(
+                    "estimate quantity must be greater than zero");
+        }
+        if (line.unitPrice() == null || line.unitPrice().signum() < 0) {
+            throw new ErrsException.Validation(
+                    "estimate unit price must be >= 0");
+        }
         return db.inTx(conn -> {
             requireDraft(conn, estimateId);
             Integer max = EngineDb.querySingle(conn,

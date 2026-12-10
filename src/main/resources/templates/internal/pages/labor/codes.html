@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Labor Maintenance')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Labor Types')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/labor"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label" for="q">Search:</label>
+          <input class="a2k-input" style="width:220px;" id="q" name="q"
+                 th:value="${q}" placeholder="code or title"/>
+          <button class="a2k-toolbtn" type="submit">Find Labor Type</button>
+        </form>
+        <a class="a2k-toolbtn" href="/labor/prices">Labor Prices</a>
+        <a class="a2k-toolbtn" href="/labor/employees">Employee Rates</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          Page <span th:text="${rows.page}">1</span> of
+          <span th:text="${rows.pages() == 0 ? 1 : rows.pages()}">1</span>
+        </span>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Labor Type ID</th><th>Code</th><th>Title</th>
+                <th>Description</th><th>Default Hours</th><th>Taxable</th>
+                <th>Active</th><th>Edit</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="c : ${rows.items}">
+              <td th:text="${c.laborCodeId}">1</td>
+              <td th:text="${c.code}">code</td>
+              <td th:text="${c.title}">title</td>
+              <td th:text="${c.description ?: ''}">d</td>
+              <td class="num"
+                  th:text="${c.defaultHours == null ? '' :
+                            #numbers.formatDecimal(c.defaultHours, 1, 3)}">0</td>
+              <td th:text="${c.taxable ? 'Y' : 'N'}">T</td>
+              <td th:text="${c.active ? 'Y' : 'N'}">A</td>
+              <td><a class="a2k-link" th:href="@{'/labor/' + ${c.laborCodeId}}">Edit</a></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows.items)}">
+              <td colspan="8">No labor types.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Add Labor Type</div>
+      <form method="post" action="/labor/codes" class="a2k-fieldrow"
+            style="padding:6px;">
+        <span class="a2k-label">Labor Type ID</span>
+        <input class="a2k-input" name="code" required placeholder="code"/>
+        <span class="a2k-label">Title</span>
+        <input class="a2k-input" name="title" required placeholder="title"/>
+        <span class="a2k-label">Description</span>
+        <input class="a2k-input" name="description"/>
+        <span class="a2k-label">Hours</span>
+        <input class="a2k-input" name="defaultHours" placeholder="0.000"/>
+        <span class="a2k-label">Taxable</span>
+        <span><input type="checkbox" name="taxable"/></span>
+        <span class="a2k-label">Active</span>
+        <span><input type="checkbox" name="active" checked/> active</span>
+        <span></span>
+        <button class="a2k-toolbtn" type="submit">Add Labor Type</button>
+        <span></span><span></span>
+      </form>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn"
+           th:href="@{/labor(q=${q},page=${rows.page - 1})}"
+           th:if="${rows.page > 1}">Prev</a>
+        <a class="a2k-toolbtn"
+           th:href="@{/labor(q=${q},page=${rows.page + 1})}"
+           th:if="${rows.page < rows.pages()}">Next</a>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

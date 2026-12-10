@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Part Maintenance')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${part == null} ? 'Add Part' : 'Edit Part')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/parts">Part Search</a>
+        <a class="a2k-toolbtn" href="/parts/categories">Categories</a>
+      </div>
+      <form method="post"
+            th:action="${part == null} ? '/parts/new'
+              : @{'/parts/' + ${part.partId} + '/edit'}"
+            style="padding:8px;">
+        <div class="a2k-fieldrow">
+          <span class="a2k-label">Part Number</span>
+          <input class="a2k-input" name="partNumber" required
+                 th:value="${part == null ? '' : part.partNumber}"/>
+          <span class="a2k-label">Description</span>
+          <input class="a2k-input" name="description" required
+                 th:value="${part == null ? '' : part.description}"/>
+          <span class="a2k-label">Category</span>
+          <select class="a2k-input" name="categoryId">
+            <option value="">(none)</option>
+            <option th:each="c : ${categories}" th:value="${c.categoryId}"
+                    th:text="${c.name}"
+                    th:selected="${part != null and part.categoryId != null
+                              and part.categoryId == c.categoryId}">cat</option>
+          </select>
+          <span class="a2k-label">Stock Item</span>
+          <span><input type="checkbox" name="stockItem"
+                       th:checked="${part == null or part.stockItem}"/> stock
+            item (decrements on hand)</span>
+          <span class="a2k-label">Min Quan</span>
+          <input class="a2k-input" name="minimumQuantity"
+                 th:value="${part == null or part.minimumQuantity == null ? '' :
+                           part.minimumQuantity.toPlainString()}"/>
+          <span class="a2k-label">Re-Order Quan</span>
+          <input class="a2k-input" name="reorderQuantity"
+                 th:value="${part == null or part.reorderQuantity == null ? '' :
+                           part.reorderQuantity.toPlainString()}"/>
+        </div>
+        <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Price Levels</div>
+        <div class="a2k-fieldrow">
+          <th:block th:each="lv : ${levels}">
+            <span class="a2k-label" th:text="'Price ' + ${lv.code}">A</span>
+            <input class="a2k-input"
+                   th:name="'price.' + ${lv.code}"
+                   th:value="${priceValues.get(lv.code) ?: ''}"/>
+          </th:block>
+        </div>
+        <div class="a2k-note" th:if="${#lists.isEmpty(levels)}">
+          No price levels configured for this shop yet.
+        </div>
+        <div style="margin-top:10px; display:flex; gap:6px;">
+          <button class="a2k-btn" type="submit"
+                  th:text="${part == null} ? 'Add Part' : 'Save Changes'">Save</button>
+          <a class="a2k-btn" href="/parts">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('New Estimate')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('New Estimate')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/estimates/new"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Find (name/company):</label>
+          <input class="a2k-input" style="width:200px" name="q"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Select</th><th>Company</th><th>Name</th></tr></thead>
+          <tbody>
+            <tr th:each="c : ${customers}">
+              <td>
+                <form method="post" action="/estimates"
+                      style="display:inline;">
+                  <input type="hidden" name="customerId"
+                         th:value="${c.id}"/>
+                  <input type="hidden" name="estimateNumber"
+                         th:value="${nextNumber}"/>
+                  <button class="a2k-link" type="submit">Choose</button>
+                </form></td>
+              <td th:text="${c.company}">co</td>
+              <td th:text="${c.first} + ' ' + ${c.last}">n</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

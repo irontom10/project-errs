@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Estimate Print')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px; display:flex; justify-content:center;">
+    <div class="a2k-window" style="width:760px; background:#fff;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Estimate ' + ${number})}"></div>
+      <div style="padding:16px; background:#fff; color:#000; font-size:12px;">
+        <div style="text-align:center; font-size:18px; font-weight:bold;">
+          ESTIMATE <span th:text="${number}">1</span></div>
+        <div style="margin-top:8px;" th:text="${customer}">customer</div>
+        <div th:text="${problem}">problem</div>
+        <table style="width:100%; border-collapse:collapse; margin-top:10px;">
+          <thead>
+            <tr style="border-bottom:1px solid #000;">
+              <th style="text-align:left;">#</th>
+              <th style="text-align:left;">Description</th>
+              <th style="text-align:right;">Qty</th>
+              <th style="text-align:right;">Price</th>
+              <th style="text-align:right;">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="l : ${lines}" style="border-bottom:1px solid #ccc;">
+              <td th:text="${l.line}">1</td>
+              <td th:text="${l.description}">d</td>
+              <td style="text-align:right;" th:text="${l.qty}">q</td>
+              <td style="text-align:right;" th:text="${l.price}">p</td>
+              <td style="text-align:right;"
+                  th:text="${l.qty} * ${l.price}">e</td>
+            </tr>
+          </tbody>
+        </table>
+        <div style="text-align:right; font-weight:bold; margin-top:10px;">
+          TOTAL <span th:text="${total}">0.00</span>
+        </div>
+        <div style="margin-top:16px;">
+          <button class="a2k-btn" type="button"
+                  onclick="window.print()">Print</button>
+          <button class="a2k-btn" type="button"
+                  onclick="history.back()">Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

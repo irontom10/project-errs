@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Labor Type')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Labor Type')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/labor">Labor Types</a>
+      </div>
+      <form method="post" th:action="@{'/labor/' + ${code.laborCodeId}}"
+            style="padding:8px;">
+        <div class="a2k-fieldrow">
+          <span class="a2k-label">Labor Type ID</span>
+          <input class="a2k-input" name="code" required
+                 th:value="${code.code}"/>
+          <span class="a2k-label">Title</span>
+          <input class="a2k-input" name="title" required
+                 th:value="${code.title}"/>
+          <span class="a2k-label">Description</span>
+          <input class="a2k-input" name="description"
+                 th:value="${code.description ?: ''}"/>
+          <span class="a2k-label">Hours</span>
+          <input class="a2k-input" name="defaultHours"
+                 th:value="${code.defaultHours == null ? '' :
+                           code.defaultHours.toPlainString()}"/>
+          <span class="a2k-label">Taxable</span>
+          <span><input type="checkbox" name="taxable"
+                       th:checked="${code.taxable}"/> taxable</span>
+          <span class="a2k-label">Active</span>
+          <span><input type="checkbox" name="active"
+                       th:checked="${code.active}"/> active</span>
+        </div>
+        <div style="margin-top:10px; display:flex; gap:6px;">
+          <button class="a2k-btn" type="submit">Save Changes</button>
+          <a class="a2k-btn" href="/labor">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

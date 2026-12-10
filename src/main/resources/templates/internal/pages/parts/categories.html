@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Part Categories')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Part Categories')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/parts">Part Search</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Code</th><th>Name</th><th>Parent</th></tr></thead>
+          <tbody>
+            <tr th:each="c : ${categories}">
+              <td th:text="${c.code ?: ''}">code</td>
+              <td th:text="${c.name}">name</td>
+              <td th:text="${c.parentCategoryId == null ? '' : c.parentCategoryId}">p</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(categories)}">
+              <td colspan="3">No categories defined.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <form method="post" action="/parts/categories"
+            class="a2k-fieldrow" style="padding:6px;">
+        <span class="a2k-label">Category Code</span>
+        <input class="a2k-input" name="code"/>
+        <span class="a2k-label">Name</span>
+        <input class="a2k-input" name="name" required/>
+        <span></span>
+        <button class="a2k-toolbtn" type="submit">Add Category</button>
+        <span></span><span></span>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
