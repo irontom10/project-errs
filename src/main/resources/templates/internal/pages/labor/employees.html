@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Employee Rates')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Employee Rate Overview')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/labor">Labor Types</a>
+        <a class="a2k-toolbtn" href="/labor/prices">Labor Prices</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Employee</th><th>Code</th><th>Active</th>
+                <th>Labor Lines</th><th>Min Rate</th><th>Avg Rate</th>
+                <th>Max Rate</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="e : ${rows}">
+              <td th:text="${e.firstName + ' ' + e.lastName}">name</td>
+              <td th:text="${e.employeeCode ?: ''}">code</td>
+              <td th:text="${e.active ? 'Y' : 'N'}">A</td>
+              <td class="num" th:text="${e.laborLines}">0</td>
+              <td class="num"
+                  th:text="${e.minRate == null ? '' :
+                            #numbers.formatDecimal(e.minRate, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${e.avgRate == null ? '' :
+                            #numbers.formatDecimal(e.avgRate, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${e.maxRate == null ? '' :
+                            #numbers.formatDecimal(e.maxRate, 1, 2)}">0</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="7">No employees.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-note">Read-only overview: rates are snapshots on
+        work_order_labor; the schema has no per-employee rate table and
+        the engine exposes no employee-rate mutation (reported gap).
+        Commission tracking is not part of errs_db_2_0.</div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

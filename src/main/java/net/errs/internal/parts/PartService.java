@@ -1,0 +1,668 @@
+package net.errs.internal.parts;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.sql.DataSource;
+import net.errs.common.web.ShopContext;
+import net.errs.engine.EngineDb;
+import net.errs.engine.ErrsException;
+import net.errs.engine.Money;
+import org.springframework.stereotype.Service;
+
+/**
+ * Parts master-data module: catalog, aliases, vendor references, kit
+ * components, price levels and markup tiers. Plain JDBC reads/writes of
+ * master data only — no money is recomputed here; stored prices are
+ * validated through {@link Money} and displayed as stored.
+ *
+ * <p>Stock on hand is DERIVED by summation of inventory_movements
+ * (errs_db_2_0 design); this module never stores it.
+ */
+@Service
+public class PartService {
+
+    /** One page of a list query. */
+    public record Page<T>(List<T> items, long total, int page, int size) {
+        public int pages() {
+            return size <= 0 ? 0 : (int) ((total + size - 1) / size);
+        }
+    }
+
+    public record LevelRow(long priceLevelId, String code, String description) {}
+
+    public record PartRow(long partId, String partNumber, String description,
+                          boolean stockItem, BigDecimal minimumQuantity,
+                          BigDecimal reorderQuantity, boolean active,
+                          BigDecimal onHand, Map<String, BigDecimal> prices) {}
+
+    public record PriceRow(long priceLevelId, String levelCode,
+                           BigDecimal unitPrice) {}
+
+    public record AliasRow(long aliasId, String alternateNumber,
+                           String aliasKind) {}
+
+    public record VendorPartRow(long vendorPartId, long vendorId,
+                                String vendorName, String vendorPartNumber,
+                                BigDecimal lastUnitCost) {}
+
+    public record KitRow(long componentPartId, String componentNumber,
+                         String componentDescription, BigDecimal quantity) {}
+
+    public record MarkupTierRow(long tierId, BigDecimal costFrom,
+                                BigDecimal costTo, BigDecimal markupPercent) {}
+
+    public record MovementRow(long movementId, String occurredAt,
+                              String partNumber, String locationCode,
+                              BigDecimal quantityChange, String movementKind,
+                              BigDecimal unitCost, String reference,
+                              String woNumber, String vendorName) {}
+
+    public record PartDetail(long partId, String partNumber,
+                             String description, Long categoryId,
+                             String categoryName, boolean stockItem,
+                             BigDecimal minimumQuantity,
+                             BigDecimal reorderQuantity, boolean taxable,
+                             boolean active, String notes,
+                             List<PriceRow> prices, List<AliasRow> aliases,
+                             List<VendorPartRow> vendorParts,
+                             List<KitRow> kitComponents,
+                             List<MarkupTierRow> markupTiers,
+                             List<MovementRow> movements,
+                             BigDecimal onHand) {}
+
+    private final EngineDb db;
+    private final long shopId;
+
+    public PartService(DataSource dataSource, ShopContext shop) {
+        this.db = new EngineDb(dataSource);
+        this.shopId = shop.shopId();
+    }
+
+    // ---- price levels (shop master data) ----
+
+    public List<LevelRow> priceLevels() {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT price_level_id, code, description FROM price_levels"
+                + " WHERE shop_id = ? ORDER BY price_level_id",
+                rs -> new LevelRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3)), shopId));
+    }
+
+    // ---- catalog list / detail ----
+
+    public Page<PartRow> list(String q, int page, int size) {
+        String query = q == null ? "" : q.trim();
+        int p = Math.max(1, page);
+        int s = Math.min(500, Math.max(1, size));
+        return db.inTx(conn -> {
+            Long total = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM parts p WHERE ("
+                    + " ? = '' OR p.part_number = ?"
+                    + " OR p.part_number LIKE CONCAT(?, '%')"
+                    + " OR p.description LIKE CONCAT('%', ?, '%'))",
+                    rs -> rs.getLong(1), query, query, query, query);
+            List<PartRow> rows = EngineDb.queryList(conn,
+                    "SELECT p.part_id, p.part_number, p.description,"
+                    + " p.stock_item, p.minimum_quantity, p.reorder_quantity,"
+                    + " p.active, " + ON_HAND_SHOP + " AS on_hand"
+                    + " FROM parts p WHERE ("
+                    + " ? = '' OR p.part_number = ?"
+                    + " OR p.part_number LIKE CONCAT(?, '%')"
+                    + " OR p.description LIKE CONCAT('%', ?, '%'))"
+                    + " ORDER BY p.part_number LIMIT ? OFFSET ?",
+                    rs -> new PartRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getBoolean(4),
+                            rs.getBigDecimal(5), rs.getBigDecimal(6),
+                            rs.getBoolean(7), rs.getBigDecimal(8),
+                            Map.of()),
+                    shopId, query, query, query, query, s, (p - 1) * s);
+            Map<Long, Map<String, BigDecimal>> byPart =
+                    pricesByPart(conn, rows.stream().map(PartRow::partId)
+                            .toList());
+            List<PartRow> out = new ArrayList<>();
+            for (PartRow r : rows) {
+                out.add(new PartRow(r.partId(), r.partNumber(),
+                        r.description(), r.stockItem(), r.minimumQuantity(),
+                        r.reorderQuantity(), r.active(), r.onHand(),
+                        byPart.getOrDefault(r.partId(), Map.of())));
+            }
+            return new Page<>(out, total == null ? 0 : total, p, s);
+        });
+    }
+
+    private static final String ON_HAND_SHOP =
+            "(SELECT COALESCE(SUM(m.quantity_change), 0)"
+            + " FROM inventory_movements m JOIN stock_locations sl"
+            + " ON sl.stock_location_id = m.stock_location_id"
+            + " WHERE m.part_id = p.part_id AND sl.shop_id = ?)";
+
+    private Map<Long, Map<String, BigDecimal>> pricesByPart(
+            Connection conn, List<Long> partIds) throws SQLException {
+        Map<Long, Map<String, BigDecimal>> out = new LinkedHashMap<>();
+        if (partIds.isEmpty()) {
+            return out;
+        }
+        StringBuilder in = new StringBuilder();
+        Object[] args = new Object[partIds.size() + 1];
+        args[0] = shopId;
+        for (int i = 0; i < partIds.size(); i++) {
+            if (i > 0) {
+                in.append(", ");
+            }
+            in.append("?");
+            args[i + 1] = partIds.get(i);
+        }
+        EngineDb.queryList(conn,
+                "SELECT pp.part_id, pl.code, pp.unit_price FROM part_prices pp"
+                + " JOIN price_levels pl ON pl.price_level_id ="
+                + " pp.price_level_id WHERE pl.shop_id = ? AND pp.part_id IN ("
+                + in + ") ORDER BY pl.price_level_id",
+                rs -> {
+                    out.computeIfAbsent(rs.getLong(1), k -> new LinkedHashMap<>())
+                       .put(rs.getString(2), rs.getBigDecimal(3));
+                    return null;
+                },
+                args);
+        out.values().removeIf(Map::isEmpty);
+        return out;
+    }
+
+    public PartDetail get(long partId) {
+        return db.inTx(conn -> {
+            Map<String, Object> p = EngineDb.queryRow(conn,
+                    "SELECT p.part_id, p.part_number, p.description,"
+                    + " p.category_id, c.name AS category_name,"
+                    + " p.stock_item, p.minimum_quantity, p.reorder_quantity,"
+                    + " p.taxable, p.active, p.notes"
+                    + " FROM parts p LEFT JOIN part_categories c"
+                    + " ON c.category_id = p.category_id WHERE p.part_id = ?",
+                    partId);
+            if (p == null) {
+                throw new ErrsException.Validation(
+                        "unknown part id " + partId);
+            }
+            List<PriceRow> prices = EngineDb.queryList(conn,
+                    "SELECT pl.price_level_id, pl.code, pp.unit_price"
+                    + " FROM price_levels pl LEFT JOIN part_prices pp"
+                    + " ON pp.price_level_id = pl.price_level_id"
+                    + " AND pp.part_id = ? WHERE pl.shop_id = ?"
+                    + " ORDER BY pl.price_level_id",
+                    rs -> new PriceRow(rs.getLong(1), rs.getString(2),
+                            rs.getBigDecimal(3)), partId, shopId);
+            List<AliasRow> aliases = EngineDb.queryList(conn,
+                    "SELECT alias_id, alternate_number, alias_kind"
+                    + " FROM part_aliases WHERE part_id = ?"
+                    + " ORDER BY alternate_number",
+                    rs -> new AliasRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3)), partId);
+            List<VendorPartRow> vendors = EngineDb.queryList(conn,
+                    "SELECT vp.vendor_part_id, vp.vendor_id, v.name,"
+                    + " vp.vendor_part_number, vp.last_unit_cost"
+                    + " FROM vendor_parts vp JOIN vendors v"
+                    + " ON v.vendor_id = vp.vendor_id WHERE vp.part_id = ?"
+                    + " ORDER BY v.name, vp.vendor_part_number",
+                    rs -> new VendorPartRow(rs.getLong(1), rs.getLong(2),
+                            rs.getString(3), rs.getString(4),
+                            rs.getBigDecimal(5)), partId);
+            List<KitRow> kits = EngineDb.queryList(conn,
+                    "SELECT kc.component_part_id, cp.part_number,"
+                    + " cp.description, kc.quantity FROM part_kit_components kc"
+                    + " JOIN parts cp ON cp.part_id = kc.component_part_id"
+                    + " WHERE kc.kit_part_id = ? ORDER BY cp.part_number",
+                    rs -> new KitRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getBigDecimal(4)), partId);
+            List<MarkupTierRow> tiers = new ArrayList<>();
+            Long categoryId = p.get("category_id") == null ? null
+                    : ((Number) p.get("category_id")).longValue();
+            if (categoryId != null) {
+                tiers = EngineDb.queryList(conn,
+                        "SELECT tier_id, cost_from, cost_to, markup_percent"
+                        + " FROM markup_tiers WHERE category_id = ?"
+                        + " ORDER BY cost_from",
+                        rs -> new MarkupTierRow(rs.getLong(1),
+                                rs.getBigDecimal(2), rs.getBigDecimal(3),
+                                rs.getBigDecimal(4)), categoryId);
+            }
+            List<MovementRow> movements = movements(conn, partId, 200);
+            BigDecimal onHand = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(m.quantity_change), 0)"
+                    + " FROM inventory_movements m JOIN stock_locations sl"
+                    + " ON sl.stock_location_id = m.stock_location_id"
+                    + " WHERE m.part_id = ? AND sl.shop_id = ?",
+                    rs -> rs.getBigDecimal(1), partId, shopId);
+            return new PartDetail(((Number) p.get("part_id")).longValue(),
+                    (String) p.get("part_number"),
+                    (String) p.get("description"), categoryId,
+                    (String) p.get("category_name"),
+                    (Boolean) p.get("stock_item"),
+                    (BigDecimal) p.get("minimum_quantity"),
+                    (BigDecimal) p.get("reorder_quantity"),
+                    (Boolean) p.get("taxable"), (Boolean) p.get("active"),
+                    (String) p.get("notes"), prices, aliases, vendors, kits,
+                    tiers, movements, onHand == null ? BigDecimal.ZERO
+                            : onHand);
+        });
+    }
+
+    /** Inventory movement history for one part (read-only). */
+    public List<MovementRow> movements(long partId, int limit) {
+        return db.inTx(conn -> movements(conn, partId, limit));
+    }
+
+    private List<MovementRow> movements(Connection conn, long partId,
+                                        int limit) throws SQLException {
+        return EngineDb.queryList(conn,
+                "SELECT m.movement_id, m.occurred_at, p.part_number,"
+                + " sl.code, m.quantity_change, m.movement_kind, m.unit_cost,"
+                + " m.reference, wo.work_order_number, v.name"
+                + " FROM inventory_movements m"
+                + " JOIN parts p ON p.part_id = m.part_id"
+                + " JOIN stock_locations sl"
+                + " ON sl.stock_location_id = m.stock_location_id"
+                + " LEFT JOIN work_order_parts wop"
+                + " ON wop.work_order_part_id = m.work_order_part_id"
+                + " LEFT JOIN work_orders wo ON wo.work_order_id ="
+                + " wop.work_order_id"
+                + " LEFT JOIN purchase_order_lines pol"
+                + " ON pol.purchase_order_line_id ="
+                + " m.purchase_order_line_id"
+                + " LEFT JOIN purchase_orders po"
+                + " ON po.purchase_order_id = pol.purchase_order_id"
+                + " LEFT JOIN vendors v ON v.vendor_id = po.vendor_id"
+                + " WHERE m.part_id = ?"
+                + " ORDER BY m.movement_id DESC LIMIT ?",
+                rs -> new MovementRow(rs.getLong(1),
+                        String.valueOf(rs.getTimestamp(2)),
+                        rs.getString(3), rs.getString(4),
+                        rs.getBigDecimal(5), rs.getString(6),
+                        rs.getBigDecimal(7), rs.getString(8),
+                        rs.getString(9), rs.getString(10)),
+                partId, limit);
+    }
+
+    // ---- mutations (master data; unique keys enforce idempotency/409) ----
+
+    public record PartRequest(String partNumber, String description,
+                              Long categoryId, Boolean stockItem,
+                              BigDecimal minimumQuantity,
+                              BigDecimal reorderQuantity,
+                              Map<String, BigDecimal> prices) {}
+
+    public long create(PartRequest req) {
+        validate(req);
+        return db.inTx(conn -> {
+            Long existing = EngineDb.querySingle(conn,
+                    "SELECT part_id FROM parts WHERE part_number = ?",
+                    rs -> rs.getLong(1), req.partNumber().trim());
+            if (existing != null) {
+                throw new ErrsException.Duplicate(
+                        "part number already exists: " + req.partNumber());
+            }
+            long id;
+            try {
+                id = EngineDb.insertReturnKey(conn,
+                        "INSERT INTO parts (part_number, description,"
+                        + " category_id, stock_item, minimum_quantity,"
+                        + " reorder_quantity) VALUES (?, ?, ?, ?, ?, ?)",
+                        req.partNumber().trim(), req.description().trim(),
+                        req.categoryId(),
+                        req.stockItem() == null || req.stockItem(),
+                        req.minimumQuantity(), req.reorderQuantity());
+            } catch (SQLException e) {
+                throw duplicateOrInvariant("part number", req.partNumber(), e);
+            }
+            writePrices(conn, id, req.prices());
+            return id;
+        });
+    }
+
+    public void update(long partId, PartRequest req) {
+        validate(req);
+        db.inTx(conn -> {
+            requirePart(conn, partId);
+            try {
+                EngineDb.exec(conn,
+                        "UPDATE parts SET part_number = ?, description = ?,"
+                        + " category_id = ?, stock_item = ?,"
+                        + " minimum_quantity = ?, reorder_quantity = ?"
+                        + " WHERE part_id = ?",
+                        req.partNumber().trim(), req.description().trim(),
+                        req.categoryId(),
+                        req.stockItem() == null || req.stockItem(),
+                        req.minimumQuantity(), req.reorderQuantity(), partId);
+            } catch (SQLException e) {
+                throw duplicateOrInvariant("part number", req.partNumber(), e);
+            }
+            writePrices(conn, partId, req.prices());
+            return null;
+        });
+    }
+
+    private void validate(PartRequest req) {
+        if (req == null || req.partNumber() == null
+                || req.partNumber().isBlank()) {
+            throw new ErrsException.Validation("part number required");
+        }
+        if (req.description() == null || req.description().isBlank()) {
+            throw new ErrsException.Validation("description required");
+        }
+        if (req.minimumQuantity() != null
+                && req.minimumQuantity().signum() < 0) {
+            throw new ErrsException.Validation(
+                    "minimum quantity must be >= 0");
+        }
+        if (req.reorderQuantity() != null
+                && req.reorderQuantity().signum() < 0) {
+            throw new ErrsException.Validation(
+                    "reorder quantity must be >= 0");
+        }
+        if (req.prices() != null) {
+            req.prices().forEach((code, price) -> {
+                if (price == null) {
+                    throw new ErrsException.Validation(
+                            "price for level " + code + " missing");
+                }
+                Money.parse(price.toPlainString());
+                if (price.signum() < 0) {
+                    throw new ErrsException.Validation(
+                            "price for level " + code + " must be >= 0");
+                }
+            });
+        }
+    }
+
+    private void writePrices(Connection conn, long partId,
+                             Map<String, BigDecimal> prices)
+            throws SQLException {
+        if (prices == null || prices.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, BigDecimal> e : prices.entrySet()) {
+            Long levelId = EngineDb.querySingle(conn,
+                    "SELECT price_level_id FROM price_levels"
+                    + " WHERE shop_id = ? AND code = ?",
+                    rs -> rs.getLong(1), shopId, e.getKey());
+            if (levelId == null) {
+                throw new ErrsException.Validation(
+                        "unknown price level code: " + e.getKey());
+            }
+            EngineDb.exec(conn,
+                    "INSERT INTO part_prices (part_id, price_level_id,"
+                    + " unit_price) VALUES (?, ?, ?)"
+                    + " ON DUPLICATE KEY UPDATE unit_price = VALUES(unit_price)",
+                    partId, levelId, e.getValue());
+        }
+    }
+
+    /** Set (upsert) one price level price for a part. */
+    public void setPrice(long partId, String levelCode, BigDecimal price) {
+        if (price == null) {
+            throw new ErrsException.Validation("price required");
+        }
+        Money.parse(price.toPlainString());
+        if (price.signum() < 0) {
+            throw new ErrsException.Validation("price must be >= 0");
+        }
+        db.inTx(conn -> {
+            requirePart(conn, partId);
+            writePrices(conn, partId, Map.of(levelCode, price));
+            return null;
+        });
+    }
+
+    // ---- aliases ----
+
+    public long addAlias(long partId, String alternateNumber, String kind) {
+        if (alternateNumber == null || alternateNumber.isBlank()) {
+            throw new ErrsException.Validation(
+                    "alternate number required");
+        }
+        String alt = alternateNumber.trim();
+        String k = kind == null || kind.isBlank() ? "alternate" : kind.trim();
+        return db.inTx(conn -> {
+            requirePart(conn, partId);
+            Long existing = EngineDb.querySingle(conn,
+                    "SELECT alias_id FROM part_aliases"
+                    + " WHERE part_id = ? AND alternate_number = ?",
+                    rs -> rs.getLong(1), partId, alt);
+            if (existing != null) {
+                return existing; // idempotent duplicate submission
+            }
+            try {
+                return EngineDb.insertReturnKey(conn,
+                        "INSERT INTO part_aliases (part_id,"
+                        + " alternate_number, alias_kind)"
+                        + " VALUES (?, ?, ?)", partId, alt, k);
+            } catch (SQLException e) {
+                Long raced = EngineDb.querySingle(conn,
+                        "SELECT alias_id FROM part_aliases"
+                        + " WHERE part_id = ? AND alternate_number = ?",
+                        rs -> rs.getLong(1), partId, alt);
+                if (raced != null) {
+                    return raced;
+                }
+                throw new ErrsException.Invariant(
+                        "database failure: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    public void removeAlias(long partId, long aliasId) {
+        db.inTx(conn -> {
+            int n = execUpdate(conn,
+                    "DELETE FROM part_aliases WHERE part_id = ?"
+                    + " AND alias_id = ?", partId, aliasId);
+            if (n == 0) {
+                throw new ErrsException.Validation(
+                        "no such alias on part " + partId);
+            }
+            return null;
+        });
+    }
+
+    // ---- vendor parts ----
+
+    public long addVendorPart(long partId, long vendorId,
+                              String vendorPartNumber,
+                              BigDecimal lastUnitCost) {
+        if (vendorPartNumber == null || vendorPartNumber.isBlank()) {
+            throw new ErrsException.Validation(
+                    "vendor part number required");
+        }
+        if (lastUnitCost != null) {
+            Money.parse(lastUnitCost.toPlainString());
+            if (lastUnitCost.signum() < 0) {
+                throw new ErrsException.Validation(
+                        "last unit cost must be >= 0");
+            }
+        }
+        String vpn = vendorPartNumber.trim();
+        return db.inTx(conn -> {
+            requirePart(conn, partId);
+            Long vendor = EngineDb.querySingle(conn,
+                    "SELECT vendor_id FROM vendors WHERE vendor_id = ?",
+                    rs -> rs.getLong(1), vendorId);
+            if (vendor == null) {
+                throw new ErrsException.Validation(
+                        "unknown vendor id " + vendorId);
+            }
+            Long existing = EngineDb.querySingle(conn,
+                    "SELECT vendor_part_id FROM vendor_parts"
+                    + " WHERE vendor_id = ? AND part_id = ?"
+                    + " AND vendor_part_number = ?",
+                    rs -> rs.getLong(1), vendorId, partId, vpn);
+            if (existing != null) {
+                return existing; // idempotent duplicate submission
+            }
+            try {
+                return EngineDb.insertReturnKey(conn,
+                        "INSERT INTO vendor_parts (vendor_id, part_id,"
+                        + " vendor_part_number, last_unit_cost, updated_at)"
+                        + " VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP(6))",
+                        vendorId, partId, vpn, lastUnitCost);
+            } catch (SQLException e) {
+                Long raced = EngineDb.querySingle(conn,
+                        "SELECT vendor_part_id FROM vendor_parts"
+                        + " WHERE vendor_id = ? AND part_id = ?"
+                        + " AND vendor_part_number = ?",
+                        rs -> rs.getLong(1), vendorId, partId, vpn);
+                if (raced != null) {
+                    return raced;
+                }
+                throw new ErrsException.Invariant(
+                        "database failure: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    public void removeVendorPart(long partId, long vendorPartId) {
+        db.inTx(conn -> {
+            int n = execUpdate(conn,
+                    "DELETE FROM vendor_parts WHERE part_id = ?"
+                    + " AND vendor_part_id = ?", partId, vendorPartId);
+            if (n == 0) {
+                throw new ErrsException.Validation(
+                        "no such vendor part on part " + partId);
+            }
+            return null;
+        });
+    }
+
+    // ---- kit components ----
+
+    public void addKitComponent(long kitPartId, long componentPartId,
+                                BigDecimal quantity) {
+        if (quantity == null || quantity.signum() <= 0) {
+            throw new ErrsException.Validation(
+                    "kit component quantity must be > 0");
+        }
+        db.inTx(conn -> {
+            requirePart(conn, kitPartId);
+            requirePart(conn, componentPartId);
+            if (kitPartId == componentPartId) {
+                throw new ErrsException.Validation(
+                        "kit cannot contain itself");
+            }
+            EngineDb.exec(conn,
+                    "INSERT INTO part_kit_components (kit_part_id,"
+                    + " component_part_id, quantity) VALUES (?, ?, ?)"
+                    + " ON DUPLICATE KEY UPDATE quantity = VALUES(quantity)",
+                    kitPartId, componentPartId, quantity);
+            return null;
+        });
+    }
+
+    public void removeKitComponent(long kitPartId, long componentPartId) {
+        db.inTx(conn -> {
+            int n = execUpdate(conn,
+                    "DELETE FROM part_kit_components WHERE kit_part_id = ?"
+                    + " AND component_part_id = ?", kitPartId, componentPartId);
+            if (n == 0) {
+                throw new ErrsException.Validation(
+                        "no such kit component on part " + kitPartId);
+            }
+            return null;
+        });
+    }
+
+    // ---- categories ----
+
+    public record CategoryRow(long categoryId, String code, String name,
+                              Long parentCategoryId) {}
+
+    public List<CategoryRow> categories() {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT category_id, category_code, name,"
+                + " parent_category_id FROM part_categories"
+                + " ORDER BY name",
+                rs -> new CategoryRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3),
+                        rs.getLong(4) == 0 ? null : rs.getLong(4))));
+    }
+
+    public long addCategory(String code, String name) {
+        if (name == null || name.isBlank()) {
+            throw new ErrsException.Validation("category name required");
+        }
+        String c = code == null || code.isBlank() ? null : code.trim();
+        return db.inTx(conn -> {
+            if (c != null) {
+                Long existing = EngineDb.querySingle(conn,
+                        "SELECT category_id FROM part_categories"
+                        + " WHERE category_code = ?", rs -> rs.getLong(1), c);
+                if (existing != null) {
+                    throw new ErrsException.Duplicate(
+                            "category code already exists: " + c);
+                }
+            }
+            try {
+                return EngineDb.insertReturnKey(conn,
+                        "INSERT INTO part_categories (category_code, name)"
+                        + " VALUES (?, ?)", c, name.trim());
+            } catch (SQLException e) {
+                throw duplicateOrInvariant("category code", c, e);
+            }
+        });
+    }
+
+    // ---- form option lists ----
+
+    public record VendorOption(long vendorId, String name) {}
+
+    public record PartOption(long partId, String partNumber,
+                             String description) {}
+
+    public List<VendorOption> vendorOptions() {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT vendor_id, name FROM vendors WHERE active = TRUE"
+                + " ORDER BY name",
+                rs -> new VendorOption(rs.getLong(1), rs.getString(2))));
+    }
+
+    public List<PartOption> partOptions() {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT part_id, part_number, description FROM parts"
+                + " ORDER BY part_number LIMIT 2000",
+                rs -> new PartOption(rs.getLong(1), rs.getString(2),
+                        rs.getString(3))));
+    }
+
+    // ---- helpers ----
+
+    private static void requirePart(Connection conn, long partId)
+            throws SQLException {
+        Long n = EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM parts WHERE part_id = ?",
+                rs -> rs.getLong(1), partId);
+        if (n == null || n == 0) {
+            throw new ErrsException.Validation("unknown part id " + partId);
+        }
+    }
+
+    /** UPDATE/DELETE returning affected-row count (EngineDb is shared). */
+    private static int execUpdate(Connection conn, String sql,
+                                  Object... args) throws SQLException {
+        try (java.sql.PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) {
+                ps.setObject(i + 1, args[i]);
+            }
+            return ps.executeUpdate();
+        }
+    }
+
+    /** 1062 on a unique key is a Duplicate; anything else is Invariant. */
+    public static ErrsException duplicateOrInvariant(String what, String value,
+                                              SQLException e) {
+        if (e instanceof java.sql.SQLIntegrityConstraintViolationException
+                && e.getErrorCode() == 1062) {
+            throw new ErrsException.Duplicate(what + " already exists: "
+                    + value);
+        }
+        return new ErrsException.Invariant(what + " write failed", e);
+    }
+}

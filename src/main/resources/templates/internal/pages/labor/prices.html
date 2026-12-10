@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Labor Prices')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Labor Prices')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/labor/prices"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label" for="q">Search:</label>
+          <input class="a2k-input" style="width:220px;" id="q" name="q"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Find</button>
+        </form>
+        <a class="a2k-toolbtn" href="/labor">Labor Types</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          Billed labor = round_half_up(LaborRate x EstTime, 2), posted by
+          the engine; these pages store rates only.
+        </span>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Labor Code</th><th>Title</th><th>Price Level</th>
+                <th>Hourly Rate</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td th:text="${r.code}">code</td>
+              <td th:text="${r.title}">title</td>
+              <td th:text="${r.levelCode}">A</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(r.hourlyRate, 1, 2)}">0</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="4">No labor prices configured.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Set Rate (upsert)</div>
+      <form method="post" action="/labor/prices" class="a2k-fieldrow"
+            style="padding:6px;">
+        <span class="a2k-label">Labor Type</span>
+        <select class="a2k-input" name="laborCodeId" required>
+          <option th:each="c : ${codes}" th:value="${c.laborCodeId}"
+                  th:text="${c.code + ' - ' + c.title}">c</option>
+        </select>
+        <span class="a2k-label">Price Level</span>
+        <select class="a2k-input" name="levelCode" required>
+          <option th:each="l : ${levels}" th:value="${l.code}"
+                  th:text="${l.code + ' - ' + (l.description ?: '')}">l</option>
+        </select>
+        <span class="a2k-label">Hourly Rate</span>
+        <input class="a2k-input" name="hourlyRate" required/>
+        <span></span>
+        <button class="a2k-toolbtn" type="submit">Save Rate</button>
+        <span></span><span></span>
+      </form>
+      <div class="a2k-note" th:if="${#lists.isEmpty(levels)}">
+        No price levels configured for this shop; legacy rate tiers A-D
+        live in price_levels.
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
