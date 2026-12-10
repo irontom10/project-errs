@@ -1,0 +1,614 @@
+package net.errs.engine.workorder;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import net.errs.engine.AccountMap;
+import net.errs.engine.EngineDb;
+import net.errs.engine.EngineDb.RowMapper;
+import net.errs.engine.ErrsException;
+import net.errs.engine.Money;
+import net.errs.engine.gl.JournalPoster;
+import net.errs.engine.gl.JournalPoster.Line;
+import net.errs.engine.gl.JournalPoster.Request;
+import net.errs.engine.inventory.InventoryService;
+
+/**
+ * Work-order lifecycle: create → lines → complete (close-out) → reopen →
+ * reclose → delete (kb/08 §2). Every public operation is one atomic
+ * transaction via {@link EngineDb#inTx}.
+ *
+ * <p>Corrected behaviors vs legacy (compat-matrix items):
+ * <ul>
+ *   <li>complete() posts ONE balanced journal entry in the NEW direction
+ *       convention (Dr AR/Checking total; Cr revenue components; Dr COGS +
+ *       Dr discounts; Cr sales tax only when tax &gt; 0) — no additive
+ *       duplicate batches;</li>
+ *   <li>reclose() REVERSES the prior close entry and re-posts new totals
+ *       (legacy appended without reversal, kb/08 §2.5b);</li>
+ *   <li>reopen() of an invoiced WO voids the invoice and reverses the GL
+ *       (legacy left AR/GL untouched — anomaly class);</li>
+ *   <li>delete of an open WO is a soft delete with compensating inventory
+ *       reversals (legacy hard-deleted without restoring stock);</li>
+ *   <li>close idempotency: (source_kind, source_reference) unique —
+ *       replay raises Duplicate.</li>
+ * </ul>
+ */
+public final class WorkOrderService {
+
+    /** Immutable result of a successful complete(). */
+    public record Completion(long workOrderId, String workOrderNumber,
+                             long invoiceId, long journalEntryId,
+                             WoCalculator.Totals totals) {}
+
+    private final EngineDb db;
+    private final long shopId;
+    private volatile AccountMap accounts;
+    private final JournalPoster poster;
+    private final InventoryService inventory;
+    private final WoCalculator.TaxPolicy taxPolicy;
+
+    public WorkOrderService(EngineDb db, long shopId, AccountMap accounts,
+                            JournalPoster poster, InventoryService inventory,
+                            WoCalculator.TaxPolicy taxPolicy) {
+        this.db = db;
+        this.shopId = shopId;
+        this.accounts = accounts;
+        this.poster = poster;
+        this.inventory = inventory;
+        this.taxPolicy = taxPolicy;
+    }
+
+    /** Late-set by ErrsEngine facade after lazy account-map load. */
+    public void setAccounts(AccountMap accounts) {
+        this.accounts = accounts;
+    }
+
+    // ------------------------------------------------------------------
+    // create
+    // ------------------------------------------------------------------
+
+    public long createWo(String woNumber, long customerId, Long assetId,
+                         Long employeeId, BigDecimal taxRate,
+                         boolean taxExempt, String complaint,
+                         LocalDateTime receivedAt) {
+        if (woNumber == null || woNumber.isBlank()) {
+            throw new ErrsException.Validation("work order number required");
+        }
+        if (taxRate != null && taxRate.signum() < 0) {
+            throw new ErrsException.Validation("tax rate must be >= 0");
+        }
+        return db.inTx(conn -> {
+            Long dup = EngineDb.querySingle(conn,
+                    "SELECT work_order_id FROM work_orders"
+                    + " WHERE shop_id = ? AND work_order_number = ?",
+                    rs -> rs.getLong(1), shopId, woNumber);
+            if (dup != null) {
+                throw new ErrsException.Duplicate(
+                        "work order number already exists: " + woNumber);
+            }
+            long id = EngineDb.insertReturnKey(conn,
+                    "INSERT INTO work_orders (work_order_number, shop_id,"
+                    + " customer_id, asset_id, assigned_employee_id, status,"
+                    + " sales_tax_rate, tax_exempt, complaint, received_at)"
+                    + " VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
+                    woNumber, shopId, customerId, assetId, employeeId,
+                    taxRate == null ? BigDecimal.ZERO : taxRate,
+                    taxExempt, complaint,
+                    receivedAt == null ? null : java.sql.Timestamp.valueOf(receivedAt));
+            EngineDb.exec(conn,
+                    "INSERT INTO audit_events (entity_type, entity_id, action,"
+                    + " origin, after_data) VALUES ('work_order', ?, 'insert',"
+                    + " 'errs', JSON_OBJECT('wo', ?))", id, woNumber);
+            return id;
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // lines
+    // ------------------------------------------------------------------
+
+    /** Adds a labor line; legacy timing: rates stored per line (kb/08 §2.2). */
+    public long addLabor(long woId, String description, BigDecimal hours,
+                         BigDecimal rate, boolean taxable, Long laborCodeId,
+                         Long employeeId, boolean warranty) {
+        return db.inTx(conn -> {
+            requireEditable(lockWo(conn, woId));
+            int lineNo = nextLineNo(conn, "work_order_labor",
+                    "work_order_id", woId, "line_number");
+            long id = EngineDb.insertReturnKey(conn,
+                    "INSERT INTO work_order_labor (work_order_id, labor_code_id,"
+                    + " employee_id, line_number, description, estimated_hours,"
+                    + " hourly_rate, taxable, warranty)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    woId, laborCodeId, employeeId, lineNo, description, hours,
+                    rate, taxable, warranty);
+            touch(conn, woId);
+            return id;
+        });
+    }
+
+    /**
+     * Adds a part line. Stock items decrement inventory AT ENTRY (verified
+     * legacy timing, kb/08 §2.1); non-stock parts (stock_item=false) never
+     * move inventory. Unit cost is captured for COGS at close.
+     */
+    public long addPart(long woId, Long partId, Long vendorId,
+                        String description, BigDecimal quantity,
+                        BigDecimal unitPrice, BigDecimal unitCost,
+                        BigDecimal coreCharge, BigDecimal hazardousCharge,
+                        BigDecimal fet, boolean taxable, boolean warranty) {
+        if (quantity == null || quantity.signum() == 0) {
+            throw new ErrsException.Validation("part quantity required, nonzero");
+        }
+        return db.inTx(conn -> {
+            requireEditable(lockWo(conn, woId));
+            int lineNo = nextLineNo(conn, "work_order_parts",
+                    "work_order_id", woId, "line_number");
+            boolean stockItem = true;
+            if (partId != null) {
+                Boolean si = EngineDb.querySingle(conn,
+                        "SELECT stock_item FROM parts WHERE part_id = ?",
+                        rs -> rs.getBoolean(1), partId);
+                if (si == null) {
+                    throw new ErrsException.Validation(
+                            "unknown part_id: " + partId);
+                }
+                stockItem = si;
+            }
+            long id = EngineDb.insertReturnKey(conn,
+                    "INSERT INTO work_order_parts (work_order_id, part_id,"
+                    + " vendor_id, line_number, description, quantity,"
+                    + " unit_price, unit_cost, core_charge, hazardous_charge,"
+                    + " federal_excise_tax, taxable, warranty)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    woId, partId, vendorId, lineNo, description, quantity,
+                    unitPrice, unitCost, Money.nz(coreCharge),
+                    Money.nz(hazardousCharge), Money.nz(fet), taxable, warranty);
+            if (partId != null && stockItem) {
+                inventory.consumeForWoPart(conn, partId, quantity, id, unitCost);
+            }
+            touch(conn, woId);
+            return id;
+        });
+    }
+
+    public long addSublet(long woId, Long vendorId, String description,
+                          BigDecimal salePrice, BigDecimal cost,
+                          boolean taxable) {
+        return db.inTx(conn -> {
+            requireEditable(lockWo(conn, woId));
+            int lineNo = nextLineNo(conn, "work_order_sublets",
+                    "work_order_id", woId, "line_number");
+            long id = EngineDb.insertReturnKey(conn,
+                    "INSERT INTO work_order_sublets (work_order_id, vendor_id,"
+                    + " line_number, description, cost, sale_price, taxable)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    woId, vendorId, lineNo, description, cost, salePrice, taxable);
+            touch(conn, woId);
+            return id;
+        });
+    }
+
+    /** Fee (shop supplies) or discount line (migration 0002 table). */
+    public long addCharge(long woId, String kind, String description,
+                          BigDecimal amount, boolean taxable) {
+        if (!kind.equals("fee") && !kind.equals("discount")) {
+            throw new ErrsException.Validation(
+                    "charge kind must be fee or discount");
+        }
+        return db.inTx(conn -> {
+            requireEditable(lockWo(conn, woId));
+            int lineNo = nextLineNo(conn, "work_order_charges",
+                    "work_order_id", woId, "line_number");
+            long id = EngineDb.insertReturnKey(conn,
+                    "INSERT INTO work_order_charges (work_order_id, line_number,"
+                    + " charge_kind, description, amount, taxable)"
+                    + " VALUES (?, ?, ?, ?, ?, ?)",
+                    woId, lineNo, kind, description, amount, taxable);
+            touch(conn, woId);
+            return id;
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // complete (close-out)
+    // ------------------------------------------------------------------
+
+    /**
+     * Close-out: invoice snapshot + balanced GL post + AR/AR-gating per
+     * terms. @param postToAr true when terms route to AR (legacy
+     * UseWithAR=1 gate, kb/08 §2.3 step 3-5); false posts Dr CHECKING.
+     */
+    public Completion complete(long woId, boolean postToAr,
+                               String paymentMethod, String termsCode) {
+        return completeInternal(woId, postToAr, paymentMethod, termsCode, 1);
+    }
+
+    /**
+     * Reclose after reopen: reverses nothing here — caller must reopen()
+     * first (which reverses). closeSeq selects the idempotency reference
+     * for Nth close of this WO.
+     */
+    public Completion reclose(long woId, boolean postToAr, String paymentMethod,
+                              String termsCode, int closeSeq) {
+        if (closeSeq < 2) {
+            throw new ErrsException.Validation("closeSeq must be >= 2");
+        }
+        return completeInternal(woId, postToAr, paymentMethod, termsCode,
+                closeSeq);
+    }
+
+    private Completion completeInternal(long woId, boolean postToAr,
+                                        String paymentMethod, String termsCode,
+                                        int closeSeq) {
+        return db.inTx(conn -> {
+            var wo = lockWo(conn, woId);
+            String status = (String) wo.get("status");
+            if (!List.of("open", "in_progress", "waiting").contains(status)) {
+                if (List.of("completed", "invoiced").contains(status)) {
+                    throw new ErrsException.Duplicate(
+                            "WO already completed/invoiced (status " + status
+                            + "); reopen before reclosing");
+                }
+                throw new ErrsException.State(
+                        "WO not completable in status " + status);
+            }
+            WoCalculator.Totals totals = computeTotals(conn, woId);
+            String woNumber = (String) wo.get("work_order_number");
+
+            // invoice snapshot (invoice_number unique per close sequence)
+            long invoiceId = insertInvoice(conn, wo, totals, termsCode,
+                    closeSeq);
+
+            // GL post (corrected shape, new convention)
+            String sourceRef = closeSeq == 1 ? woNumber
+                    : woNumber + ":close" + closeSeq;
+            long entryId = poster.post(conn, buildCloseRequest(
+                    wo, totals, postToAr, sourceRef));
+
+            EngineDb.exec(conn,
+                    "UPDATE work_orders SET status = 'invoiced',"
+                    + " completed_at = CURRENT_TIMESTAMP(6) WHERE work_order_id = ?",
+                    woId);
+            EngineDb.exec(conn,
+                    "INSERT INTO audit_events (entity_type, entity_id, action,"
+                    + " origin, after_data) VALUES ('work_order', ?, 'post',"
+                    + " 'errs', JSON_OBJECT('invoice', ?, 'entry', ?, 'total',"
+                    + " CAST(? AS CHAR)))",
+                    woId, invoiceId, entryId, totals.grandTotal().toPlainString());
+            return new Completion(woId, woNumber, invoiceId, entryId, totals);
+        });
+    }
+
+    /** Compute totals for a WO's current line set (also used by reports). */
+    public WoCalculator.Totals computeTotals(Connection conn, long woId)
+            throws SQLException {
+        List<WoCalculator.Line> lines = new ArrayList<>();
+        var rate = EngineDb.querySingle(conn,
+                "SELECT sales_tax_rate FROM work_orders WHERE work_order_id = ?",
+                rs -> rs.getBigDecimal(1), woId);
+        var taxExempt = EngineDb.querySingle(conn,
+                "SELECT tax_exempt FROM work_orders WHERE work_order_id = ?",
+                rs -> rs.getBoolean(1), woId);
+        BigDecimal effectiveRate = Boolean.TRUE.equals(taxExempt)
+                ? BigDecimal.ZERO : Money.nz(rate);
+        for (var r : EngineDb.queryList(conn,
+                "SELECT estimated_hours, hourly_rate, taxable"
+                + " FROM work_order_labor WHERE work_order_id = ?",
+                (RowMapper<WoCalculator.Line>) rs -> new WoCalculator.LaborLine(
+                        rs.getBigDecimal("estimated_hours"),
+                        rs.getBigDecimal("hourly_rate"),
+                        rs.getBoolean("taxable")), woId)) {
+            lines.add(r);
+        }
+        for (var r : EngineDb.queryList(conn,
+                "SELECT p.quantity, p.unit_price, p.unit_cost, p.core_charge,"
+                + " p.hazardous_charge, p.federal_excise_tax, p.taxable"
+                + " FROM work_order_parts p LEFT JOIN parts pt"
+                + " ON pt.part_id = p.part_id"
+                + " WHERE p.work_order_id = ?",
+                (RowMapper<WoCalculator.Line>) rs -> new WoCalculator.PartLine(
+                        rs.getBigDecimal("quantity"),
+                        rs.getBigDecimal("unit_price"),
+                        rs.getBigDecimal("unit_cost"),
+                        rs.getBigDecimal("core_charge"),
+                        rs.getBigDecimal("hazardous_charge"),
+                        rs.getBigDecimal("federal_excise_tax"),
+                        rs.getBoolean("taxable")), woId)) {
+            lines.add(r);
+        }
+        for (var r : EngineDb.queryList(conn,
+                "SELECT sale_price, taxable FROM work_order_sublets"
+                + " WHERE work_order_id = ?",
+                (RowMapper<WoCalculator.Line>) rs -> new WoCalculator.SubletLine(
+                        rs.getBigDecimal("sale_price"),
+                        rs.getBoolean("taxable")), woId)) {
+            lines.add(r);
+        }
+        for (var r : EngineDb.queryList(conn,
+                "SELECT charge_kind, amount, taxable FROM work_order_charges"
+                + " WHERE work_order_id = ?",
+                (RowMapper<WoCalculator.Line>) rs -> {
+                    BigDecimal amt = Money.round2(rs.getBigDecimal("amount"));
+                    return "discount".equals(rs.getString("charge_kind"))
+                            ? new WoCalculator.DiscountLine(amt)
+                            : new WoCalculator.FeeLine(amt,
+                                    rs.getBoolean("taxable"));
+                }, woId)) {
+            lines.add(r);
+        }
+        return WoCalculator.compute(lines, effectiveRate, taxPolicy);
+    }
+
+    private Request buildCloseRequest(java.util.Map<String, Object> wo,
+                                      WoCalculator.Totals t, boolean postToAr,
+                                      String sourceRef) {
+        String woNumber = (String) wo.get("work_order_number");
+        List<Line> lines = new ArrayList<>();
+        // debit side: total receivable/cash + COGS + discount contra-revenue
+        long drAccount = postToAr ? accounts.accountFor(AccountMap.ACCOUNTS_RECEIVABLE)
+                : accounts.accountFor(AccountMap.CHECKING);
+        lines.add(Line.dr(drAccount, t.grandTotal(),
+                "WO " + woNumber + " close-out"));
+        if (t.partsCostTotal().signum() > 0) {
+            lines.add(Line.dr(accounts.accountFor(AccountMap.PARTS_COG),
+                    t.partsCostTotal(), "COGS WO " + woNumber));
+        }
+        if (t.discountTotal().signum() > 0) {
+            lines.add(Line.dr(accounts.accountFor(AccountMap.DISCOUNTS),
+                    t.discountTotal(), "Discounts WO " + woNumber));
+        }
+        // credit side: revenue components + tax liability
+        if (t.laborTotal().signum() > 0) {
+            lines.add(Line.cr(accounts.accountFor(AccountMap.LABOR_REVENUE),
+                    t.laborTotal(), "Labor WO " + woNumber));
+        }
+        if (t.partsTotal().signum() > 0) {
+            lines.add(Line.cr(accounts.accountFor(AccountMap.PARTS_REVENUE),
+                    t.partsTotal(), "Parts WO " + woNumber));
+        }
+        if (t.subletTotal().signum() > 0) {
+            lines.add(Line.cr(accounts.accountFor(AccountMap.SUBLET_REVENUE),
+                    t.subletTotal(), "Sublet WO " + woNumber));
+        }
+        if (t.feesTotal().signum() > 0) {
+            lines.add(Line.cr(accounts.accountFor(AccountMap.SHOP_SUPPLIES),
+                    t.feesTotal(), "Shop supplies WO " + woNumber));
+        }
+        if (t.taxAmount().signum() > 0) {
+            lines.add(Line.cr(accounts.accountFor(AccountMap.SALES_TAX),
+                    t.taxAmount(), "Sales tax WO " + woNumber));
+        }
+        if (t.partsCostTotal().signum() > 0) {
+            lines.add(Line.cr(accounts.accountFor(AccountMap.INVENTORY_ASSET),
+                    t.partsCostTotal(), "Inventory out WO " + woNumber));
+        }
+        return new Request(LocalDate.now(), "workorder_close", sourceRef,
+                "Work order " + woNumber + " close-out", lines);
+    }
+
+    private long insertInvoice(Connection conn, java.util.Map<String, Object> wo,
+                               WoCalculator.Totals t, String termsCode,
+                               int closeSeq) throws SQLException {
+        long custId = ((Number) wo.get("customer_id")).longValue();
+        String woNumber = (String) wo.get("work_order_number");
+        String invoiceNumber = closeSeq == 1 ? woNumber
+                : woNumber + "-C" + closeSeq;
+        long invoiceId = EngineDb.insertReturnKey(conn,
+                "INSERT INTO invoices (shop_id, customer_id, work_order_id,"
+                + " invoice_number, status, issued_on, payment_terms,"
+                + " currency_code, subtotal, tax_amount, total_amount,"
+                + " posted_at) VALUES (?, ?, ?, ?, 'issued', CURDATE(), ?,"
+                + " 'USD', ?, ?, ?, CURRENT_TIMESTAMP(6))",
+                shopId, custId, ((Number) wo.get("work_order_id")).longValue(),
+                invoiceNumber, termsCode,
+                t.grossTotal().subtract(t.discountTotal()), t.taxAmount(),
+                t.grandTotal());
+        int lineNo = 0;
+        lineNo = copyInvoiceLines(conn, invoiceId,
+                "SELECT l.work_order_labor_id, NULL, NULL, 'labor', l.description,"
+                + " l.estimated_hours, l.hourly_rate,"
+                + " CAST(l.estimated_hours AS DECIMAL(19,4)) * l.hourly_rate,"
+                + " l.taxable FROM work_order_labor l WHERE l.work_order_id = ?",
+                woIdOf(wo), lineNo);
+        lineNo = copyInvoiceLines(conn, invoiceId,
+                "SELECT NULL, p.work_order_part_id, NULL, 'part', p.description,"
+                + " p.quantity, p.unit_price,"
+                + " ROUND(p.quantity * p.unit_price, 2) + p.core_charge"
+                + " + p.hazardous_charge + p.federal_excise_tax,"
+                + " p.taxable FROM work_order_parts p WHERE p.work_order_id = ?",
+                woIdOf(wo), lineNo);
+        lineNo = copyInvoiceLines(conn, invoiceId,
+                "SELECT NULL, NULL, s.sublet_id, 'sublet', s.description,"
+                + " 1, s.sale_price, s.sale_price, s.taxable"
+                + " FROM work_order_sublets s WHERE s.work_order_id = ?",
+                woIdOf(wo), lineNo);
+        lineNo = copyInvoiceLines(conn, invoiceId,
+                "SELECT NULL, NULL, NULL, CASE WHEN charge_kind = 'discount'"
+                + " THEN 'discount' ELSE 'fee' END, description, 1, amount,"
+                + " amount, taxable FROM work_order_charges"
+                + " WHERE work_order_id = ?", woIdOf(wo), lineNo);
+        if (t.taxAmount().signum() > 0) {
+            EngineDb.exec(conn,
+                    "INSERT INTO invoice_lines (invoice_id, line_number,"
+                    + " line_kind, description, quantity, unit_price,"
+                    + " line_subtotal, tax_amount, line_total)"
+                    + " VALUES (?, ?, 'tax', 'Sales tax', 1, ?, ?, ?, ?)",
+                    invoiceId, lineNo + 1, t.taxAmount(), t.taxAmount(),
+                    t.taxAmount(), t.taxAmount());
+        }
+        return invoiceId;
+    }
+
+    private long woIdOf(java.util.Map<String, Object> wo) {
+        return ((Number) wo.get("work_order_id")).longValue();
+    }
+
+    /**
+     * Generic invoice-line copier: the SELECT must yield columns
+     * (source_labor_id, source_part_id, source_sublet_id, kind, desc,
+     *  qty, unit_price, line_subtotal, taxable). line_subtotal stored as
+     * the rounded extend; discount lines get negative line_total.
+     */
+    private int copyInvoiceLines(Connection conn, long invoiceId,
+                                 String selectSql, long woId,
+                                 int startLineNo) throws SQLException {
+        var rows = EngineDb.queryList(conn, selectSql,
+                (RowMapper<Object[]>) rs -> new Object[]{
+                        rs.getObject(1), rs.getObject(2), rs.getObject(3),
+                        rs.getString(4), rs.getString(5), rs.getBigDecimal(6),
+                        rs.getBigDecimal(7), rs.getBigDecimal(8),
+                        rs.getBoolean(9)},
+                woId);
+        int lineNo = startLineNo;
+        for (Object[] r : rows) {
+            lineNo++;
+            boolean isDiscount = "discount".equals(r[3]);
+            BigDecimal sub = Money.round2(Money.nz((BigDecimal) r[7]));
+            BigDecimal total = isDiscount ? sub.negate() : sub;
+            EngineDb.exec(conn,
+                    "INSERT INTO invoice_lines (invoice_id, line_number,"
+                    + " line_kind, description, quantity, unit_price,"
+                    + " line_subtotal, tax_amount, line_total,"
+                    + " source_work_order_labor_id, source_work_order_part_id,"
+                    + " source_work_order_sublet_id)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+                    invoiceId, lineNo, r[3], r[4], r[5], r[6], sub, total,
+                    r[0], r[1], r[2]);
+        }
+        return lineNo;
+    }
+
+    // ------------------------------------------------------------------
+    // reopen / reclose / delete
+    // ------------------------------------------------------------------
+
+    /**
+     * Reopen an invoiced WO: void the invoice, REVERSE the close journal
+     * entry (corrected vs legacy, which left AR/GL untouched). WO returns
+     * to 'open'; inventory is NOT restored (goods already issued — legacy
+     * parity; restoration is a separate adjustment if physically returned).
+     */
+    public void reopen(long woId, String reason) {
+        db.inTx(conn -> {
+            var wo = lockWo(conn, woId);
+            String status = (String) wo.get("status");
+            if (!List.of("completed", "invoiced").contains(status)) {
+                throw new ErrsException.State(
+                        "WO not in a completed state (status " + status + ")");
+            }
+            String woNumber = (String) wo.get("work_order_number");
+            Long invoiceId = EngineDb.querySingle(conn,
+                    "SELECT invoice_id FROM invoices WHERE work_order_id = ?"
+                    + " AND status = 'issued'",
+                    rs -> rs.getLong(1), woId);
+            if (invoiceId != null) {
+                EngineDb.exec(conn,
+                        "UPDATE invoices SET status = 'void' WHERE invoice_id = ?",
+                        invoiceId);
+            }
+            // reverse every posted close entry for this WO
+            var entries = EngineDb.queryList(conn,
+                    "SELECT journal_entry_id FROM journal_entries"
+                    + " WHERE shop_id = ? AND source_kind = 'workorder_close'"
+                    + " AND (source_reference = ? OR source_reference LIKE ?)"
+                    + " AND status = 'posted'",
+                    (RowMapper<Long>) rs -> rs.getLong(1),
+                    shopId, woNumber, woNumber + ":close%");
+            for (Long entryId : entries) {
+                poster.reverse(conn, entryId, LocalDate.now(),
+                        "WO reopened: " + reason);
+            }
+            EngineDb.exec(conn,
+                    "UPDATE work_orders SET status = 'open',"
+                    + " completed_at = NULL WHERE work_order_id = ?", woId);
+            EngineDb.exec(conn,
+                    "INSERT INTO audit_events (entity_type, entity_id, action,"
+                    + " origin, after_data) VALUES ('work_order', ?, 'update',"
+                    + " 'errs', JSON_OBJECT('reopen_reason', ?))",
+                    woId, reason);
+            return null;
+        });
+    }
+
+    /**
+     * Soft-delete an OPEN wo with compensating inventory reversals for
+     * consumed stock lines (corrected vs legacy hard-delete-no-restore).
+     */
+    public void deleteOpen(long woId, String reason) {
+        db.inTx(conn -> {
+            var wo = lockWo(conn, woId);
+            String status = (String) wo.get("status");
+            if (!List.of("open", "in_progress", "waiting").contains(status)) {
+                throw new ErrsException.State(
+                        "only open WOs can be deleted (status " + status + ")");
+            }
+            var parts = EngineDb.queryList(conn,
+                    "SELECT p.work_order_part_id, p.part_id, p.quantity"
+                    + " FROM work_order_parts p JOIN parts pt"
+                    + " ON pt.part_id = p.part_id AND pt.stock_item = TRUE"
+                    + " WHERE p.work_order_id = ?",
+                    (RowMapper<Object[]>) rs -> new Object[]{
+                            rs.getLong(1), rs.getLong(2),
+                            rs.getBigDecimal(3)}, woId);
+            for (Object[] p : parts) {
+                inventory.reverseConsumption(conn, ((Number) p[1]).longValue(),
+                        (BigDecimal) p[2], ((Number) p[0]).longValue(),
+                        "WO deleted: " + reason);
+            }
+            EngineDb.exec(conn,
+                    "UPDATE work_orders SET deleted_at = CURRENT_TIMESTAMP(6),"
+                    + " status = 'void' WHERE work_order_id = ?", woId);
+            EngineDb.exec(conn,
+                    "INSERT INTO audit_events (entity_type, entity_id, action,"
+                    + " origin, after_data) VALUES ('work_order', ?, 'delete',"
+                    + " 'errs', JSON_OBJECT('reason', ?))", woId, reason);
+            return null;
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // helpers
+    // ------------------------------------------------------------------
+
+    private void requireEditable(java.util.Map<String, Object> wo) {
+        String status = (String) wo.get("status");
+        if (!List.of("open", "in_progress", "waiting").contains(status)) {
+            throw new ErrsException.State(
+                    "WO not editable in status " + status);
+        }
+    }
+
+    private java.util.Map<String, Object> lockWo(Connection conn, long woId)
+            throws SQLException {
+        var wo = EngineDb.queryRow(conn,
+                "SELECT work_order_id, work_order_number, customer_id, status,"
+                + " sales_tax_rate, tax_exempt FROM work_orders"
+                + " WHERE work_order_id = ? AND deleted_at IS NULL FOR UPDATE",
+                woId);
+        if (wo == null) {
+            throw new ErrsException.Validation("unknown work order: " + woId);
+        }
+        return wo;
+    }
+
+    private void touch(Connection conn, long woId) throws SQLException {
+        EngineDb.exec(conn,
+                "UPDATE work_orders SET updated_at = CURRENT_TIMESTAMP(6)"
+                + " WHERE work_order_id = ?", woId);
+    }
+
+    private int nextLineNo(Connection conn, String table, String woCol,
+                           long woId, String lineCol) throws SQLException {
+        Integer max = EngineDb.querySingle(conn,
+                "SELECT MAX(" + lineCol + ") FROM " + table
+                + " WHERE " + woCol + " = ? FOR UPDATE",
+                rs -> rs.getInt(1), woId);
+        return (max == null ? 0 : max) + 1;
+    }
+}

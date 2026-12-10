@@ -1,0 +1,193 @@
+package net.errs.engine.ar;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import net.errs.engine.AccountMap;
+import net.errs.engine.EngineDb;
+import net.errs.engine.EngineDb.RowMapper;
+import net.errs.engine.ErrsException;
+import net.errs.engine.Money;
+import net.errs.engine.gl.JournalPoster;
+import net.errs.engine.gl.JournalPoster.Line;
+import net.errs.engine.gl.JournalPoster.Request;
+
+/**
+ * Accounts receivable: charges are created by WO close-out
+ * ({@link net.errs.engine.workorder.WorkOrderService}); this service owns
+ * payment receipt and allocation (kb/08 §6).
+ *
+ * <p>Model corrections vs legacy:
+ * <ul>
+ *   <li>customer balance is DERIVED (issued invoices − allocations), never
+ *       a mutable AmtDue field (legacy tblARPaymentHeader.AmtDue could and
+ *       did drift — head 6 accumulated 8,392 details over years);</li>
+ *   <li>allocations reference invoices by FK with per-invoice cumulative
+ *       ceiling (legacy slot array had no ceiling; over-application was
+ *       possible — corrected, allocation over balance => Invariant);</li>
+ *   <li>payment receipt posts a REAL double entry (Dr Checking / Cr AR);
+ *       legacy appended net-zero "Payments Cr" marker rows to the charge
+ *       batch (kb/08 §5.3) — not reproduced;</li>
+ *   <li>sequential-slot semantics are replaced by allocation rows; order
+ *       within one payment is preserved by allocation order.</li>
+ * </ul>
+ *
+ * <p>Refunds/credits: NOT implemented (unresolved legacy behavior, O7).
+ * {@link #refund} throws an explicit unsupported-operation error rather
+ * than inventing semantics.
+ */
+public final class ArService {
+
+    /** One invoice application within a payment. */
+    public record Allocation(long invoiceId, BigDecimal amount) {}
+
+    public record PaymentResult(long paymentId, long journalEntryId,
+                                BigDecimal amount) {}
+
+    private final EngineDb db;
+    private final long shopId;
+    private volatile AccountMap accounts;
+    private final JournalPoster poster;
+
+    public ArService(EngineDb db, long shopId, AccountMap accounts,
+                     JournalPoster poster) {
+        this.db = db;
+        this.shopId = shopId;
+        this.accounts = accounts;
+        this.poster = poster;
+    }
+
+    /** Late-set by ErrsEngine facade after lazy account-map load. */
+    public void setAccounts(AccountMap accounts) {
+        this.accounts = accounts;
+    }
+
+    /**
+     * Receive a customer payment and allocate it.
+     *
+     * @param reference caller-supplied receipt reference; used as the
+     *                  idempotency key (replay => Duplicate)
+     */
+    public PaymentResult postPayment(long customerId, BigDecimal amount,
+                                     String method, LocalDateTime receivedAt,
+                                     String reference,
+                                     List<Allocation> allocations) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new ErrsException.Validation("payment amount must be > 0");
+        }
+        if (allocations == null || allocations.isEmpty()) {
+            throw new ErrsException.Validation(
+                    "payment requires at least one invoice allocation");
+        }
+        BigDecimal allocSum = allocations.stream()
+                .map(a -> Money.round2(a.amount())).reduce(BigDecimal.ZERO,
+                        BigDecimal::add);
+        if (allocSum.compareTo(Money.round2(amount)) != 0) {
+            throw new ErrsException.Validation(
+                    "allocations sum " + allocSum + " != payment " + amount
+                    + " (strict mode; refunds unsupported)");
+        }
+        return db.inTx(conn -> {
+            Long dup = EngineDb.querySingle(conn,
+                    "SELECT customer_payment_id FROM customer_payments"
+                    + " WHERE shop_id = ? AND reference = ?",
+                    rs -> rs.getLong(1), shopId, reference);
+            if (dup != null) {
+                throw new ErrsException.Duplicate(
+                        "payment reference already received: " + reference);
+            }
+            long payId = EngineDb.insertReturnKey(conn,
+                    "INSERT INTO customer_payments (shop_id, customer_id,"
+                    + " payment_kind, payment_method, amount, received_at,"
+                    + " reference) VALUES (?, ?, 'receipt', ?, ?, ?, ?)",
+                    shopId, customerId, method, Money.round2(amount),
+                    java.sql.Timestamp.valueOf(receivedAt), reference);
+            for (Allocation a : allocations) {
+                allocateOne(conn, payId, customerId, a);
+            }
+            long entryId = poster.post(conn, new Request(
+                    receivedAt.toLocalDate(), "customer_payment",
+                    "PAYMENT-" + reference,
+                    "Customer payment " + reference,
+                    List.of(
+                            Line.dr(accounts.accountFor(AccountMap.CHECKING),
+                                    Money.round2(amount),
+                                    "Receipt " + reference),
+                            Line.cr(accounts.accountFor(AccountMap.ACCOUNTS_RECEIVABLE),
+                                    Money.round2(amount),
+                                    "AR application " + reference))));
+            return new PaymentResult(payId, entryId, Money.round2(amount));
+        });
+    }
+
+    private void allocateOne(Connection conn, long payId, long customerId,
+                             Allocation a) throws SQLException {
+        var inv = EngineDb.queryRow(conn,
+                "SELECT invoice_id, customer_id, status, total_amount"
+                + " FROM invoices WHERE invoice_id = ? FOR UPDATE", a.invoiceId());
+        if (inv == null) {
+            throw new ErrsException.Validation(
+                    "unknown invoice " + a.invoiceId());
+        }
+        if (((Number) inv.get("customer_id")).longValue() != customerId) {
+            throw new ErrsException.Validation(
+                    "invoice " + a.invoiceId() + " belongs to another customer");
+        }
+        String status = (String) inv.get("status");
+        if (!List.of("issued", "paid").contains(status)) {
+            throw new ErrsException.State(
+                    "invoice " + a.invoiceId() + " not payable (status "
+                    + status + ")");
+        }
+        BigDecimal total = (BigDecimal) inv.get("total_amount");
+        BigDecimal already = EngineDb.querySingle(conn,
+                "SELECT COALESCE(SUM(amount), 0) FROM customer_payment_allocations"
+                + " WHERE invoice_id = ?", rs -> rs.getBigDecimal(1),
+                a.invoiceId());
+        BigDecimal ceiling = total.subtract(Money.nz(already));
+        if (Money.round2(a.amount()).compareTo(ceiling) > 0) {
+            throw new ErrsException.Invariant(
+                    "allocation " + a.amount() + " exceeds remaining balance "
+                    + ceiling + " of invoice " + a.invoiceId());
+        }
+        EngineDb.exec(conn,
+                "INSERT INTO customer_payment_allocations"
+                + " (customer_payment_id, invoice_id, customer_id, amount)"
+                + " VALUES (?, ?, ?, ?)",
+                payId, a.invoiceId(), customerId, Money.round2(a.amount()));
+        BigDecimal after = Money.nz(already).add(Money.round2(a.amount()));
+        if (after.compareTo(total) >= 0) {
+            EngineDb.exec(conn,
+                    "UPDATE invoices SET status = 'paid' WHERE invoice_id = ?",
+                    a.invoiceId());
+        }
+    }
+
+    /** Derived customer AR balance: issued+paid invoices − allocations. */
+    public BigDecimal customerBalance(Connection conn, long customerId) {
+        try {
+            BigDecimal charges = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(total_amount), 0) FROM invoices"
+                    + " WHERE customer_id = ? AND status IN ('issued','paid')",
+                    rs -> rs.getBigDecimal(1), customerId);
+            BigDecimal payments = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(cp.amount), 0)"
+                    + " FROM customer_payments cp WHERE cp.customer_id = ?",
+                    rs -> rs.getBigDecimal(1), customerId);
+            return Money.nz(charges).subtract(Money.nz(payments));
+        } catch (Exception e) {
+            throw new ErrsException.Invariant("balance query failed", e);
+        }
+    }
+
+    /** Explicit unsupported-operation guard (kb/08 O7: refunds unresolved). */
+    public void refund(long customerId, BigDecimal amount, String reason) {
+        throw new ErrsException.State(
+                "refunds/credits are not implemented: legacy behavior is an "
+                + "unresolved research question (kb/08 O7). Refusing to invent "
+                + "semantics. Request: " + reason);
+    }
+}

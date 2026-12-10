@@ -1,0 +1,181 @@
+package net.errs.engine.estimate;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import net.errs.engine.EngineDb;
+import net.errs.engine.EngineDb.RowMapper;
+import net.errs.engine.ErrsException;
+
+/**
+ * Estimates and work-order conversion (kb/08 §4.2).
+ *
+ * <p>Corrections vs legacy:
+ * <ul>
+ *   <li>conversion keeps an FK: work_orders.estimate_id points at the
+ *       source estimate (legacy had NO link — tblWorkorders lacks any
+ *       EstimateID column);</li>
+ *   <li>conversion is idempotent-guarded by estimate status (draft/sent →
+ *       approved on conversion; second conversion => Duplicate);</li>
+ *   <li>no financial postings happen at estimate stage or conversion —
+ *       GL/AR/inventory effects occur only when the resulting WO is
+ *       completed/parts added (legacy parity: stock decrements at WO part
+ *       entry, which conversion performs via WorkOrderService.addPart).</li>
+ * </ul>
+ */
+public final class EstimateService {
+
+    /** Estimate line input. */
+    public record Line(String kind, Long partId, Long laborCodeId,
+                       String description, BigDecimal quantity,
+                       BigDecimal unitPrice, boolean taxable) {}
+
+    private final EngineDb db;
+    private final long shopId;
+    private final net.errs.engine.workorder.WorkOrderService workOrders;
+
+    public EstimateService(EngineDb db, long shopId,
+                           net.errs.engine.workorder.WorkOrderService workOrders) {
+        this.db = db;
+        this.shopId = shopId;
+        this.workOrders = workOrders;
+    }
+
+    public long createEstimate(String estimateNumber, long customerId,
+                               Long assetId, String problem,
+                               LocalDate validUntil) {
+        if (estimateNumber == null || estimateNumber.isBlank()) {
+            throw new ErrsException.Validation("estimate number required");
+        }
+        return db.inTx(conn -> {
+            Long dup = EngineDb.querySingle(conn,
+                    "SELECT estimate_id FROM estimates"
+                    + " WHERE shop_id = ? AND estimate_number = ?",
+                    rs -> rs.getLong(1), shopId, estimateNumber);
+            if (dup != null) {
+                throw new ErrsException.Duplicate(
+                        "estimate number already exists: " + estimateNumber);
+            }
+            return EngineDb.insertReturnKey(conn,
+                    "INSERT INTO estimates (estimate_number, shop_id,"
+                    + " customer_id, asset_id, status, problem, valid_until)"
+                    + " VALUES (?, ?, ?, ?, 'draft', ?, ?)",
+                    estimateNumber, shopId, customerId, assetId, problem,
+                    validUntil == null ? null
+                            : java.sql.Date.valueOf(validUntil));
+        });
+    }
+
+    public long addLine(long estimateId, Line line) {
+        if (!List.of("part", "labor", "sublet", "fee", "discount")
+                .contains(line.kind())) {
+            throw new ErrsException.Validation("bad estimate line kind");
+        }
+        return db.inTx(conn -> {
+            requireDraft(conn, estimateId);
+            Integer max = EngineDb.querySingle(conn,
+                    "SELECT MAX(line_number) FROM estimate_lines"
+                    + " WHERE estimate_id = ? FOR UPDATE",
+                    rs -> rs.getInt(1), estimateId);
+            long id = EngineDb.insertReturnKey(conn,
+                    "INSERT INTO estimate_lines (estimate_id, line_number,"
+                    + " line_kind, part_id, labor_code_id, description,"
+                    + " quantity, unit_price, taxable)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    estimateId, (max == null ? 0 : max) + 1, line.kind(),
+                    line.partId(), line.laborCodeId(), line.description(),
+                    line.quantity(), line.unitPrice(), line.taxable);
+            return id;
+        });
+    }
+
+    /**
+     * Convert an approved estimate into an open WO. Labor/sublet/fee/discount
+     * lines copy across; part lines go through WorkOrderService.addPart so
+     * stock items decrement at conversion (legacy WO-entry timing).
+     *
+     * @return new work_order_id
+     */
+    public long convertToWo(long estimateId, String woNumber,
+                            Long employeeId, BigDecimal taxRate) {
+        return db.inTx(conn -> {
+            var est = EngineDb.queryRow(conn,
+                    "SELECT estimate_id, customer_id, asset_id, status"
+                    + " FROM estimates WHERE estimate_id = ? FOR UPDATE",
+                    estimateId);
+            if (est == null) {
+                throw new ErrsException.Validation(
+                        "unknown estimate " + estimateId);
+            }
+            String status = (String) est.get("status");
+            if (!List.of("draft", "sent").contains(status)) {
+                throw new ErrsException.Duplicate(
+                        "estimate not convertible (status " + status + ")");
+            }
+            long woId = workOrders.createWo(woNumber,
+                    ((Number) est.get("customer_id")).longValue(),
+                    (Long) est.get("asset_id"), employeeId, taxRate, false,
+                    (String) null, null);
+            // link FK (createWo cannot know estimate yet)
+            EngineDb.exec(conn,
+                    "UPDATE work_orders SET estimate_id = ? WHERE work_order_id = ?",
+                    estimateId, woId);
+            var lines = EngineDb.queryList(conn,
+                    "SELECT line_kind, part_id, description, quantity,"
+                    + " unit_price, taxable FROM estimate_lines"
+                    + " WHERE estimate_id = ? ORDER BY line_number",
+                    (RowMapper<Object[]>) rs -> new Object[]{
+                            rs.getString(1), rs.getObject(2), rs.getString(3),
+                            rs.getBigDecimal(4), rs.getBigDecimal(5),
+                            rs.getBoolean(6)},
+                    estimateId);
+            for (Object[] l : lines) {
+                String kind = (String) l[0];
+                BigDecimal qty = (BigDecimal) l[3];
+                BigDecimal price = (BigDecimal) l[4];
+                boolean taxable = (Boolean) l[5];
+                switch (kind) {
+                    case "labor" -> workOrders.addLabor(woId,
+                            (String) l[2], qty, price, taxable, null, null,
+                            false);
+                    case "part" -> workOrders.addPart(woId,
+                            l[1] == null ? null : ((Number) l[1]).longValue(),
+                            null, (String) l[2], qty, price, null,
+                            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                            taxable, false);
+                    case "sublet" -> workOrders.addSublet(woId, null,
+                            (String) l[2], price, null, taxable);
+                    case "fee", "discount" -> workOrders.addCharge(woId, kind,
+                            (String) l[2], price, taxable);
+                    default -> throw new ErrsException.Validation(
+                            "unknown line kind " + kind);
+                }
+            }
+            EngineDb.exec(conn,
+                    "UPDATE estimates SET status = 'approved' WHERE estimate_id = ?",
+                    estimateId);
+            return woId;
+        });
+    }
+
+    private void requireDraft(java.sql.Connection conn, long estimateId) {
+        try {
+            var est = EngineDb.queryRow(conn,
+                    "SELECT status FROM estimates WHERE estimate_id = ?"
+                    + " FOR UPDATE", estimateId);
+            if (est == null) {
+                throw new ErrsException.Validation(
+                        "unknown estimate " + estimateId);
+            }
+            if (!List.of("draft", "sent").contains(est.get("status"))) {
+                throw new ErrsException.State(
+                        "estimate not editable (status " + est.get("status")
+                        + ")");
+            }
+        } catch (ErrsException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ErrsException.Invariant("estimate lookup failed", e);
+        }
+    }
+}
