@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head(${reportName})}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${reportName})}"></div>
+      
+      <div class="a2k-toolbar">
+        <form method="get" th:action="@{/reports/view/{id}(id=${reportId})}"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">From:</label>
+          <input class="a2k-input" style="width:110px" name="from"
+                 th:value="${params.from}" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">To:</label>
+          <input class="a2k-input" style="width:110px" name="to"
+                 th:value="${params.to}" placeholder="YYYY-MM-DD"/>
+          <button class="a2k-toolbtn" type="submit">Run</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/reports/print/{id}(id=${reportId})}">Print</a>
+        <a class="a2k-toolbtn" th:href="@{/api/v1/reports/{id}/csv(id=${reportId})}">CSV Export</a>
+      </div>
+      
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th th:each="col : ${result.metadata.columns}" th:text="${col.label}">Col</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="row : ${result.rows}">
+              <td th:each="col : ${result.metadata.columns}"
+                  th:text="${row[col.key]}">Val</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(result.rows)}">
+              <td th:colspan="${#lists.size(result.metadata.columns)}" 
+                  class="a2k-center">No data.</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2" style="text-align:right; font-weight:bold;">TOTALS:</td>
+              <td th:each="col : ${result.metadata.columns}"
+                  th:if="${col.showInTotal}"
+                  th:text="${result.totals[col.key]}">0.00</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      
+      <div class="a2k-plain">
+        <span class="a2k-label">Total rows:</span>
+        <span th:text="${result.totalCount}">0</span>
+        <span class="a2k-label">Page:</span>
+        <span th:text="${result.page + 1}">1</span>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
