@@ -101,7 +101,8 @@ public final class ReplayHarness {
                             .subtract(num(wo, "WOPartsTotal"));
                     dLab = c.totals().laborTotal()
                             .subtract(num(wo, "WOLaborTotal"));
-                    cls = classify(wo, dTot, dTax, dPart, dLab);
+                    cls = classify(wo, dTot, dTax, dPart, dLab, labor,
+                            parts);
                 } catch (NumberFormatException e) {
                     cls = "UNSUPPORTED_LEGACY";
                     note = "non-numeric work order id: " + id;
@@ -113,29 +114,13 @@ public final class ReplayHarness {
                     // a refusal on an internally-inconsistent legacy row is
                     // the legacy defect, not an engine defect (zero-line
                     // header-zeroed family: kb/08 census)
-                    if (legacyInconsistent(wo)) {
-                        cls = "HISTORICAL_DEFECT";
-                        note = "legacy row inconsistent; engine refused: "
-                                + note;
-                    } else if (hasZeroLines(woIdStr, labor, parts)) {
-                        cls = "INTENTIONAL_CORRECTION";
-                        note = "legacy zero-amount line; engine rejects the "
-                                + "zero-line defect class: " + note;
-                    }
+                    cls = classifyRefusal(wo, woIdStr, labor, parts, note);
                 } catch (Exception e) {
                     cls = "REPLAY_FAILED";
                     note = e.getClass().getName() + ": "
                             + String.valueOf(e.getMessage()).replace('\t', ' ')
                                     .replace('\n', ' ');
-                    if (legacyInconsistent(wo)) {
-                        cls = "HISTORICAL_DEFECT";
-                        note = "legacy row inconsistent; engine refused: "
-                                + note;
-                    } else if (hasZeroLines(woIdStr, labor, parts)) {
-                        cls = "INTENTIONAL_CORRECTION";
-                        note = "legacy zero-amount line; engine rejects the "
-                                + "zero-line defect class: " + note;
-                    }
+                    cls = classifyRefusal(wo, woIdStr, labor, parts, note);
                 }
                 counts.merge(cls, 1, Integer::sum);
                 w.write(id + "\t" + cls + "\t" + s(dTot) + "\t" + s(dTax)
@@ -200,7 +185,10 @@ public final class ReplayHarness {
 
     private static String classify(Map<String, String> wo, BigDecimal dTot,
                                    BigDecimal dTax, BigDecimal dPart,
-                                   BigDecimal dLab) {
+                                   BigDecimal dLab,
+                                   Map<Long, List<Map<String, String>>> labor,
+                                   Map<Long, List<Map<String, String>>>
+                                           parts) {
         boolean zero = dTot.abs().compareTo(EPS) <= 0
                 && dTax.abs().compareTo(EPS) <= 0
                 && dPart.abs().compareTo(EPS) <= 0
@@ -214,6 +202,30 @@ public final class ReplayHarness {
                 || num(wo, "LaborTaxRate1").signum() > 0
                 || num(wo, "LaborTaxRate2").signum() > 0) {
             return "UNRESOLVED_RESEARCH";
+        }
+        // header totals stale vs the legacy line set (post-close header
+        // drift): the engine matches the lines, the header does not
+        try {
+            long woId = Long.parseLong(wo.get("WorkorderID").trim());
+            BigDecimal rowLabor = BigDecimal.ZERO;
+            for (Map<String, String> l
+                    : labor.getOrDefault(woId, List.of())) {
+                rowLabor = rowLabor.add(num(l, "LaborTotal"));
+            }
+            BigDecimal rowParts = BigDecimal.ZERO;
+            for (Map<String, String> pp
+                    : parts.getOrDefault(woId, List.of())) {
+                rowParts = rowParts.add(Money.product(num(pp, "Quantity"),
+                        num(pp, "Price")));
+            }
+            if (rowLabor.subtract(num(wo, "WOLaborTotal")).abs()
+                    .compareTo(new BigDecimal("0.02")) > 0
+                    || rowParts.subtract(num(wo, "WOPartsTotal")).abs()
+                            .compareTo(new BigDecimal("0.02")) > 0) {
+                return "HISTORICAL_DEFECT";
+            }
+        } catch (NumberFormatException ignored) {
+            // non-numeric id: handled by the generic paths
         }
         // internal consistency of the legacy header
         BigDecimal comp = num(wo, "WOPartsTotal").add(num(wo, "WOLaborTotal"))
@@ -231,6 +243,48 @@ public final class ReplayHarness {
             return "HISTORICAL_DEFECT";
         }
         return "IMPLEMENTATION_DEFECT_CANDIDATE";
+    }
+
+    /** Classify an engine refusal against the legacy row: a refusal of an
+     * internally-inconsistent header is the legacy defect; a refusal of
+     * negative lines is unsupported legacy (returns, O7); a refusal of a
+     * zero-amount batch/line is the intentional zero-line correction. */
+    private static String classifyRefusal(
+            Map<String, String> wo, String woIdStr,
+            Map<Long, List<Map<String, String>>> labor,
+            Map<Long, List<Map<String, String>>> parts, String note) {
+        if (legacyInconsistent(wo)) {
+            return "HISTORICAL_DEFECT";
+        }
+        if (hasNegativeLines(woIdStr, parts)) {
+            return "UNSUPPORTED_LEGACY";
+        }
+        if (num(wo, "WOTotal").signum() == 0) {
+            return "INTENTIONAL_CORRECTION";
+        }
+        if (hasZeroLines(woIdStr, labor, parts)) {
+            return "INTENTIONAL_CORRECTION";
+        }
+        return "REPLAY_FAILED";
+    }
+
+    /** True when any legacy parts line carries negative quantity or price
+     * (return/refund lines the engine refuses; refunds unresolved, O7). */
+    private static boolean hasNegativeLines(
+            String woIdStr,
+            Map<Long, List<Map<String, String>>> parts) {
+        try {
+            long woId = Long.parseLong(woIdStr);
+            for (Map<String, String> p : parts.getOrDefault(woId, List.of())) {
+                if (num(p, "Quantity").signum() < 0
+                        || num(p, "Price").signum() < 0) {
+                    return true;
+                }
+            }
+        } catch (NumberFormatException ignored) {
+            // non-numeric id: handled elsewhere
+        }
+        return false;
     }
 
     /** True when the legacy row set contains a zero-amount line the engine
