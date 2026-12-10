@@ -1,5 +1,6 @@
 package net.errs.internal.reports.inventory;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.errs.internal.reports.ReportFamily;
 import net.errs.internal.reports.ReportService;
@@ -7,7 +8,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Canned Job List report: legacy rptCannedJobList.
- * Lists all canned jobs with line counts.
+ * Lists canned job templates with line counts by kind. Filters:
+ * q (code/name search), activeOnly=1 (active templates only).
  */
 @Component
 public class CannedJobListReport implements ReportFamily {
@@ -40,35 +42,47 @@ public class CannedJobListReport implements ReportFamily {
                 ReportService.Column.text("name", "Name"),
                 ReportService.Column.text("manufacturer", "Manufacturer"),
                 ReportService.Column.text("model", "Model"),
-                ReportService.Column.number("lineCount", "Lines")
-        );
+                ReportService.Column.number("yearFrom", "Year From"),
+                ReportService.Column.number("yearTo", "Year To"),
+                ReportService.Column.number("partLines", "Part Lines"),
+                ReportService.Column.number("laborLines", "Labor Lines"),
+                ReportService.Column.number("active", "Active"));
     }
 
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
+
+        List<Object> args = new ArrayList<>();
+        StringBuilder where = new StringBuilder(" WHERE 1=1");
+        if (InvSql.intFilter(params.filters().get("activeOnly"), 0) == 1) {
+            where.append(" AND cj.active = 1");
+        }
+        String q = InvSql.str(params.filters().get("q"));
+        if (q != null && !q.isBlank()) {
+            String like = "%" + q.trim() + "%";
+            where.append(" AND (cj.code LIKE ? OR cj.name LIKE ?)");
+            args.add(like);
+            args.add(like);
+        }
+
         String baseQuery = """
-                SELECT j.code AS code,
-                       j.name AS name,
-                       COALESCE(j.manufacturer, '') AS manufacturer,
-                       COALESCE(j.model, '') AS model,
-                       COUNT(l.canned_job_line_id) AS lineCount
-                FROM canned_jobs j
-                LEFT JOIN canned_job_lines l ON l.canned_job_id = j.canned_job_id
-                WHERE j.active = TRUE
-                GROUP BY j.canned_job_id
-                ORDER BY j.name
+                SELECT cj.code, cj.name, cj.manufacturer, cj.model,
+                       cj.year_from AS yearFrom, cj.year_to AS yearTo,
+                       (SELECT COUNT(*) FROM canned_job_lines cl
+                        WHERE cl.canned_job_id = cj.canned_job_id
+                          AND cl.line_kind = 'part') AS partLines,
+                       (SELECT COUNT(*) FROM canned_job_lines cl
+                        WHERE cl.canned_job_id = cj.canned_job_id
+                          AND cl.line_kind = 'labor') AS laborLines,
+                       cj.active
+                FROM canned_jobs cj
+                """ + where + " " + """
+                ORDER BY cj.code
                 """;
-        
-        String countQuery = """
-                SELECT COUNT(*)
-                FROM canned_jobs j
-                WHERE j.active = TRUE
-                """;
-        
-        return reports.executeReport(baseQuery, countQuery, List.of(), 
-                params, columns());
+
+        return reports.executeReport(baseQuery, InvSql.countOf(baseQuery),
+                args, params, columns());
     }
 
     @Override
