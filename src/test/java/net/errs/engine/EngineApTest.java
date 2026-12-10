@@ -359,9 +359,9 @@ class EngineApTest {
                     "INSERT INTO vendor_bills (shop_id, vendor_id,"
                     + " vendor_invoice_number, bill_date, due_date,"
                     + " status, subtotal, tax_amount, total_amount)"
-                    + " VALUES (1, ?, ?, ?, ?, 'posted', 100.00, 0,"
+                    + " VALUES (?, ?, ?, ?, ?, 'posted', 100.00, 0,"
                     + " 100.00)",
-                    vendor, "HIST-INV-" + suffix,
+                    engines.engine().config().shopId(), vendor, "HIST-INV-" + suffix,
                     java.sql.Date.valueOf(LocalDate.now().minusDays(40)),
                     java.sql.Date.valueOf(LocalDate.now().minusDays(10)));
             TestEnv.insertReturnKey(c,
@@ -372,8 +372,8 @@ class EngineApTest {
             paymentId = TestEnv.insertReturnKey(c,
                     "INSERT INTO vendor_payments (shop_id, vendor_id,"
                     + " amount, paid_at, payment_method, reference)"
-                    + " VALUES (1, ?, 25.00, NOW(6), 'CHECK', ?)",
-                    vendor, "HIST-PAY-" + suffix);
+                    + " VALUES (?, ?, 25.00, NOW(6), 'CHECK', ?)",
+                    engines.engine().config().shopId(), vendor, "HIST-PAY-" + suffix);
             EngineDb.exec(c,
                     "INSERT INTO vendor_payment_allocations"
                     + " (vendor_payment_id, vendor_bill_id, vendor_id,"
