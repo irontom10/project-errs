@@ -116,13 +116,14 @@ public final class WorkOrderService {
     public long addLabor(long woId, String description, BigDecimal hours,
                          BigDecimal rate, boolean taxable, Long laborCodeId,
                          Long employeeId, boolean warranty) {
-        if (hours == null || hours.signum() <= 0) {
-            // zero/negative billed time is the legacy labor_manual_zero
-            // defect class (kb/08 census): rejected at entry, never reaches
-            // an invoice or journal line
+        if (hours == null || hours.signum() < 0) {
             throw new ErrsException.Validation(
-                    "labor hours must be > 0 (zero-line defect class)");
+                    "labor hours must be >= 0");
         }
+        // hours == 0 is legal legacy data (work performed, nothing billed:
+        // LaborTotal = 0, verified WO 4562 line 1636 posted consistently).
+        // Such lines contribute nothing and are skipped on invoice copy
+        // (invoice_lines requires quantity <> 0).
         return db.inTx(conn -> {
             requireEditable(lockWo(conn, woId));
             int lineNo = nextLineNo(conn, "work_order_labor",
@@ -421,7 +422,8 @@ public final class WorkOrderService {
                 "SELECT l.work_order_labor_id, NULL, NULL, 'labor', l.description,"
                 + " l.estimated_hours, l.hourly_rate,"
                 + " CAST(l.estimated_hours AS DECIMAL(19,4)) * l.hourly_rate,"
-                + " l.taxable FROM work_order_labor l WHERE l.work_order_id = ?",
+                + " l.taxable FROM work_order_labor l"
+                + " WHERE l.work_order_id = ? AND l.estimated_hours <> 0",
                 woIdOf(wo), lineNo);
         lineNo = copyInvoiceLines(conn, invoiceId,
                 "SELECT NULL, p.work_order_part_id, NULL, 'part', p.description,"

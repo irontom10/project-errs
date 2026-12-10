@@ -80,20 +80,44 @@ public final class JournalPoster {
      */
     public long post(Connection conn, Request request) throws SQLException {
         validateLines(request.lines());
-        Long existing = EngineDb.querySingle(conn,
-                "SELECT journal_entry_id FROM journal_entries"
-                + " WHERE shop_id = ? AND source_kind = ?"
-                + " AND (source_reference = ? OR (source_reference IS NULL AND ? IS NULL))",
-                rs -> rs.getLong(1), shopId, request.sourceKind(),
-                request.sourceReference(), request.sourceReference());
-        if (existing != null) {
-            throw new ErrsException.Duplicate(
-                    "already posted: " + request.sourceKind() + "/"
-                    + request.sourceReference() + " (entry " + existing + ")");
+        // Serialize entry allocation per shop+day with a session advisory
+        // lock: the MAX..FOR UPDATE sequence query takes gap locks that
+        // deadlock under concurrent posting (retries alone exhaust under a
+        // deadlock storm). With the lock held across sequence+insert, no
+        // cross-transaction contention on journal_entries remains.
+        String lockName = "errs-gl-" + shopId + "-" + DAY.format(
+                request.entryDate());
+        boolean locked = false;
+        try {
+            Integer got = EngineDb.querySingle(conn, "SELECT GET_LOCK(?, 15)",
+                    rs -> rs.getInt(1), lockName);
+            if (got == null || got != 1) {
+                throw new ErrsException.Invariant(
+                        "could not acquire journal lock " + lockName);
+            }
+            locked = true;
+            Long existing = EngineDb.querySingle(conn,
+                    "SELECT journal_entry_id FROM journal_entries"
+                    + " WHERE shop_id = ? AND source_kind = ?"
+                    + " AND (source_reference = ? OR (source_reference IS"
+                    + " NULL AND ? IS NULL))",
+                    rs -> rs.getLong(1), shopId, request.sourceKind(),
+                    request.sourceReference(), request.sourceReference());
+            if (existing != null) {
+                throw new ErrsException.Duplicate(
+                        "already posted: " + request.sourceKind() + "/"
+                        + request.sourceReference() + " (entry " + existing
+                        + ")");
+            }
+            long entryId = insertEntry(conn, request, null);
+            insertLines(conn, entryId, request.lines());
+            return entryId;
+        } finally {
+            if (locked) {
+                EngineDb.querySingle(conn, "SELECT RELEASE_LOCK(?)",
+                        rs -> rs.getInt(1), lockName);
+            }
         }
-        long entryId = insertEntry(conn, request, null);
-        insertLines(conn, entryId, request.lines());
-        return entryId;
     }
 
     /**
@@ -151,13 +175,37 @@ public final class JournalPoster {
 
     private long insertEntry(Connection conn, Request r, Long reversesId) {
         for (int attempt = 1; ; attempt++) {
-            String entryNumber = nextEntryNumber(conn, r.entryDate());
             try {
+                // sequence query INSIDE the try: its FOR UPDATE gap lock can
+                // itself deadlock (1213) or time out (1205) under concurrent
+                // posting — those are retryable, not invariant violations
+                String entryNumber = nextEntryNumber(conn, r.entryDate());
                 return insertEntryBound(conn, r, reversesId, entryNumber);
             } catch (SQLException e) {
                 if (isRetryable(e) && attempt < MAX_NUMBER_RETRIES) {
-                    // concurrent generator won the race (or gap-lock
-                    // deadlock); recompute and retry
+                    // concurrent poster won the race: re-check idempotency
+                    // (a 1062 may be a same-source concurrent post, whose
+                    // correct outcome is Duplicate), then recompute+retry
+                    try {
+                        Long existing = EngineDb.querySingle(conn,
+                                "SELECT journal_entry_id"
+                                + " FROM journal_entries"
+                                + " WHERE shop_id = ? AND source_kind = ?"
+                                + " AND (source_reference = ?"
+                                + " OR (source_reference IS NULL AND"
+                                + " ? IS NULL))",
+                                rs -> rs.getLong(1), shopId, r.sourceKind(),
+                                r.sourceReference(), r.sourceReference());
+                        if (existing != null) {
+                            throw new ErrsException.Duplicate(
+                                    "already posted: " + r.sourceKind()
+                                    + "/" + r.sourceReference() + " (entry "
+                                    + existing + ")");
+                        }
+                    } catch (SQLException se) {
+                        throw new ErrsException.Invariant(
+                                "replay idempotency recheck failed", se);
+                    }
                     continue;
                 }
                 throw new ErrsException.Invariant("journal insert failed", e);
@@ -243,19 +291,16 @@ public final class JournalPoster {
      * InnoDB gap locks on uq_journal_number, serializing concurrent
      * generators for the same day. Deterministic and collision-free.
      */
-    private String nextEntryNumber(Connection conn, LocalDate date) {
+    private String nextEntryNumber(Connection conn, LocalDate date)
+            throws SQLException {
         String prefix = DAY.format(date);
-        try {
-            Long max = EngineDb.querySingle(conn,
-                    "SELECT MAX(CAST(SUBSTRING(entry_number, 7) AS UNSIGNED))"
-                    + " FROM journal_entries WHERE shop_id = ?"
-                    + " AND entry_number LIKE CONCAT(?, '%') FOR UPDATE",
-                    rs -> rs.getLong(1), shopId, prefix);
-            long next = (max == null ? 0 : max) + 1;
-            return prefix + String.format("%04d", next);
-        } catch (SQLException e) {
-            throw new ErrsException.Invariant("entry number sequence failed", e);
-        }
+        Long max = EngineDb.querySingle(conn,
+                "SELECT MAX(CAST(SUBSTRING(entry_number, 7) AS UNSIGNED))"
+                + " FROM journal_entries WHERE shop_id = ?"
+                + " AND entry_number LIKE CONCAT(?, '%') FOR UPDATE",
+                rs -> rs.getLong(1), shopId, prefix);
+        long next = (max == null ? 0 : max) + 1;
+        return prefix + String.format("%04d", next);
     }
 
     private static boolean isRetryable(SQLException e) {

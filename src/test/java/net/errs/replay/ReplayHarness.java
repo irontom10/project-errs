@@ -154,10 +154,10 @@ public final class ReplayHarness {
                 "1".equals(wo.get("TaxExempt")),
                 null, null);
         for (Map<String, String> l : labor.getOrDefault(woId, List.of())) {
+            // legacy bills by EstTime exclusively (LaborTotal = EstTime x
+            // LaborRate; ActualTime is time-spent, not billable — WO 4562
+            // line 1636: EstTime=0, ActualTime=3.07, LaborTotal=0)
             BigDecimal hours = num(l, "EstTime");
-            if (hours.signum() == 0) {
-                hours = num(l, "ActualTime");
-            }
             engine.workOrders().addLabor(engineWo,
                     l.getOrDefault("Description", ""), hours,
                     num(l, "LaborRate"),
