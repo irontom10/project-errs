@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Employee')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Employee ' + ${name})}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Code:</span>
+        <span th:text="${code}">c</span>
+        <span class="a2k-label">Email:</span>
+        <span th:text="${email}">e</span>
+        <span class="a2k-label">Phone:</span>
+        <span th:text="${phone}">p</span>
+        <span class="a2k-label">Hire Date:</span>
+        <span th:text="${hireDate}">d</span>
+        <span class="a2k-label">Active:</span>
+        <span th:text="${active} ? 'Y' : 'N'">Y</span>
+      </div>
+      <div class="a2k-maroon-band">Time Entries</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Kind</th><th>Started</th><th>Ended</th>
+            <th>WO #</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr th:each="t : ${timeEntries}">
+              <td th:text="${t.kind}">k</td>
+              <td th:text="${t.started}">s</td>
+              <td th:text="${t.ended}">e</td>
+              <td th:text="${t.woNumber}">w</td>
+              <td th:text="${t.notes}">n</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(timeEntries)}">
+              <td colspan="5" class="a2k-center">No time entries.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-maroon-band">Appointments</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Starts At</th><th>Minutes</th><th>Status</th>
+            <th>Customer</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr th:each="a : ${appointments}">
+              <td th:text="${a.startsAt}">s</td>
+              <td class="num" th:text="${a.minutes}">m</td>
+              <td th:text="${a.status}">st</td>
+              <td th:text="${a.customer}">c</td>
+              <td th:text="${a.notes}">n</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(appointments)}">
+              <td colspan="5" class="a2k-center">No appointments.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Canned Jobs')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Canned Jobs')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/canned"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Search:</label>
+          <input class="a2k-input" style="width:200px" name="q"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/canned/new}">New Canned Job</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Code</th><th>Name</th><th>Manufacturer</th>
+            <th>Model</th><th>Lines</th><th>Active</th><th>Actions</th></tr></thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td th:text="${r.code}">c</td>
+              <td><a class="a2k-link" th:href="@{/canned/{id}(id=${r.id})}"
+                     th:text="${r.name}">n</a></td>
+              <td th:text="${r.manufacturer}">m</td>
+              <td th:text="${r.model}">mo</td>
+              <td class="num" th:text="${r.lineCount}">l</td>
+              <td th:text="${r.active} ? 'Y' : 'N'">Y</td>
+              <td><a class="a2k-link" th:href="@{/canned/{id}(id=${r.id})}">view</a></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="7" class="a2k-center">No canned jobs.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

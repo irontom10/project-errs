@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Canned Job')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Canned Job ' + ${name})}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Code:</span>
+        <span th:text="${code}">c</span>
+        <span class="a2k-label">Description:</span>
+        <span th:text="${description}">d</span>
+        <span class="a2k-label">Manufacturer:</span>
+        <span th:text="${manufacturer}">m</span>
+        <span class="a2k-label">Model:</span>
+        <span th:text="${model}">mo</span>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>#</th><th>Kind</th><th>Description</th>
+            <th>Qty</th><th>Price</th><th>Part #</th><th>Labor Code</th></tr></thead>
+          <tbody>
+            <tr th:each="l : ${lines}">
+              <td class="num" th:text="${l.line}">1</td>
+              <td th:text="${l.kind}">k</td>
+              <td th:text="${l.description}">d</td>
+              <td class="num" th:text="${l.quantity}">q</td>
+              <td class="num" th:text="${l.priceOverride}">p</td>
+              <td th:text="${l.partNumber}">pn</td>
+              <td th:text="${l.laborCode}">lc</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(lines)}">
+              <td colspan="7" class="a2k-center">No lines.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <div class="a2k-maroon-band">Add line</div>
+        <form method="post" th:action="@{/canned/{id}/lines(id=${id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Kind</label>
+          <select class="a2k-select" name="kind">
+            <option value="labor">Labor</option>
+            <option value="part">Part</option>
+          </select>
+          <label class="a2k-label">Description</label>
+          <input class="a2k-input" name="description"/>
+          <label class="a2k-label">Quantity</label>
+          <input class="a2k-input" name="quantity" value="1"/>
+          <label class="a2k-label">Price override</label>
+          <input class="a2k-input" name="priceOverride"/>
+          <label class="a2k-label">Part ID</label>
+          <input class="a2k-input" name="partId"/>
+          <label class="a2k-label">Labor code ID</label>
+          <input class="a2k-input" name="laborCodeId"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add line</button>
+        </form>
+      </div>
+      <div class="a2k-plain">
+        <div class="a2k-maroon-band">Copy to work order</div>
+        <form method="post" th:action="@{/canned/{id}/copy-to-wo(id=${id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Work order ID</label>
+          <input class="a2k-input" name="woId"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Copy lines to WO</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

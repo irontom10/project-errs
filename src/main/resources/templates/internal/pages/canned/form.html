@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Canned Job Form')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${title})}"></div>
+      <div class="a2k-plain">
+        <form method="post" action="/canned" class="a2k-fieldrow">
+          <input type="hidden" name="cannedJobId" th:value="${cannedJobId}"/>
+          <label class="a2k-label">Code</label>
+          <input class="a2k-input" name="code" th:value="${code}"/>
+          <label class="a2k-label">Name</label>
+          <input class="a2k-input" name="name" th:value="${name}"/>
+          <label class="a2k-label">Description</label>
+          <textarea class="a2k-textarea wide" name="description"
+                    th:text="${description}"></textarea>
+          <label class="a2k-label">Manufacturer</label>
+          <input class="a2k-input" name="manufacturer"
+                 th:value="${manufacturer}"/>
+          <label class="a2k-label">Model</label>
+          <input class="a2k-input" name="model" th:value="${model}"/>
+          <label class="a2k-label">Year from</label>
+          <input class="a2k-input" name="yearFrom" th:value="${yearFrom}"/>
+          <label class="a2k-label">Year to</label>
+          <input class="a2k-input" name="yearTo" th:value="${yearTo}"/>
+          <label class="a2k-label">Active</label>
+          <select class="a2k-select" name="active">
+            <option value="true" th:selected="${active == true}">Yes</option>
+            <option value="false" th:selected="${active == false}">No</option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save Canned Job</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

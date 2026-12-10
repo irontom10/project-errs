@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Employee Form')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${title})}"></div>
+      <div class="a2k-plain">
+        <form method="post" action="/employees" class="a2k-fieldrow">
+          <input type="hidden" name="employeeId" th:value="${employeeId}"/>
+          <label class="a2k-label">Employee code</label>
+          <input class="a2k-input" name="code" th:value="${code}"/>
+          <label class="a2k-label">First name</label>
+          <input class="a2k-input" name="firstName" th:value="${firstName}"/>
+          <label class="a2k-label">Last name</label>
+          <input class="a2k-input" name="lastName" th:value="${lastName}"/>
+          <label class="a2k-label">Email</label>
+          <input class="a2k-input" name="email" th:value="${email}"/>
+          <label class="a2k-label">Phone</label>
+          <input class="a2k-input" name="phone" th:value="${phone}"/>
+          <label class="a2k-label">Hire date</label>
+          <input class="a2k-input" name="hireDate" th:value="${hireDate}"
+                 placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">Termination date</label>
+          <input class="a2k-input" name="terminationDate"
+                 th:value="${terminationDate}" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">Active</label>
+          <select class="a2k-select" name="active">
+            <option value="true" th:selected="${active == true}">Yes</option>
+            <option value="false" th:selected="${active == false}">No</option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save Employee</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

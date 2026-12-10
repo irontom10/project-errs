@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Employees')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Employees')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/employees"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Search:</label>
+          <input class="a2k-input" style="width:200px" name="q"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/employees/new}">New Employee</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Code</th><th>Name</th><th>Phone</th>
+            <th>Hire Date</th><th>Active</th><th>Actions</th></tr></thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td th:text="${r.code}">c</td>
+              <td><a class="a2k-link" th:href="@{/employees/{id}(id=${r.id})}"
+                     th:text="${r.name}">n</a></td>
+              <td th:text="${r.phone}">p</td>
+              <td th:text="${r.hireDate}">d</td>
+              <td th:text="${r.active} ? 'Y' : 'N'">Y</td>
+              <td><a class="a2k-link" th:href="@{/employees/{id}/edit(id=${r.id})}">edit</a></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="6" class="a2k-center">No employees.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
