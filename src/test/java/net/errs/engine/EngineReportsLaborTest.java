@@ -36,14 +36,17 @@ import tools.jackson.databind.ObjectMapper;
 @ActiveProfiles("dev")
 class EngineReportsLaborTest {
 
-    /** The 12 consolidated Labor-Employee family report ids. */
+    /** The 11 Labor-Employee family report ids (renn-worksheet lives in
+     *  the WO package as a cross-category consolidation — see below). */
     static final List<String> FAMILY_IDS = List.of(
             "comp-labor-wo", "mech-worksheet", "emp-installed-parts",
             "emp-parts-labor", "emp-punches", "emp-summary",
             "labor-custom-sub", "labor-track-detail", "labor-type-list",
-            "labor-used-detail", "renn-worksheet", "work-for-day");
+            "labor-used-detail", "work-for-day");
 
-    /** All 25 legacy Labor-Employee report names (matrix, 2026-12-10). */
+    /** All 25 legacy Labor-Employee report names (matrix, 2026-12-10).
+     *  The three rptRennMech* names are covered by the cross-category
+     *  renn-worksheet family (WO package). */
     static final List<String> LEGACY_NAMES = List.of(
             "rptCompLaborOnWO",
             "rptDougMechWorkSheet", "rptEmpInstalledParts",
@@ -56,6 +59,10 @@ class EngineReportsLaborTest {
             "rptMechWorkSheetPartsLabor", "rptMechWorkSheetPartsPriceNo",
             "rptRennMechLabor", "rptRennMechParts", "rptRennMechWorkSheet",
             "rptWorkForDayLabor", "rptWorkForTheDay");
+
+    /** The 3 renn names consolidated into the WO-category renn-worksheet. */
+    static final List<String> RENN_LEGACY_NAMES = List.of(
+            "rptRennMechLabor", "rptRennMechParts", "rptRennMechWorkSheet");
 
     @Autowired
     MockMvc mvc;
@@ -87,9 +94,21 @@ class EngineReportsLaborTest {
         List<String> legacy = families.stream()
                 .flatMap(f -> f.legacyReportNames().stream())
                 .toList();
-        assertEquals(LEGACY_NAMES.stream().sorted().toList(),
-                legacy.stream().sorted().toList(),
-                "legacy report coverage (25 names, no duplicates)");
+        List<String> nonRenn = LEGACY_NAMES.stream()
+                .filter(n -> !RENN_LEGACY_NAMES.contains(n))
+                .sorted().toList();
+        assertEquals(nonRenn, legacy.stream().sorted().toList(),
+                "labor legacy coverage (22 names, no duplicates)");
+
+        // The 3 rptRennMech* names are covered by the cross-category
+        // renn-worksheet family (WO package, consolidates 10 objects).
+        ReportFamily renn = allFamilies.stream()
+                .filter(f -> f.reportId().equals("renn-worksheet"))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "renn-worksheet family missing"));
+        assertTrue(renn.legacyReportNames().containsAll(RENN_LEGACY_NAMES),
+                "renn-worksheet covers the 3 renn labor names");
     }
 
     @Test
@@ -229,10 +248,8 @@ class EngineReportsLaborTest {
             assertEquals(0, new BigDecimal(row.get("laborAmount").asText())
                     .compareTo(new BigDecimal("125")));
 
-            // Renn worksheet + work-for-day see the same fixture.
-            JsonNode renn = executeJson("/api/v1/reports/renn-worksheet",
-                    Map.of("employee", empFilter));
-            assertEquals(1, renn.get("rows").size());
+            // Work-for-day sees the same fixture. (renn-worksheet is
+            // covered by EngineWoReportsTest with WO-side fixtures.)
             JsonNode day = executeJson("/api/v1/reports/work-for-day",
                     Map.of("employee", empFilter,
                             "from", "2026-12-01", "to", "2026-12-01"));

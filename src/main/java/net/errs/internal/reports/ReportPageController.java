@@ -34,15 +34,15 @@ public class ReportPageController implements NavMenuContributor {
     public NavMenu menu() {
         return new NavMenu("Reports", List.of(
                 new NavItem("All Reports", "/reports"),
-                new NavItem("WO Reports", "/reports/wo"),
-                new NavItem("AR Reports", "/reports/ar"),
-                new NavItem("AP Reports", "/reports/ap"),
-                new NavItem("GL Reports", "/reports/gl"),
-                new NavItem("Inventory Reports", "/reports/inventory"),
-                new NavItem("Customer Reports", "/reports/customers"),
-                new NavItem("Employee Reports", "/reports/employees"),
-                new NavItem("Marketing Reports", "/reports/marketing"),
-                new NavItem("System Reports", "/reports/system")));
+                new NavItem("WO Reports", "/reports/WO"),
+                new NavItem("AR Reports", "/reports/AR"),
+                new NavItem("AP Reports", "/reports/AP"),
+                new NavItem("GL Reports", "/reports/GL"),
+                new NavItem("Inventory Reports", "/reports/Parts-Inventory"),
+                new NavItem("Labor Reports", "/reports/Labor-Employee"),
+                new NavItem("Customer Reports", "/reports/Customers"),
+                new NavItem("Marketing Reports", "/reports/Marketing"),
+                new NavItem("System Reports", "/reports/System")));
     }
 
     @GetMapping("/reports")
