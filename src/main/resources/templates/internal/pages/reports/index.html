@@ -19,6 +19,7 @@
               <td>
                 <a class="a2k-toolbtn" th:href="@{/reports/view/{id}(id=${f.reportId})}">View</a>
                 <a class="a2k-toolbtn" th:href="@{/reports/print/{id}(id=${f.reportId})}">Print</a>
+                <a class="a2k-toolbtn" th:href="@{/api/v1/reports/{id}/pdf(id=${f.reportId})}">PDF</a>
                 <a class="a2k-toolbtn" th:href="@{/api/v1/reports/{id}/csv(id=${f.reportId})}">CSV</a>
               </td>
             </tr>

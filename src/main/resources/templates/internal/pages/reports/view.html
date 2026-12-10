@@ -20,6 +20,7 @@
           <button class="a2k-toolbtn" type="submit">Run</button>
         </form>
         <a class="a2k-toolbtn" th:href="@{/reports/print/{id}(id=${reportId})}">Print</a>
+        <a class="a2k-toolbtn" th:href="@{/api/v1/reports/{id}/pdf(id=${reportId})}">PDF Export</a>
         <a class="a2k-toolbtn" th:href="@{/api/v1/reports/{id}/csv(id=${reportId})}">CSV Export</a>
       </div>
       
