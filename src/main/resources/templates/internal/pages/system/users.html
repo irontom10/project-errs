@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('User Management')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Users')}"></div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>User ID</th><th>Username</th><th>Employee</th>
+            <th>Active</th><th>Created</th><th>Actions</th></tr></thead>
+          <tbody>
+            <tr th:each="u : ${users}">
+              <td class="num" th:text="${u.id}">1</td>
+              <td th:text="${u.username}">u</td>
+              <td th:text="${u.employeeName}">e</td>
+              <td th:text="${u.active} ? 'Y' : 'N'">Y</td>
+              <td th:text="${u.created}">d</td>
+              <td>
+                <form method="post" th:action="@{/system/users/{id}(id=${u.id})}"
+                      style="display:inline;">
+                  <input type="hidden" name="active" th:value="${u.active}"/>
+                  <select class="a2k-select" style="width:80px" name="employeeId">
+                    <option value="">(none)</option>
+                    <option th:each="e : ${employees}" th:value="${e.id}"
+                            th:text="${e.name}"
+                            th:selected="${u.employeeName != null and u.employeeName == e.name}"></option>
+                  </select>
+                  <button class="a2k-toolbtn" type="submit">Update</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <div class="a2k-maroon-band">Add user</div>
+        <form method="post" action="/system/users" class="a2k-fieldrow">
+          <label class="a2k-label">Username</label>
+          <input class="a2k-input" name="username"/>
+          <label class="a2k-label">Password</label>
+          <input class="a2k-input" type="password" name="password"/>
+          <label class="a2k-label">Employee</label>
+          <select class="a2k-select" name="employeeId">
+            <option value="">(none)</option>
+            <option th:each="e : ${employees}" th:value="${e.id}"
+                    th:text="${e.name}"></option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Create user</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

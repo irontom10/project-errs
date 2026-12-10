@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Shop Settings')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Shop Settings')}"></div>
+      <div class="a2k-plain">
+        <form method="post" action="/system/settings" class="a2k-fieldrow">
+          <label class="a2k-label">Shop name</label>
+          <input class="a2k-input" name="name" th:value="${shop['name']}"/>
+          <label class="a2k-label">Address line 1</label>
+          <input class="a2k-input" name="addressLine1" th:value="${shop['address_line1']}"/>
+          <label class="a2k-label">Address line 2</label>
+          <input class="a2k-input" name="addressLine2" th:value="${shop['address_line2']}"/>
+          <label class="a2k-label">City</label>
+          <input class="a2k-input" name="city" th:value="${shop['city']}"/>
+          <label class="a2k-label">Region</label>
+          <input class="a2k-input" name="region" th:value="${shop['region']}"/>
+          <label class="a2k-label">Postal code</label>
+          <input class="a2k-input" name="postalCode" th:value="${shop['postal_code']}"/>
+          <label class="a2k-label">Country code</label>
+          <input class="a2k-input" name="countryCode" th:value="${shop['country_code']}"/>
+          <label class="a2k-label">Currency code</label>
+          <input class="a2k-input" name="currencyCode" th:value="${shop['currency_code']}"/>
+          <label class="a2k-label">Phone</label>
+          <input class="a2k-input" name="phone" th:value="${shop['phone']}"/>
+          <label class="a2k-label">Active</label>
+          <select class="a2k-select" name="active">
+            <option value="true" th:selected="${shop['active']}">Yes</option>
+            <option value="false" th:selected="${!shop['active']}">No</option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save Settings</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

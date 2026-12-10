@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('System')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px; display:flex; justify-content:center;">
+    <div class="a2k-window" style="min-width:400px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('System')}"></div>
+      <div class="a2k-panel" style="display:grid; grid-template-columns:200px; gap:6px; padding:14px;">
+        <a class="a2k-mainmenu-item" href="/system/settings">Shop Settings</a>
+        <a class="a2k-mainmenu-item" href="/system/users">User Management</a>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
