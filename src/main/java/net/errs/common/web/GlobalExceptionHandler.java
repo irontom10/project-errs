@@ -1,0 +1,82 @@
+package net.errs.common.web;
+
+import jakarta.servlet.http.HttpServletRequest;
+import net.errs.common.nav.NavRegistry;
+import net.errs.engine.ErrsException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.servlet.ModelAndView;
+
+/**
+ * Single error contract for the whole application:
+ * /api/** -> JSON {error, message}; pages -> the legacy-style error
+ * window. Engine business exceptions keep their subclass semantics.
+ */
+@ControllerAdvice
+public class GlobalExceptionHandler {
+
+    /** JSON body for API callers. */
+    public record ApiError(String error, String message) {}
+
+    private final NavRegistry nav;
+    private final ShopContext shop;
+
+    public GlobalExceptionHandler(NavRegistry nav, ShopContext shop) {
+        this.nav = nav;
+        this.shop = shop;
+    }
+
+    @ExceptionHandler(ErrsException.class)
+    public Object handleErrs(ErrsException e, HttpServletRequest req) {
+        HttpStatus status = switch (e.getClass().getSimpleName()) {
+            case "Validation" -> HttpStatus.BAD_REQUEST;
+            case "Duplicate", "State" -> HttpStatus.CONFLICT;
+            default -> HttpStatus.INTERNAL_SERVER_ERROR;
+        };
+        return render(e, status, req);
+    }
+
+    @ExceptionHandler(Exception.class)
+    public Object handleOther(Exception e, HttpServletRequest req) {
+        return render(e, HttpStatus.INTERNAL_SERVER_ERROR, req);
+    }
+
+    private Object render(Exception e, HttpStatus status,
+                          HttpServletRequest req) {
+        if (req.getRequestURI().startsWith("/api/")) {
+            return ResponseEntity.status(status)
+                    .body(new ApiError(e.getClass().getSimpleName(),
+                            e.getMessage()));
+        }
+        ModelAndView mv = new ModelAndView("internal/pages/home/error");
+        mv.addObject("kind", e.getClass().getSimpleName());
+        mv.addObject("message", e.getMessage() == null
+                ? "(no message)" : e.getMessage());
+        mv.addObject("status", status.value());
+        mv.addObject("title", "ERRS Error");
+        mv.addObject("menus", nav.all());
+        mv.addObject("fileItems", HomeController.FILE_ITEMS);
+        mv.addObject("shopName", safeShopName());
+        mv.addObject("userId", "dev");
+        mv.addObject("shopPhone", safePhone());
+        return mv;
+    }
+
+    private String safeShopName() {
+        try {
+            return shop.shopName();
+        } catch (RuntimeException ignored) {
+            return "ERRS";
+        }
+    }
+
+    private String safePhone() {
+        try {
+            return shop.phone();
+        } catch (RuntimeException ignored) {
+            return "";
+        }
+    }
+}

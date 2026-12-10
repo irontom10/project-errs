@@ -1,0 +1,5 @@
+<div class="a2k-statusbar" th:fragment="statusbar">
+  <span class="cell" th:text="${shopName} ?: 'ERRS'">shop</span>
+  <span class="cell">User: <span th:text="${userId} ?: 'dev'">dev</span></span>
+  <span class="cell grow" id="status-message">Ready</span>
+</div>

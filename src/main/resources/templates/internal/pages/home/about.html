@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('About ERRS')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="display:flex; justify-content:center; padding:60px 0;">
+    <div class="a2k-window" style="min-width:420px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('About ERRS')}"></div>
+      <div class="a2k-plain" style="text-align:center;">
+        <div style="font-size:26px; font-weight:bold; color:#e8a33d;
+                    background:#000; padding:8px;">ERRS</div>
+        <p>Complete Shop Management Solution — browser edition.</p>
+        <p>Transaction engine: net.errs.engine (validated by full-population
+           differential replay against the legacy shop database).</p>
+        <p><a class="a2k-link-dark" href="/">Return to Main Menu</a></p>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<div class="a2k-menubar" th:fragment="menubar">
+  <div style="position:relative">
+    <button type="button">File</button>
+    <div class="a2k-dropdown">
+      <a th:each="it : ${fileItems}" th:href="@{${it.href}}"
+         th:text="${it.label}">item</a>
+    </div>
+  </div>
+  <div style="position:relative"
+       th:each="label : ${T(net.errs.common.nav.NavMenu).LEGACY_LABELS}"
+       th:if="${label != 'File'}"
+       th:with="m=${menus != null ? menus.get(label) : null},
+                items=${m != null ? m.items : {}}">
+    <button type="button" th:text="${label}">Menu</button>
+    <div class="a2k-dropdown">
+      <a th:each="it : ${items}" th:href="@{${it.href}}"
+         th:text="${it.label}">item</a>
+      <span th:if="${#lists.isEmpty(items)}"
+            class="a2k-hint" style="display:block; padding:3px 20px;">
+        (no registered functions)
+      </span>
+    </div>
+  </div>
+</div>

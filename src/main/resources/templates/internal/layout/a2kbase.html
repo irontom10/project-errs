@@ -1,0 +1,17 @@
+<!-- Shared application shell fragments. Pages are full documents that
+     insert these via literal fragment expressions (Thymeleaf 3.1 does
+     not split dynamic "${content}" strings into template :: selector).
+     Page skeleton:
+       <head th:replace="~{internal/layout/a2kbase :: head('Title')}"/>
+       <body><div class="a2k-desktop">
+         <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"/>
+         ...window markup...
+         <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"/>
+       </div></body> -->
+<head th:fragment="head(title)">
+  <meta charset="UTF-8"/>
+  <title th:text="${title}">ERRS</title>
+  <link rel="stylesheet" th:href="@{/css/a2k.css}"/>
+  <script th:src="@{/scripts/htmx.min.js}"></script>
+  <script th:src="@{/scripts/a2k.js}"></script>
+</head>

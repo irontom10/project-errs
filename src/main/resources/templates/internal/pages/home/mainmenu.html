@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('ERRS Main Menu')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="display:flex; justify-content:center; padding:36px 0;">
+    <div class="a2k-window" style="min-width:640px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('ERRS Main Menu')}"></div>
+      <div class="a2k-maroon-band a2k-h1" style="margin:0;">ERRS Main Menu</div>
+      <div class="a2k-panel"
+           style="display:grid; grid-template-columns:320px 250px; gap:16px;">
+        <div>
+          <div style="font-size:15px; font-weight:bold; color:#fff;"
+               th:text="${shopName}">Shop</div>
+          <div style="color:#fff; font-size:13px;">
+            User ID # <span th:text="${userId}">693</span>
+          </div>
+          <div style="margin-top:70px; text-align:center;">
+            <div style="font-size:36px; font-weight:bold; color:#e8a33d;
+                        letter-spacing:2px;">ERRS</div>
+            <div style="color:#e8a33d; font-size:12px;">
+              Complete Shop Management Solution
+            </div>
+          </div>
+          <div class="a2k-center" style="color:#fff; margin-top:46px;"
+               th:text="${shopPhone} ?: ''">phone</div>
+        </div>
+        <div>
+          <a class="a2k-mainmenu-item" href="/workorders">Work Orders / Estimates</a>
+          <a class="a2k-mainmenu-item" href="/canned">Canned Jobs Maintenance</a>
+          <a class="a2k-mainmenu-item" href="/employees">Employee Maintenance</a>
+          <a class="a2k-mainmenu-item" href="/customers">Customer Maintenance</a>
+          <a class="a2k-mainmenu-item" href="/accounting">Accounting Detail</a>
+          <a class="a2k-mainmenu-item" href="/vendors">Vendor Maintenance</a>
+          <a class="a2k-mainmenu-item" href="/parts">Parts Maintenance</a>
+          <a class="a2k-mainmenu-item" href="/inventory">Inventory Maintenance</a>
+          <a class="a2k-mainmenu-item" href="/labor">Labor Maintenance</a>
+          <a class="a2k-mainmenu-item" href="/reports">Reports / Marketing</a>
+          <a class="a2k-mainmenu-item" href="/system">System Utilities</a>
+          <a class="a2k-mainmenu-item" href="/logout">Exit ERRS</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

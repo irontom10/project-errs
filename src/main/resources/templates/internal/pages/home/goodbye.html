@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('ERRS')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="display:flex; justify-content:center; padding:60px 0;">
+    <div class="a2k-window" style="min-width:360px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('ERRS')}"></div>
+      <div class="a2k-plain" style="text-align:center;">
+        <p>Session ended.</p>
+        <p><a class="a2k-link-dark" href="/">Sign in again</a></p>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('ERRS Error')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="display:flex; justify-content:center; padding:60px 0;">
+    <div class="a2k-window" style="min-width:420px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('ERRS Error')}"></div>
+      <div class="a2k-plain">
+        <p><span class="a2k-label">Error</span>
+           <span th:text="${kind}">Kind</span>
+           (HTTP <span th:text="${status}">500</span>)</p>
+        <p th:text="${message}">message</p>
+        <p class="a2k-hint">No partial changes were committed: every engine
+           operation runs inside a single database transaction.</p>
+        <p><a class="a2k-link-dark" href="/">Return to Main Menu</a></p>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
