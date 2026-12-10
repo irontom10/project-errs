@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('GL Transactions')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('General Ledger')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/accounting/gl"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">From:</label>
+          <input class="a2k-input" style="width:110px" name="from"
+                 th:value="${from}" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">To:</label>
+          <input class="a2k-input" style="width:110px" name="to"
+                 th:value="${to}" placeholder="YYYY-MM-DD"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Entry</th><th>Date</th><th>Description</th>
+            <th>Source</th><th>Status</th><th>Net (D-C)</th></tr></thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td><a class="a2k-link"
+                     th:href="@{/accounting/gl/{id}(id=${r.id})}"
+                     th:text="${r.number}">1</a></td>
+              <td th:text="${r.date}">d</td>
+              <td th:text="${r.desc}">x</td>
+              <td th:text="${r.kind} + ' ' + ${r.ref}">s</td>
+              <td th:text="${r.status}">posted</td>
+              <td class="num" th:classappend="${r.net.signum() != 0} ? ' warn' : ''"
+                  th:text="${r.net}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="6" class="a2k-center">No entries in range.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

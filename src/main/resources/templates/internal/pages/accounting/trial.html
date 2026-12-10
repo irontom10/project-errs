@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Trial Balance')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Trial Balance')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/accounting/trial"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">From:</label>
+          <input class="a2k-input" style="width:110px" name="from"
+                 th:value="${from}" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">To:</label>
+          <input class="a2k-input" style="width:110px" name="to"
+                 th:value="${to}" placeholder="YYYY-MM-DD"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Account</th><th>Name</th>
+            <th>Debit</th><th>Credit</th></tr></thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td class="num" th:text="${r.code}">1000</td>
+              <td th:text="${r.name}">n</td>
+              <td class="num" th:text="${r.debit}">0.00</td>
+              <td class="num" th:text="${r.credit}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="4" class="a2k-center">No postings in range.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Customer Statements')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Statements')}"></div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Customer</th><th>Name</th><th>Balance</th>
+            <th>Statement</th></tr></thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td class="num" th:text="${r.id}">1</td>
+              <td th:text="${r.name}">n</td>
+              <td class="num" th:text="${r.balance}">0.00</td>
+              <td><a class="a2k-link"
+                     th:href="@{/accounting/statement/{id}(id=${r.id})}">
+                     print</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('GL Entry')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Entry ' + ${number})}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Date:</span><span th:text="${date}">d</span>
+        <span class="a2k-label">Status:</span><span th:text="${status}">s</span>
+        <span th:if="${reverses != null}">
+          <span class="a2k-label">Reverses:</span>
+          <a class="a2k-link" th:href="@{/accounting/gl/{id}(id=${reverses})}"
+             th:text="${reverses}">0</a></span>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>#</th><th>Account</th><th>Name</th>
+            <th>Debit</th><th>Credit</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr th:each="l : ${lines}">
+              <td class="num" th:text="${l.line}">1</td>
+              <td th:text="${l.code}">c</td>
+              <td th:text="${l.name}">n</td>
+              <td class="num" th:text="${l.debit}">0.00</td>
+              <td class="num" th:text="${l.credit}">0.00</td>
+              <td th:text="${l.desc}">x</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

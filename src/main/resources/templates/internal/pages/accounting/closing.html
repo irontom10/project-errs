@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Daily Closing')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px; display:flex; justify-content:center;">
+    <div class="a2k-window" style="min-width:480px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Daily Closing')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/accounting/closing"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Date:</label>
+          <input class="a2k-input" style="width:120px" name="date"
+                 th:value="${date}" placeholder="YYYY-MM-DD"/>
+          <button class="a2k-toolbtn" type="submit">Summarize</button>
+        </form>
+      </div>
+      <div class="a2k-plain" th:if="${date != null and !date.isEmpty()}">
+        <div class="a2k-maroon-band">Summary for <span th:text="${date}">d</span></div>
+        <table class="a2k-grid">
+          <tbody>
+            <tr><td>Work orders completed</td>
+              <td class="num" th:text="${woCompleted}">0</td></tr>
+            <tr><td>Completed WO total</td>
+              <td class="num" th:text="${woTotal}">0.00</td></tr>
+            <tr><td>Invoices issued</td>
+              <td class="num" th:text="${invoicesIssued}">0</td></tr>
+            <tr><td>Payments received</td>
+              <td class="num" th:text="${paymentsReceived}">0</td></tr>
+            <tr><td>Payment total</td>
+              <td class="num" th:text="${paymentsTotal}">0.00</td></tr>
+            <tr><td>Journal entries posted</td>
+              <td class="num" th:text="${journalEntries}">0</td></tr>
+            <tr><td>Journal debits</td>
+              <td class="num" th:text="${debits}">0.00</td></tr>
+            <tr><td>Journal credits</td>
+              <td class="num" th:text="${credits}">0.00</td></tr>
+            <tr><td>Balanced</td>
+              <td th:classappend="${balanced} ? '' : ' warn'"
+                  th:text="${balanced} ? 'YES' : 'NO'">YES</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain" th:if="${date == null or date.isEmpty()}">
+        <div class="a2k-note">Pick a date and press Summarize. Figures are
+          computed by the engine DailyClosingService from posted records.</div>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

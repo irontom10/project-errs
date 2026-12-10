@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('AR Detail')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('AR ' + ${customerId})}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Balance:</span>
+        <span class="a2k-note" th:text="${balance}">0.00</span>
+        <a class="a2k-toolbtn"
+           th:href="@{/accounting/statement/{id}(id=${customerId})}">
+          Statement</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Invoice</th><th>Status</th><th>Issued</th>
+            <th>Total</th><th>Paid</th><th>Due</th></tr></thead>
+          <tbody>
+            <tr th:each="i : ${invoices}">
+              <td class="num" th:text="${i.number}">1</td>
+              <td th:text="${i.status}">issued</td>
+              <td th:text="${i.issued}">d</td>
+              <td class="num" th:text="${i.total}">0.00</td>
+              <td class="num" th:text="${i.paid}">0.00</td>
+              <td class="num" th:classappend="${i.due.signum() > 0} ? ' warn' : ''"
+                  th:text="${i.due}">0.00</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Payment</th><th>Method</th><th>Amount</th>
+            <th>Received</th><th>Reference</th></tr></thead>
+          <tbody>
+            <tr th:each="p : ${payments}">
+              <td class="num" th:text="${p.id}">1</td>
+              <td th:text="${p.method}">m</td>
+              <td class="num" th:text="${p.amount}">0.00</td>
+              <td th:text="${p.received}">d</td>
+              <td th:text="${p.ref}">r</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <div class="a2k-maroon-band">Post payment</div>
+        <form method="post"
+              th:action="@{/accounting/ar/{id}/payment(id=${customerId})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Amount</label>
+          <input class="a2k-input" name="amount"/>
+          <label class="a2k-label">Method</label>
+          <select class="a2k-select" name="method">
+            <option value="CHECK">CHECK</option>
+            <option value="CASH">CASH</option>
+            <option value="CREDIT">CREDIT</option>
+          </select>
+          <label class="a2k-label">Reference</label>
+          <input class="a2k-input" name="reference"/>
+          <label class="a2k-label">Apply to invoice</label>
+          <input class="a2k-input" name="invoiceId" placeholder="invoice id"/>
+          <label class="a2k-label">Apply amount</label>
+          <input class="a2k-input" name="allocAmount"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Post payment</button>
+        </form>
+        <div class="a2k-maroon-band">Refund / credit</div>
+        <form method="post"
+              th:action="@{/accounting/ar/{id}/refund(id=${customerId})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Amount</label>
+          <input class="a2k-input" name="amount"/>
+          <label class="a2k-label">Reason</label>
+          <input class="a2k-input" name="reason"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Post refund</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

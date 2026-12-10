@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('AR Aging')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('AR Aging')}"></div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Customer</th><th>Invoice</th><th>Issued</th>
+            <th>Total</th><th>Paid</th><th>Due</th><th>Bucket</th></tr></thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td th:text="${r.customer}">c</td>
+              <td class="num" th:text="${r.number}">1</td>
+              <td th:text="${r.issued}">d</td>
+              <td class="num" th:text="${r.total}">0.00</td>
+              <td class="num" th:text="${r.paid}">0.00</td>
+              <td class="num" th:classappend="${r.due.signum() > 0} ? ' warn' : ''"
+                  th:text="${r.due}">0.00</td>
+              <td th:text="${r.bucket}">0-30</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="7" class="a2k-center">No open charges.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Statement')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px; display:flex; justify-content:center;">
+    <div class="a2k-window" style="width:720px; background:#fff;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Statement')}"></div>
+      <div style="padding:14px; background:#fff; color:#000; font-size:12px;">
+        <div style="text-align:center; font-size:16px; font-weight:bold;">
+          STATEMENT — customer <span th:text="${customerId}">1</span></div>
+        <table style="width:100%; border-collapse:collapse; margin-top:10px;">
+          <thead>
+            <tr style="border-bottom:1px solid #000;">
+              <th style="text-align:left;">Invoice</th>
+              <th style="text-align:left;">Issued</th>
+              <th style="text-align:right;">Total</th>
+              <th style="text-align:right;">Paid</th>
+              <th style="text-align:right;">Due</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="i : ${invoices}" style="border-bottom:1px solid #ccc;">
+              <td th:text="${i.number}">1</td>
+              <td th:text="${i.issued}">d</td>
+              <td style="text-align:right;" th:text="${i.total}">0.00</td>
+              <td style="text-align:right;" th:text="${i.paid}">0.00</td>
+              <td style="text-align:right;" th:text="${i.due}">0.00</td>
+            </tr>
+          </tbody>
+        </table>
+        <table style="width:100%; border-collapse:collapse; margin-top:10px;">
+          <thead>
+            <tr style="border-bottom:1px solid #000;">
+              <th style="text-align:left;">Payment</th>
+              <th style="text-align:left;">Received</th>
+              <th style="text-align:left;">Method</th>
+              <th style="text-align:right;">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="p : ${payments}" style="border-bottom:1px solid #ccc;">
+              <td th:text="${p.ref}">r</td>
+              <td th:text="${p.received}">d</td>
+              <td th:text="${p.method}">m</td>
+              <td style="text-align:right;" th:text="${p.amount}">0.00</td>
+            </tr>
+          </tbody>
+        </table>
+        <div style="text-align:right; font-weight:bold; margin-top:10px;">
+          BALANCE <span th:text="${balance}">0.00</span>
+        </div>
+        <div style="margin-top:14px;">
+          <button class="a2k-btn" type="button" onclick="window.print()">
+            Print</button>
+          <button class="a2k-btn" type="button" onclick="history.back()">
+            Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

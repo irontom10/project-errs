@@ -1,0 +1,312 @@
+package net.errs.internal.accounting;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.sql.DataSource;
+import net.errs.common.engine.EngineHolder;
+import net.errs.engine.EngineDb;
+import net.errs.engine.ErrsException;
+import org.springframework.stereotype.Service;
+
+/** Read-side accounting views (AR aging, GL, chart, trial balance,
+ *  statements, daily closing). Financial mutations go through the
+ *  engine (ArService / DailyClosingService) only. */
+@Service
+public class AccountingService {
+
+    private final DataSource ds;
+    private final EngineHolder engines;
+
+    public AccountingService(DataSource ds, EngineHolder engines) {
+        this.ds = ds;
+        this.engines = engines;
+    }
+
+    /** AR list: every customer with the engine-owned balance. */
+    public List<Map<String, Object>> arList() {
+        return engines.engine().readTx(conn -> {
+            List<Map<String, Object>> rows = EngineDb.queryList(conn,
+                    "SELECT customer_id,"
+                    + " TRIM(CONCAT(COALESCE(company_name, ''), ' ',"
+                    + " COALESCE(first_name, ''), ' ',"
+                    + " COALESCE(last_name, ''))), COALESCE(credit_limit,"
+                    + " 0), tax_exempt FROM customers"
+                    + " WHERE deleted_at IS NULL ORDER BY customer_id",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("name", rs.getString(2).trim());
+                        m.put("creditLimit", rs.getBigDecimal(3));
+                        m.put("taxExempt", rs.getBoolean(4));
+                        return m;
+                    });
+            for (Map<String, Object> r : rows) {
+                BigDecimal bal = engines.engine().ar()
+                        .customerBalance(conn, (Long) r.get("id"));
+                r.put("balance", bal);
+            }
+            return rows;
+        });
+    }
+
+    /** AR detail for one customer: invoices with remaining balance,
+     *  payments and their allocations. */
+    public Map<String, Object> arDetail(long customerId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> head = new LinkedHashMap<>();
+            head.put("customerId", customerId);
+            head.put("balance", engines.engine().ar()
+                    .customerBalance(conn, customerId));
+            head.put("invoices", EngineDb.queryList(conn,
+                    "SELECT i.invoice_id, i.invoice_number, i.status,"
+                    + " COALESCE(i.issued_on, ''), i.total_amount,"
+                    + " COALESCE((SELECT SUM(a.amount)"
+                    + " FROM customer_payment_allocations a"
+                    + " WHERE a.invoice_id = i.invoice_id), 0)"
+                    + " FROM invoices i WHERE i.customer_id = ?"
+                    + " AND i.status IN ('issued', 'paid') ORDER BY"
+                    + " i.invoice_id DESC",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("number", rs.getString(2));
+                        m.put("status", rs.getString(3));
+                        m.put("issued", rs.getString(4));
+                        m.put("total", rs.getBigDecimal(5));
+                        m.put("paid", rs.getBigDecimal(6));
+                        m.put("due", rs.getBigDecimal(5)
+                                .subtract(rs.getBigDecimal(6)));
+                        return m;
+                    }, customerId));
+            head.put("payments", EngineDb.queryList(conn,
+                    "SELECT p.customer_payment_id, p.payment_method,"
+                    + " p.amount, COALESCE(p.received_at, ''),"
+                    + " COALESCE(p.reference, '') FROM customer_payments p"
+                    + " WHERE p.customer_id = ? ORDER BY"
+                    + " p.customer_payment_id DESC",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("method", rs.getString(2));
+                        m.put("amount", rs.getBigDecimal(3));
+                        m.put("received", rs.getString(4));
+                        m.put("ref", rs.getString(5));
+                        return m;
+                    }, customerId));
+            return head;
+        });
+    }
+
+    /** AR aging buckets over issued invoices (due = total - allocated). */
+    public List<Map<String, Object>> aging() {
+        return engines.engine().readTx(conn -> {
+            List<Map<String, Object>> rows = EngineDb.queryList(conn,
+                    "SELECT i.customer_id,"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ',"
+                    + " COALESCE(c.last_name, ''))), i.invoice_id,"
+                    + " i.invoice_number, COALESCE(i.issued_on, ''),"
+                    + " i.total_amount,"
+                    + " COALESCE((SELECT SUM(a.amount)"
+                    + " FROM customer_payment_allocations a"
+                    + " WHERE a.invoice_id = i.invoice_id), 0)"
+                    + " FROM invoices i JOIN customers c"
+                    + " ON c.customer_id = i.customer_id"
+                    + " WHERE i.status = 'issued' ORDER BY i.customer_id,"
+                    + " i.issued_on",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("custId", rs.getLong(1));
+                        m.put("customer", rs.getString(2).trim());
+                        m.put("invoiceId", rs.getLong(3));
+                        m.put("number", rs.getString(4));
+                        m.put("issued", rs.getString(5));
+                        m.put("total", rs.getBigDecimal(6));
+                        m.put("paid", rs.getBigDecimal(7));
+                        return m;
+                    });
+            LocalDate today = LocalDate.now();
+            for (Map<String, Object> r : rows) {
+                BigDecimal due = ((BigDecimal) r.get("total"))
+                        .subtract((BigDecimal) r.get("paid"));
+                r.put("due", due);
+                r.put("bucket", bucket(daysBetween(r.get("issued"), today)));
+            }
+            return rows;
+        });
+    }
+
+    private static long daysBetween(Object issued, LocalDate today) {
+        if (issued == null || issued.toString().isBlank()) {
+            return 0;
+        }
+        return java.time.temporal.ChronoUnit.DAYS.between(
+                LocalDate.parse(issued.toString()), today);
+    }
+
+    private static String bucket(long days) {
+        if (days <= 30) {
+            return "0-30";
+        }
+        if (days <= 60) {
+            return "31-60";
+        }
+        if (days <= 90) {
+            return "61-90";
+        }
+        return "90+";
+    }
+
+    /** GL entries in a date range (optionally filtered by account). */
+    public List<Map<String, Object>> glEntries(String from, String to,
+                                               Long accountId) {
+        return engines.engine().readTx(conn -> {
+            String sql = "SELECT j.journal_entry_id, j.entry_number,"
+                    + " j.entry_date, COALESCE(j.description, ''),"
+                    + " COALESCE(j.source_kind, ''),"
+                    + " COALESCE(j.source_reference, ''), j.status,"
+                    + " (SELECT SUM(l.debit) - SUM(l.credit)"
+                    + " FROM journal_lines l WHERE l.journal_entry_id ="
+                    + " j.journal_entry_id) FROM journal_entries j"
+                    + " WHERE j.shop_id = ?"
+                    + " AND (? = '' OR j.entry_date >= ?)"
+                    + " AND (? = '' OR j.entry_date <= ?) ORDER BY"
+                    + " j.entry_date, j.journal_entry_id";
+            List<Map<String, Object>> rows = EngineDb.queryList(conn, sql,
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("number", rs.getString(2));
+                        m.put("date", rs.getString(3));
+                        m.put("desc", rs.getString(4));
+                        m.put("kind", rs.getString(5));
+                        m.put("ref", rs.getString(6));
+                        m.put("status", rs.getString(7));
+                        m.put("net", rs.getBigDecimal(8));
+                        return m;
+                    }, engines.engine().config().shopId(),
+                    from == null ? "" : from, from == null ? "" : from,
+                    to == null ? "" : to, to == null ? "" : to);
+            return rows;
+        });
+    }
+
+    public Map<String, Object> glEntry(long entryId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> head = EngineDb.querySingle(conn,
+                    "SELECT j.journal_entry_id, j.entry_number,"
+                    + " j.entry_date, COALESCE(j.description, ''),"
+                    + " COALESCE(j.source_kind, ''),"
+                    + " COALESCE(j.source_reference, ''), j.status,"
+                    + " j.reverses_journal_entry_id FROM journal_entries j"
+                    + " WHERE j.journal_entry_id = ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("number", rs.getString(2));
+                        m.put("date", rs.getString(3));
+                        m.put("desc", rs.getString(4));
+                        m.put("kind", rs.getString(5));
+                        m.put("ref", rs.getString(6));
+                        m.put("status", rs.getString(7));
+                        m.put("reverses", rs.getObject(8));
+                        return m;
+                    }, entryId);
+            if (head == null) {
+                throw new ErrsException.Validation(
+                        "journal entry not found: " + entryId);
+            }
+            head.put("lines", EngineDb.queryList(conn,
+                    "SELECT l.line_number, a.account_code, a.name,"
+                    + " l.debit, l.credit, COALESCE(l.description, '')"
+                    + " FROM journal_lines l JOIN ledger_accounts a"
+                    + " ON a.ledger_account_id = l.ledger_account_id"
+                    + " WHERE l.journal_entry_id = ? ORDER BY l.line_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("line", rs.getInt(1));
+                        m.put("code", rs.getString(2));
+                        m.put("name", rs.getString(3));
+                        m.put("debit", rs.getBigDecimal(4));
+                        m.put("credit", rs.getBigDecimal(5));
+                        m.put("desc", rs.getString(6));
+                        return m;
+                    }, entryId));
+            return head;
+        });
+    }
+
+    /** Chart of accounts with posted balances. */
+    public List<Map<String, Object>> chart() {
+        return engines.engine().readTx(conn -> {
+            return EngineDb.queryList(conn,
+                    "SELECT a.ledger_account_id, a.account_code, a.name,"
+                    + " a.account_type, a.active,"
+                    + " COALESCE((SELECT SUM(l.debit) - SUM(l.credit)"
+                    + " FROM journal_lines l WHERE l.ledger_account_id ="
+                    + " a.ledger_account_id), 0)"
+                    + " FROM ledger_accounts a WHERE a.shop_id = ?"
+                    + " ORDER BY a.account_code",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("code", rs.getString(2));
+                        m.put("name", rs.getString(3));
+                        m.put("type", rs.getString(4));
+                        m.put("active", rs.getBoolean(5));
+                        m.put("balance", rs.getBigDecimal(6));
+                        return m;
+                    }, engines.engine().config().shopId());
+        });
+    }
+
+    /** Trial balance over a date range (engine-computed). */
+    public List<Map<String, Object>> trialBalance(String from, String to) {
+        LocalDate f = from == null || from.isBlank()
+                ? LocalDate.of(1900, 1, 1) : LocalDate.parse(from);
+        LocalDate t = to == null || to.isBlank()
+                ? LocalDate.now() : LocalDate.parse(to);
+        return engines.engine().readTx(conn -> {
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (var tot : engines.engine().closing().trialBalance(f, t, false)) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("code", tot.accountCode());
+                m.put("name", tot.accountName());
+                m.put("debit", tot.debit());
+                m.put("credit", tot.credit());
+                out.add(m);
+            }
+            return out;
+        });
+    }
+
+    /** Customer statement: invoices + payments in date order. */
+    public Map<String, Object> statement(long customerId) {
+        return arDetail(customerId);
+    }
+
+    /** Daily closing summary for a date (engine-computed). */
+    public Map<String, Object> closing(LocalDate date) {
+        return engines.engine().readTx(conn -> {
+            var summary = engines.engine().closing().summarize(date);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("date", summary.date());
+            m.put("woCompleted", summary.woCompletedCount());
+            m.put("woTotal", summary.woCompletedTotal());
+            m.put("invoicesIssued", summary.invoicesIssued());
+            m.put("paymentsReceived", summary.paymentsReceived());
+            m.put("paymentsTotal", summary.paymentsTotal());
+            m.put("journalEntries", summary.journalEntriesPosted());
+            m.put("debits", summary.journalDebits());
+            m.put("credits", summary.journalCredits());
+            m.put("balanced", summary.balanced());
+            return m;
+        });
+    }
+}

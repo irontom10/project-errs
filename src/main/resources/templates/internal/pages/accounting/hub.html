@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Accounting Detail')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px; display:flex; justify-content:center;">
+    <div class="a2k-window" style="min-width:520px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Accounting Detail')}"></div>
+      <div class="a2k-panel" style="display:grid; grid-template-columns:240px 240px; gap:6px 24px; padding:14px;">
+        <a class="a2k-mainmenu-item" href="/accounting/ar">AR Detail</a>
+        <a class="a2k-mainmenu-item" href="/accounting/aging">AR Aging</a>
+        <a class="a2k-mainmenu-item" href="/accounting/statements">Customer Statements</a>
+        <a class="a2k-mainmenu-item" href="/ap">AP Detail</a>
+        <a class="a2k-mainmenu-item" href="/accounting/gl">GL Transactions</a>
+        <a class="a2k-mainmenu-item" href="/accounting/chart">Chart of Accounts</a>
+        <a class="a2k-mainmenu-item" href="/accounting/trial">Trial Balance</a>
+        <a class="a2k-mainmenu-item" href="/accounting/closing">Daily Closing</a>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
