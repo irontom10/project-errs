@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Customer Maintenance')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Maintenance')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/customers"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Find:</label>
+          <input class="a2k-input" style="width:220px" name="q"
+                 th:value="${q}" placeholder="name, company, ..."/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <button class="a2k-toolbtn" type="button"
+                onclick="document.getElementById('add-cust').classList.toggle('a2k-hidden')">
+          Add Customer</button>
+        <span class="a2k-hint" th:text="'page ' + (${page} + 1)">page 1</span>
+      </div>
+
+      <div id="add-cust" class="a2k-hidden" style="padding:6px;">
+        <div class="a2k-maroon-band">Add Customer</div>
+        <form method="post" action="/customers" class="a2k-fieldrow">
+          <label class="a2k-label">Type</label>
+          <select class="a2k-select" name="customerKind">
+            <option value="business">Business</option>
+            <option value="person">Person</option>
+          </select>
+          <label class="a2k-label">Company</label>
+          <input class="a2k-input" name="companyName"/>
+          <label class="a2k-label">First name</label>
+          <input class="a2k-input" name="firstName"/>
+          <label class="a2k-label">Last name</label>
+          <input class="a2k-input" name="lastName"/>
+          <label class="a2k-label">Customer since</label>
+          <input class="a2k-input" name="customerSince" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">Credit limit</label>
+          <input class="a2k-input" name="creditLimit"/>
+          <label class="a2k-label">Tax exempt</label>
+          <select class="a2k-select" name="taxExempt">
+            <option value="false">No</option>
+            <option value="true">Yes</option>
+          </select>
+          <label class="a2k-label">Exemption ref</label>
+          <input class="a2k-input" name="taxExemptionReference"/>
+          <label class="a2k-label">Notes</label>
+          <textarea class="a2k-textarea wide" name="notes"></textarea>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>ID</th><th>Company</th><th>Last</th><th>First</th>
+              <th>Since</th><th>Credit limit</th><th>Tax exempt</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td class="num"><a class="a2k-link"
+                     th:href="@{/customers/{id}(id=${r.id})}"
+                     th:text="${r.id}">1</a></td>
+              <td th:text="${r.company}">co</td>
+              <td th:text="${r.last}">last</td>
+              <td th:text="${r.first}">first</td>
+              <td th:text="${r.since}">since</td>
+              <td class="num" th:text="${r.creditLimit}">0</td>
+              <td th:text="${r.taxExempt} ? 'YES' : ''">no</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="7" class="a2k-center">No customers match.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

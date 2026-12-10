@@ -1,0 +1,98 @@
+package net.errs.internal.vehicle;
+
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/** Vehicle pages: global search, per-customer list, detail with
+ *  ownership history, service history and preventive maintenance. */
+@Controller
+public class VehiclePageController {
+
+    private final VehicleService vehicles;
+    private final net.errs.internal.customer.CustomerService customers;
+
+    public VehiclePageController(VehicleService vehicles,
+                                 net.errs.internal.customer.CustomerService
+                                         customers) {
+        this.vehicles = vehicles;
+        this.customers = customers;
+    }
+
+    @GetMapping("/vehicles")
+    public String search(@RequestParam(required = false) String q,
+                         @RequestParam(defaultValue = "0") int page,
+                         Model model) {
+        int size = 25;
+        model.addAttribute("rows", vehicles.search(q, page, size));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("page", page);
+        model.addAttribute("title", "Vehicle Search");
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopName", "ERRS");
+        return "internal/pages/vehicle/list";
+    }
+
+    @GetMapping("/customers/{cid}/vehicles")
+    public String byCustomer(@PathVariable long cid, Model model) {
+        model.addAttribute("customer", customers.get(cid));
+        model.addAttribute("rows", vehicles.byCustomer(cid, 0, 200));
+        model.addAttribute("cid", cid);
+        model.addAttribute("title", "Vehicles of customer " + cid);
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopName", "ERRS");
+        return "internal/pages/vehicle/list";
+    }
+
+    @GetMapping("/vehicles/{id}")
+    public String detail(@PathVariable long id, Model model) {
+        model.addAttribute("vehicle", vehicles.get(id));
+        model.addAttribute("links", vehicles.links(id));
+        model.addAttribute("history", vehicles.serviceHistory(id));
+        model.addAttribute("reminders", vehicles.reminders(id));
+        model.addAttribute("title", "Vehicle " + id);
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopName", "ERRS");
+        return "internal/pages/vehicle/detail";
+    }
+
+    @PostMapping("/vehicles")
+    public String create(@RequestParam Map<String, String> form) {
+        long id = vehicles.create(form);
+        String cid = form.get("customerId");
+        if (cid != null && !cid.isBlank()) {
+            vehicles.addLink(id, Long.parseLong(cid.trim()), "owner",
+                    form.get("linkFrom"), null);
+        }
+        return "redirect:/vehicles/" + id;
+    }
+
+    @PostMapping("/vehicles/{id}")
+    public String update(@PathVariable long id,
+                         @RequestParam Map<String, String> form) {
+        vehicles.update(id, form);
+        return "redirect:/vehicles/" + id;
+    }
+
+    @PostMapping("/vehicles/{id}/links")
+    public String addLink(@PathVariable long id,
+                          @RequestParam Map<String, String> form) {
+        long customerId = Long.parseLong(form.get("customerId"));
+        vehicles.addLink(id, customerId,
+                form.getOrDefault("kind", "owner"),
+                form.get("from"), form.get("until"));
+        return "redirect:/vehicles/" + id;
+    }
+
+    @PostMapping("/vehicles/{id}/links/{linkId}/end")
+    public String endLink(@PathVariable long id, @PathVariable long linkId,
+                          @RequestParam String until) {
+        vehicles.endLink(linkId, until);
+        return "redirect:/vehicles/" + id;
+    }
+}

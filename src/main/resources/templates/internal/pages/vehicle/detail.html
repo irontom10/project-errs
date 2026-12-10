@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Vehicle')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vehicle')}"></div>
+      <div class="a2k-plain">
+        <form method="post" th:action="@{/vehicles/{id}(id=${vehicle.id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Unit number</label>
+          <input class="a2k-input" name="unitNumber"
+                 th:value="${vehicle.unit}"/>
+          <label class="a2k-label">VIN</label>
+          <input class="a2k-input" name="vin" th:value="${vehicle.vin}"/>
+          <label class="a2k-label">Serial</label>
+          <input class="a2k-input" name="serialNumber"
+                 th:value="${vehicle.serial}"/>
+          <label class="a2k-label">Make</label>
+          <input class="a2k-input" name="make"
+                 th:value="${vehicle.make}"/>
+          <label class="a2k-label">Model</label>
+          <input class="a2k-input" name="model"
+                 th:value="${vehicle.model}"/>
+          <label class="a2k-label">Year</label>
+          <input class="a2k-input" name="year"
+                 th:value="${vehicle.year}"/>
+          <label class="a2k-label">Engine</label>
+          <input class="a2k-input" name="engine"
+                 th:value="${vehicle.engine}"/>
+          <label class="a2k-label">Transmission</label>
+          <input class="a2k-input" name="transmission"
+                 th:value="${vehicle.trans}"/>
+          <label class="a2k-label">Plate</label>
+          <input class="a2k-input" name="plate"
+                 th:value="${vehicle.plate}"/>
+          <label class="a2k-label">Plate region</label>
+          <input class="a2k-input" name="plateRegion"
+                 th:value="${vehicle.plateRegion}"/>
+          <label class="a2k-label">Color</label>
+          <input class="a2k-input" name="color"
+                 th:value="${vehicle.color}"/>
+          <label class="a2k-label">Notes</label>
+          <textarea class="a2k-textarea wide"
+                    name="notes" th:text="${vehicle.notes}"></textarea>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Ownership / relation</th><th>Customer</th>
+            <th>From</th><th>Until</th><th>End</th></tr></thead>
+          <tbody>
+            <tr th:each="l : ${links}">
+              <td th:text="${l.kind}">owner</td>
+              <td th:text="${l.who}">c</td>
+              <td th:text="${l.from}">f</td>
+              <td th:text="${l.until} ?: '(open)'">u</td>
+              <td>
+                <form method="post"
+                      th:action="@{/vehicles/{id}/links/{lid}/end(id=${vehicle.id},lid=${l.id})}">
+                  <input class="a2k-input" style="width:110px" name="until"
+                         placeholder="YYYY-MM-DD"/>
+                  <button class="a2k-toolbtn" type="submit">End link</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <form method="post"
+              th:action="@{/vehicles/{id}/links(id=${vehicle.id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Customer ID</label>
+          <input class="a2k-input" name="customerId"/>
+          <label class="a2k-label">Kind</label>
+          <select class="a2k-select" name="kind">
+            <option value="owner">Owner</option>
+            <option value="operator">Operator</option>
+            <option value="bill_to">Bill to</option>
+            <option value="other">Other</option>
+          </select>
+          <label class="a2k-label">Valid from</label>
+          <input class="a2k-input" name="from" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">Valid until</label>
+          <input class="a2k-input" name="until" placeholder="YYYY-MM-DD"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add link</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Service history</th><th>Status</th>
+            <th>Received</th><th>Complaint</th></tr></thead>
+          <tbody>
+            <tr th:each="h : ${history}">
+              <td><a class="a2k-link" th:href="@{/workorders/{id}(id=${h.id})}"
+                     th:text="${h.number}">wo</a></td>
+              <td th:text="${h.status}">s</td>
+              <td th:text="${h.received}">r</td>
+              <td th:text="${h.complaint}">c</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Preventive maintenance</th><th>Next due</th>
+            <th>Mileage</th><th>Hours</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr th:each="r : ${reminders}">
+              <td th:text="${r.plan}">p</td>
+              <td th:text="${r.due}">d</td>
+              <td class="num" th:text="${r.miles}">m</td>
+              <td class="num" th:text="${r.hours}">h</td>
+              <td th:text="${r.status}">s</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

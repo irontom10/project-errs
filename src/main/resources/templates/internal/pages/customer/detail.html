@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Customer')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer')}"></div>
+      <div class="a2k-toolbar">
+        <button class="a2k-toolbtn" type="button" onclick="history.back()">
+          Back</button>
+        <a class="a2k-toolbtn"
+           th:href="@{/customers/{id}/vehicles(id=${customer.id})}">
+          Vehicles</a>
+        <span class="a2k-heading-blue"
+              th:text="${customer.company} + ' ' + ${customer.first} + ' ' + ${customer.last}">
+          name</span>
+        <span class="a2k-note">AR balance:
+          <span th:text="${balance}">0.00</span></span>
+      </div>
+
+      <div class="a2k-plain">
+        <form method="post" th:action="@{/customers/{id}(id=${customer.id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Type</label>
+          <select class="a2k-select" name="customerKind">
+            <option value="business"
+                    th:selected="${customer.kind == 'business'}">Business</option>
+            <option value="person"
+                    th:selected="${customer.kind == 'person'}">Person</option>
+          </select>
+          <label class="a2k-label">Company</label>
+          <input class="a2k-input" name="companyName"
+                 th:value="${customer.company}"/>
+          <label class="a2k-label">First name</label>
+          <input class="a2k-input" name="firstName"
+                 th:value="${customer.first}"/>
+          <label class="a2k-label">Last name</label>
+          <input class="a2k-input" name="lastName"
+                 th:value="${customer.last}"/>
+          <label class="a2k-label">Since</label>
+          <input class="a2k-input" name="customerSince"
+                 th:value="${customer.since}"/>
+          <label class="a2k-label">Credit limit</label>
+          <input class="a2k-input" name="creditLimit"
+                 th:value="${customer.creditLimit}"/>
+          <label class="a2k-label">Tax exempt</label>
+          <select class="a2k-select" name="taxExempt">
+            <option value="false"
+                    th:selected="${!customer.taxExempt}">No</option>
+            <option value="true"
+                    th:selected="${customer.taxExempt}">Yes</option>
+          </select>
+          <label class="a2k-label">Exemption ref</label>
+          <input class="a2k-input" name="taxExemptionReference"
+                 th:value="${customer.taxRef}"/>
+          <label class="a2k-label">Notes</label>
+          <textarea class="a2k-textarea wide"
+                    name="notes" th:text="${customer.notes}"></textarea>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Contacts</th><th>Role</th><th>Phone</th>
+            <th>Email</th><th></th></tr></thead>
+          <tbody>
+            <tr th:each="c : ${contacts}">
+              <td th:text="${c.name}">n</td>
+              <td th:text="${c.role}">r</td>
+              <td th:text="${c.phone}">p</td>
+              <td th:text="${c.email}">e</td>
+              <td>
+                <form method="post"
+                      th:action="@{/customers/{id}/contacts/{cid}/delete(id=${customer.id},cid=${c.id})}">
+                  <button class="a2k-toolbtn" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <form method="post"
+              th:action="@{/customers/{id}/contacts(id=${customer.id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Name</label>
+          <input class="a2k-input" name="name"/>
+          <label class="a2k-label">Role</label>
+          <input class="a2k-input" name="roleName"/>
+          <label class="a2k-label">Phone</label>
+          <input class="a2k-input" name="phone"/>
+          <label class="a2k-label">Email</label>
+          <input class="a2k-input" name="email"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add contact</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Address kind</th><th>Line 1</th><th>City</th>
+            <th>Region</th><th>Postal</th><th></th></tr></thead>
+          <tbody>
+            <tr th:each="a : ${addresses}">
+              <td th:text="${a.kind}">k</td>
+              <td th:text="${a.line1}">l1</td>
+              <td th:text="${a.city}">c</td>
+              <td th:text="${a.region}">r</td>
+              <td th:text="${a.postal}">p</td>
+              <td>
+                <form method="post"
+                      th:action="@{/customers/{id}/addresses/{aid}/delete(id=${customer.id},aid=${a.id})}">
+                  <button class="a2k-toolbtn" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <form method="post"
+              th:action="@{/customers/{id}/addresses(id=${customer.id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Kind</label>
+          <select class="a2k-select" name="kind">
+            <option value="billing">Billing</option>
+            <option value="shipping">Shipping</option>
+            <option value="service">Service</option>
+            <option value="other">Other</option>
+          </select>
+          <label class="a2k-label">Line 1</label>
+          <input class="a2k-input" name="line1"/>
+          <label class="a2k-label">City</label>
+          <input class="a2k-input" name="city"/>
+          <label class="a2k-label">Region</label>
+          <input class="a2k-input" name="region"/>
+          <label class="a2k-label">Postal</label>
+          <input class="a2k-input" name="postal"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add address</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Work orders</th><th>Status</th><th>Received</th></tr></thead>
+          <tbody>
+            <tr th:each="w : ${workOrders}">
+              <td><a class="a2k-link" th:href="@{/workorders/{id}(id=${w.id})}"
+                     th:text="${w.number}">wo</a></td>
+              <td th:text="${w.status}">s</td>
+              <td th:text="${w.received}">r</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Payments</th><th>Method</th><th>Amount</th>
+            <th>Received</th><th>Reference</th></tr></thead>
+          <tbody>
+            <tr th:each="p : ${payments}">
+              <td class="num" th:text="${p.id}">1</td>
+              <td th:text="${p.method}">m</td>
+              <td class="num" th:text="${p.amount}">a</td>
+              <td th:text="${p.received}">r</td>
+              <td th:text="${p.ref}">ref</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
