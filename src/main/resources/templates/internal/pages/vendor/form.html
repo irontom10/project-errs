@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Vendor')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${title})}"></div>
+      <div class="a2k-plain" style="padding:6px;">
+        <form method="post"
+              th:action="${vendor != null}
+                  ? @{/vendors/{id}(id=${vendor.id})} : @{/vendors}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Vendor code</label>
+          <input class="a2k-input" name="vendorCode"
+                 th:value="${vendor != null} ? ${vendor.code} : ''"/>
+          <label class="a2k-label">Name *</label>
+          <input class="a2k-input" name="name"
+                 th:value="${vendor != null} ? ${vendor.name} : ''"/>
+          <label class="a2k-label">Contact name</label>
+          <input class="a2k-input" name="contactName"
+                 th:value="${vendor != null} ? ${vendor.contact} : ''"/>
+          <label class="a2k-label">Phone</label>
+          <input class="a2k-input" name="phone"
+                 th:value="${vendor != null} ? ${vendor.phone} : ''"/>
+          <label class="a2k-label">Email</label>
+          <input class="a2k-input" name="email"
+                 th:value="${vendor != null} ? ${vendor.email} : ''"/>
+          <label class="a2k-label">Address</label>
+          <input class="a2k-input" name="addressLine1"
+                 th:value="${vendor != null} ? ${vendor.addressLine1} : ''"/>
+          <label class="a2k-label">Address 2</label>
+          <input class="a2k-input" name="addressLine2"
+                 th:value="${vendor != null} ? ${vendor.addressLine2} : ''"/>
+          <label class="a2k-label">City</label>
+          <input class="a2k-input" name="city"
+                 th:value="${vendor != null} ? ${vendor.city} : ''"/>
+          <label class="a2k-label">Region</label>
+          <input class="a2k-input" name="region"
+                 th:value="${vendor != null} ? ${vendor.region} : ''"/>
+          <label class="a2k-label">Postal code</label>
+          <input class="a2k-input" name="postalCode"
+                 th:value="${vendor != null} ? ${vendor.postalCode} : ''"/>
+          <label class="a2k-label">Country</label>
+          <input class="a2k-input" style="width:40px" name="countryCode"
+                 value="US"/>
+          <label class="a2k-label">Active</label>
+          <input type="checkbox" name="active"
+                 th:checked="${vendor == null or vendor.active}"/>
+          <label class="a2k-label">Notes</label>
+          <textarea class="a2k-textarea wide" name="notes"
+                    th:text="${vendor != null} ? ${vendor.notes} : ''"></textarea>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save</button>
+          <a class="a2k-toolbtn" th:href="@{/vendors}">Cancel</a>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Purchase Order')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Purchase Order ' + ${po.number})}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Vendor:</span>
+        <a class="a2k-link" th:href="@{/vendors/{id}(id=${po.vendorId})}"
+           th:text="${po.vendor}">vendor</a>
+        <span class="a2k-label">Status:</span>
+        <span class="a2k-note" th:text="${po.status}">ordered</span>
+        <span class="a2k-label">Ordered:</span>
+        <span th:text="${po.ordered}">date</span>
+        <span class="a2k-label">Expected:</span>
+        <span th:text="${po.expected}">date</span>
+        <span class="a2k-label">Notes:</span>
+        <span th:text="${po.notes}">n</span>
+        <span class="a2k-label">Total:</span>
+        <span class="a2k-heading-blue" th:text="${po.total}">0.00</span>
+        <form method="post" th:if="${po.bucket == 'open'}"
+              th:action="@{/purchasing/{id}/receive(id=${po.id})}"
+              style="display:inline;">
+          <button class="a2k-toolbtn" type="submit">Receive All</button>
+        </form>
+        <form method="post" th:if="${po.bucket == 'open'}"
+              th:action="@{/purchasing/{id}/close(id=${po.id})}"
+              style="display:inline;"
+              onsubmit="return confirm('Close this PO? Unreceived lines are cancelled; received stock stays in the ledger.');">
+          <button class="a2k-toolbtn" type="submit">Close PO</button>
+        </form>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>#</th><th>Part #</th><th>Description</th>
+              <th>Ordered</th><th>Unit cost</th><th>Ext</th>
+              <th>Received</th><th>Remaining</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="l : ${po.lines}">
+              <td class="num" th:text="${l.lineNo}">1</td>
+              <td th:text="${l.partNumber}">part</td>
+              <td th:text="${l.description}">desc</td>
+              <td class="num" th:text="${l.qtyOrdered}">0</td>
+              <td class="num" th:text="${l.unitCost}">0.00</td>
+              <td class="num"
+                  th:text="${l.qtyOrdered} * ${l.unitCost}">0.00</td>
+              <td class="num" th:text="${l.received}">0</td>
+              <td class="num" th:text="${l.remaining}">0</td>
+              <td>
+                <form method="post"
+                      th:if="${po.bucket == 'open' and l.remaining > 0 and l.partId != null}"
+                      th:action="@{/purchasing/{id}/receive(id=${po.id})}"
+                      style="display:flex; gap:2px; align-items:center;">
+                  <input type="hidden" name="lineId" th:value="${l.id}"/>
+                  <input class="a2k-input" style="width:50px" name="quantity"
+                         th:value="${l.remaining}"/>
+                  <button class="a2k-btn" type="submit">Recv</button>
+                </form>
+                <form method="post"
+                      th:if="${po.bucket == 'open' and l.received == 0}"
+                      th:action="@{/purchasing/{id}/lines/{lineId}/delete(id=${po.id},lineId=${l.id})}"
+                      style="display:inline;">
+                  <button class="a2k-btn" type="submit">Del</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="a2k-plain" th:if="${po.bucket == 'open'}">
+        <form method="post" th:action="@{/purchasing/{id}/lines(id=${po.id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Part #</label>
+          <input class="a2k-input" name="partNumber" placeholder="part #"/>
+          <label class="a2k-label">Description</label>
+          <input class="a2k-input" name="description"
+                 placeholder="free description"/>
+          <label class="a2k-label">Qty</label>
+          <input class="a2k-input" style="width:60px" name="quantity"/>
+          <label class="a2k-label">Unit cost</label>
+          <input class="a2k-input" style="width:80px" name="unitCost"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Add line</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

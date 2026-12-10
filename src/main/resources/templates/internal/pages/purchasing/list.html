@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Purchase Orders')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Purchase Orders')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/purchasing"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Find:</label>
+          <input class="a2k-input" style="width:180px" name="q"
+                 th:value="${q}" placeholder="PO #, vendor"/>
+          <label class="a2k-label">Status:</label>
+          <select class="a2k-select" style="width:110px" name="status">
+            <option value="" th:selected="${status == ''}">All</option>
+            <option value="open" th:selected="${status == 'open'}">Open</option>
+            <option value="received" th:selected="${status == 'received'}">Received</option>
+            <option value="closed" th:selected="${status == 'closed'}">Closed</option>
+          </select>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/purchasing/new}">New Purchase Order</a>
+        <span class="a2k-hint"
+              th:text="'page ' + (${page} + 1) + ' of ' + ${pages}">page 1</span>
+        <a class="a2k-toolbtn" th:if="${page > 0}"
+           th:href="@{/purchasing(q=${q},status=${status},page=${page - 1})}">&lt; Prev</a>
+        <a class="a2k-toolbtn" th:if="${page + 1 < pages}"
+           th:href="@{/purchasing(q=${q},status=${status},page=${page + 1})}">Next &gt;</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>PO #</th><th>Vendor</th><th>Status</th>
+              <th>Ordered</th><th>Expected</th><th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td class="num"><a class="a2k-link"
+                     th:href="@{/purchasing/{id}(id=${r.id})}"
+                     th:text="${r.number}">PO-1</a></td>
+              <td th:text="${r.vendor}">vendor</td>
+              <td th:text="${r.status}">ordered</td>
+              <td th:text="${r.ordered}">date</td>
+              <td th:text="${r.expected}">date</td>
+              <td class="num" th:text="${r.total}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="6" class="a2k-center">No purchase orders.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Vendor')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vendor ' + ${vendor.id})}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Code:</span>
+        <span class="a2k-note" th:text="${vendor.code}">code</span>
+        <span class="a2k-label">Name:</span>
+        <span th:text="${vendor.name}">name</span>
+        <span class="a2k-label">Contact:</span>
+        <span th:text="${vendor.contact}">contact</span>
+        <span class="a2k-label">Phone:</span>
+        <span th:text="${vendor.phone}">phone</span>
+        <span class="a2k-label">Active:</span>
+        <span th:text="${vendor.active} ? 'YES' : 'no'">YES</span>
+        <span class="a2k-label">Open Balance:</span>
+        <span class="a2k-heading-blue" th:text="${vendor.balance}">0.00</span>
+        <a class="a2k-toolbtn" th:href="@{/vendors/{id}/edit(id=${vendor.id})}">Edit</a>
+        <a class="a2k-toolbtn" th:href="@{/ap/new(vendorId=${vendor.id})}">Enter Bill</a>
+        <a class="a2k-toolbtn" th:href="@{/ap/payments/new(vendorId=${vendor.id})}">Pay Bills</a>
+      </div>
+
+      <div class="a2k-maroon-band">Open Bills</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>Bill ID</th><th>Invoice #</th><th>Bill date</th>
+              <th>Due date</th><th>Age (days)</th><th>Status</th>
+              <th>Total</th><th>Paid</th><th>Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="b : ${bills}">
+              <td class="num"><a class="a2k-link"
+                     th:href="@{/ap/bills/{id}(id=${b.id})}"
+                     th:text="${b.id}">1</a></td>
+              <td th:text="${b.invoiceNumber}">inv</td>
+              <td th:text="${b.billDate}">date</td>
+              <td th:text="${b.dueDate}">due</td>
+              <td class="num" th:text="${b.ageDays}">0</td>
+              <td th:text="${b.status}">posted</td>
+              <td class="num" th:text="${b.total}">0.00</td>
+              <td class="num" th:text="${b.paid}">0.00</td>
+              <td class="num" th:text="${b.balance}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(bills)}">
+              <td colspan="9" class="a2k-center">No bills for this vendor.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="a2k-maroon-band">Payment History</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>Payment ID</th><th>Paid at</th><th>Method</th>
+              <th>Reference</th><th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="p : ${payments}">
+              <td class="num" th:text="${p.id}">1</td>
+              <td th:text="${p.paidAt}">date</td>
+              <td th:text="${p.method}">CHECK</td>
+              <td th:text="${p.reference}">ref</td>
+              <td class="num" th:text="${p.amount}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(payments)}">
+              <td colspan="5" class="a2k-center">No payments for this vendor.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="a2k-maroon-band">Vendor Part Catalog (read-only)</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>Part #</th><th>Description</th>
+              <th>Vendor part #</th><th>Last unit cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="cp : ${catalog}">
+              <td th:text="${cp.partNumber}">part</td>
+              <td th:text="${cp.description}">desc</td>
+              <td th:text="${cp.vendorPartNumber}">vpn</td>
+              <td class="num" th:text="${cp.lastUnitCost}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(catalog)}">
+              <td colspan="4" class="a2k-center">No catalog entries for this vendor.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
