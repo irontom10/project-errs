@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('New Purchase Order')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('New Purchase Order')}"></div>
+      <div class="a2k-plain" style="padding:6px;">
+        <form method="post" action="/purchasing">
+          <div class="a2k-fieldrow">
+            <label class="a2k-label">PO number</label>
+            <input class="a2k-input" style="width:120px" name="poNumber"
+                   th:value="${nextNumber}"/>
+            <label class="a2k-label">Vendor *</label>
+            <select class="a2k-select" style="width:280px" name="vendorId"
+                    required>
+              <option value="">(select vendor)</option>
+              <option th:each="v : ${vendors}" th:value="${v.id}"
+                      th:text="${v.code != '' ? v.code + ' - ' + v.name : v.name}">v</option>
+            </select>
+            <label class="a2k-label">Expected</label>
+            <input class="a2k-input" style="width:110px" name="expectedAt"
+                   placeholder="YYYY-MM-DD"/>
+            <label class="a2k-label">Notes</label>
+            <input class="a2k-input" name="notes"/>
+          </div>
+          <div class="a2k-maroon-band">Lines (part number OR free description; blank rows ignored)</div>
+          <table class="a2k-grid">
+            <thead>
+              <tr>
+                <th>Part #</th><th>Description</th><th>Qty</th>
+                <th>Unit cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="i : ${#numbers.sequence(1, 5)}">
+                <td><input class="a2k-input" style="width:110px"
+                       th:name="'linePartNumber'" placeholder="part #"/></td>
+                <td><input class="a2k-input" style="width:260px"
+                       th:name="'lineDescription'" placeholder="free description"/></td>
+                <td><input class="a2k-input" style="width:60px"
+                       th:name="'lineQuantity'"/></td>
+                <td><input class="a2k-input" style="width:80px"
+                       th:name="'lineUnitCost'"/></td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="padding:6px; display:flex; gap:4px;">
+            <button class="a2k-btn" type="submit">Create Purchase Order</button>
+            <a class="a2k-toolbtn" th:href="@{/purchasing}">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

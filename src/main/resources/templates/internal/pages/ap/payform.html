@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Pay Vendor Bills')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Pay Vendor Bills')}"></div>
+      <div class="a2k-plain" style="padding:6px;">
+        <form method="get" action="/ap/payments/new"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Vendor</label>
+          <select class="a2k-select" style="width:280px" name="vendorId">
+            <option value="">(select vendor)</option>
+            <option th:each="v : ${vendors}" th:value="${v.id}"
+                    th:selected="${vendorId != null and vendorId == v.id}"
+                    th:text="${v.code != '' ? v.code + ' - ' + v.name : v.name}">v</option>
+          </select>
+          <button class="a2k-toolbtn" type="submit">Show open bills</button>
+        </form>
+
+        <form method="post" action="/ap/payments" th:if="${vendorId != null}">
+          <input type="hidden" name="vendorId" th:value="${vendorId}"/>
+          <div class="a2k-maroon-band">Open bills (check to apply; amount defaults to the remaining balance)</div>
+          <table class="a2k-grid">
+            <thead>
+              <tr>
+                <th>Apply</th><th>Bill ID</th><th>Invoice #</th>
+                <th>Bill date</th><th>Due date</th><th>Total</th>
+                <th>Paid</th><th>Balance</th><th>Apply amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="b : ${openBills}">
+                <td class="a2k-center">
+                  <input type="checkbox" name="apply" th:value="${b.id}"/>
+                </td>
+                <td class="num" th:text="${b.id}">1</td>
+                <td th:text="${b.invoiceNumber}">inv</td>
+                <td th:text="${b.billDate}">date</td>
+                <td th:text="${b.dueDate}">due</td>
+                <td class="num" th:text="${b.total}">0.00</td>
+                <td class="num" th:text="${b.paid}">0.00</td>
+                <td class="num" th:text="${b.balance}">0.00</td>
+                <td><input class="a2k-input" style="width:80px"
+                       th:name="'amount_' + ${b.id}"
+                       th:value="${b.balance}"/></td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(openBills)}">
+                <td colspan="9" class="a2k-center">
+                  This vendor has no open bills.</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="a2k-fieldrow" style="padding:6px;">
+            <label class="a2k-label">Payment amount</label>
+            <input class="a2k-input" style="width:100px" name="amount"
+                   placeholder="blank = sum of allocations"/>
+            <label class="a2k-label">Method *</label>
+            <select class="a2k-select" style="width:100px" name="method"
+                    required>
+              <option value="CHECK">CHECK</option>
+              <option value="CASH">CASH</option>
+              <option value="CREDIT">CREDIT</option>
+            </select>
+            <label class="a2k-label">Paid at *</label>
+            <input class="a2k-input" style="width:110px" name="paidAt"
+                   placeholder="YYYY-MM-DD" required/>
+            <label class="a2k-label">Reference * (unique)</label>
+            <input class="a2k-input" style="width:140px" name="reference"
+                   placeholder="check # / idempotency key" required/>
+            <span></span>
+            <button class="a2k-btn" type="submit">Apply Payment</button>
+            <a class="a2k-toolbtn" th:href="@{/ap/payments}">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

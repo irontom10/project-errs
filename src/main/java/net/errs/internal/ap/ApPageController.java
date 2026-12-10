@@ -1,0 +1,197 @@
+package net.errs.internal.ap;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import net.errs.internal.purchasing.PurchasingService;
+import net.errs.internal.vendor.VendorService;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/**
+ * Accounts payable pages (legacy Vendors menu): AP detail grid of unpaid
+ * bills with age, bill entry through the engine, payment entry with
+ * per-bill allocation (frmAPPayMult Apply parity) and payment history.
+ */
+@Controller
+public class ApPageController {
+
+    private final ApModuleService ap;
+    private final VendorService vendors;
+    private final PurchasingService purchasing;
+
+    public ApPageController(ApModuleService ap, VendorService vendors,
+                            PurchasingService purchasing) {
+        this.ap = ap;
+        this.vendors = vendors;
+        this.purchasing = purchasing;
+    }
+
+    @GetMapping("/ap")
+    public String bills(@RequestParam(required = false) String q,
+                        @RequestParam(required = false) String status,
+                        @RequestParam(defaultValue = "0") int page,
+                        Model model) {
+        int size = 25;
+        String filter = status == null || status.isBlank()
+                ? "open" : status;
+        model.addAttribute("rows", ap.bills(q, filter, page, size));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("status", filter);
+        model.addAttribute("page", page);
+        long total = ap.count(q, filter);
+        model.addAttribute("pages", (total + size - 1) / size);
+        model.addAttribute("title", "AP Detail");
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopName", "ERRS");
+        return "internal/pages/ap/list";
+    }
+
+    @GetMapping("/ap/new")
+    public String billForm(@RequestParam(required = false) Long vendorId,
+                           Model model) {
+        model.addAttribute("vendors", vendors.pick(500));
+        model.addAttribute("vendorId", vendorId);
+        model.addAttribute("purchaseOrders", purchasing.pick());
+        model.addAttribute("title", "Enter Vendor Bill");
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopName", "ERRS");
+        return "internal/pages/ap/billform";
+    }
+
+    @PostMapping("/ap/bills")
+    public String createBill(@RequestParam Map<String, String> head,
+                             @RequestParam(required = false)
+                             List<String> linePartNumber,
+                             @RequestParam(required = false)
+                             List<String> lineDescription,
+                             @RequestParam(required = false)
+                             List<String> lineQuantity,
+                             @RequestParam(required = false)
+                             List<String> lineUnitCost) {
+        List<ApModuleService.BillLineInput> lines = new ArrayList<>();
+        if (linePartNumber != null) {
+            for (int i = 0; i < linePartNumber.size(); i++) {
+                String pn = at(linePartNumber, i);
+                String desc = at(lineDescription, i);
+                String qty = at(lineQuantity, i);
+                String cst = at(lineUnitCost, i);
+                if (isBlank(pn) && isBlank(desc) && isBlank(qty)
+                        && isBlank(cst)) {
+                    continue;
+                }
+                Map<String, String> f = new java.util.LinkedHashMap<>();
+                f.put("partNumber", pn);
+                f.put("description", desc);
+                f.put("quantity", qty);
+                f.put("unitCost", cst);
+                lines.add(ap.lineFromForm(f));
+            }
+        }
+        var result = ap.createBill(
+                parseId(head.get("vendorId"), "vendorId"),
+                head.get("invoiceNumber"),
+                ap.date(head.get("billDate")),
+                ap.date(head.get("dueDate")),
+                isBlank(head.get("purchaseOrderId"))
+                        ? null : parseId(head.get("purchaseOrderId"),
+                                "purchaseOrderId"),
+                lines);
+        return "redirect:/ap/bills/" + result.vendorBillId();
+    }
+
+    @GetMapping("/ap/bills/{id}")
+    public String billDetail(@PathVariable long id, Model model) {
+        model.addAttribute("bill", ap.bill(id));
+        model.addAttribute("title", "Vendor Bill " + id);
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopName", "ERRS");
+        return "internal/pages/ap/billdetail";
+    }
+
+    @GetMapping("/ap/payments")
+    public String payments(@RequestParam(required = false) String q,
+                           @RequestParam(defaultValue = "0") int page,
+                           Model model) {
+        int size = 25;
+        model.addAttribute("rows", ap.payments(q, page, size));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("page", page);
+        long total = ap.countPayments(q);
+        model.addAttribute("pages", (total + size - 1) / size);
+        model.addAttribute("title", "AP Payments");
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopName", "ERRS");
+        return "internal/pages/ap/payments";
+    }
+
+    @GetMapping("/ap/payments/new")
+    public String payForm(@RequestParam(required = false) Long vendorId,
+                          Model model) {
+        model.addAttribute("vendors", vendors.pick(500));
+        model.addAttribute("vendorId", vendorId);
+        if (vendorId != null) {
+            model.addAttribute("openBills", ap.openBills(vendorId));
+        }
+        model.addAttribute("title", "Pay Vendor Bills");
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopName", "ERRS");
+        return "internal/pages/ap/payform";
+    }
+
+    /** Apply = check the bills to pay; amount per bill defaults blank. */
+    @PostMapping("/ap/payments")
+    public String pay(HttpServletRequest request, Model model) {
+        List<ApModuleService.AllocationInput> allocations = new ArrayList<>();
+        for (String billId : request.getParameterValues("apply") == null
+                ? new String[0] : request.getParameterValues("apply")) {
+            allocations.add(ap.allocationFromForm(billId,
+                    request.getParameter("amount_" + billId)));
+        }
+        String amount = request.getParameter("amount");
+        ap.pay(new ApModuleService.PaymentInput(
+                parseId(require(request, "vendorId"), "vendorId"),
+                isBlank(amount) ? null
+                        : new java.math.BigDecimal(amount.trim()),
+                request.getParameter("method"),
+                ap.dateTime(request.getParameter("paidAt")),
+                request.getParameter("reference"),
+                allocations));
+        return "redirect:/ap/payments";
+    }
+
+    private static String require(HttpServletRequest request, String name) {
+        String v = request.getParameter(name);
+        if (v == null || v.isBlank()) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    name + " required");
+        }
+        return v.trim();
+    }
+
+    private static long parseId(String v, String field) {
+        if (v == null || v.isBlank()) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    field + " required");
+        }
+        try {
+            return Long.parseLong(v.trim());
+        } catch (NumberFormatException e) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    field + " must be numeric: " + v);
+        }
+    }
+
+    private static String at(List<String> list, int i) {
+        return i < list.size() ? list.get(i) : null;
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
+    }
+}

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('AP Payments')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('AP Payments')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/ap/payments"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Find:</label>
+          <input class="a2k-input" style="width:180px" name="q"
+                 th:value="${q}" placeholder="vendor, reference, method"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/ap/payments/new}">Pay Vendor Bills</a>
+        <span class="a2k-hint"
+              th:text="'page ' + (${page} + 1) + ' of ' + ${pages}">page 1</span>
+        <a class="a2k-toolbtn" th:if="${page > 0}"
+           th:href="@{/ap/payments(q=${q},page=${page - 1})}">&lt; Prev</a>
+        <a class="a2k-toolbtn" th:if="${page + 1 < pages}"
+           th:href="@{/ap/payments(q=${q},page=${page + 1})}">Next &gt;</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>Payment ID</th><th>Vendor</th><th>Paid at</th>
+              <th>Method</th><th>Reference</th><th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td class="num" th:text="${r.id}">1</td>
+              <td th:text="${r.vendor}">vendor</td>
+              <td th:text="${r.paidAt}">date</td>
+              <td th:text="${r.method}">CHECK</td>
+              <td th:text="${r.reference}">ref</td>
+              <td class="num" th:text="${r.amount}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="6" class="a2k-center">No AP payments.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

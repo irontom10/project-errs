@@ -1,0 +1,610 @@
+package net.errs.internal.ap;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.sql.DataSource;
+import net.errs.common.engine.EngineHolder;
+import net.errs.engine.EngineDb;
+import net.errs.engine.ErrsException;
+import net.errs.engine.Money;
+import net.errs.engine.ap.ApService.Allocation;
+import net.errs.engine.ap.ApService.BillLine;
+import net.errs.engine.ap.ApService.BillResult;
+import net.errs.engine.ap.ApService.PaymentResult;
+import net.errs.internal.vendor.VendorService;
+import org.springframework.stereotype.Service;
+
+/**
+ * Accounts payable module (legacy AP Detail / frmAPPayMult parity).
+ *
+ * <p>Bill posting and payment allocation are financial mutations and go
+ * through the engine ONLY ({@code ApService.postBill} / {@code payBills}:
+ * double-entry posting, per-bill allocation ceilings, unique-reference
+ * idempotency). This service reads historical rows and assembles engine
+ * inputs; it never recomputes allocations or balances itself.
+ *
+ * <p>Legacy T9 (kb/08 §5.5): the legacy AP close posted a net-zero COA 16
+ * marker pair and one tblAPPayments row per Apply click. ERRS posts a real
+ * Dr expense / Cr AP entry per bill and one vendor_payments row per Apply,
+ * with allocations by FK (engine corrections, ApService javadoc).
+ */
+@Service
+public class ApModuleService {
+
+    private final DataSource ds;
+    private final EngineHolder engines;
+    private final VendorService vendors;
+
+    public ApModuleService(DataSource ds, EngineHolder engines,
+                           VendorService vendors) {
+        this.ds = ds;
+        this.engines = engines;
+        this.vendors = vendors;
+    }
+
+    /** One bill line input (module form/JSON -> engine BillLine). */
+    public record BillLineInput(Long partId, String description,
+                                BigDecimal quantity, BigDecimal unitCost) {}
+
+    /** One payment allocation input. */
+    public record AllocationInput(long vendorBillId, BigDecimal amount) {}
+
+    /** Full payment input; allocations must sum to amount (engine). */
+    public record PaymentInput(long vendorId, BigDecimal amount,
+                               String method, LocalDateTime paidAt,
+                               String reference,
+                               List<AllocationInput> allocations) {}
+
+    public record BillRow(long id, long vendorId, String vendor,
+                          String invoiceNumber, String billDate,
+                          String dueDate, Integer ageDays, BigDecimal total,
+                          BigDecimal paid, BigDecimal balance,
+                          String status) {}
+
+    private long shopId() {
+        return engines.engine().config().shopId();
+    }
+
+    // ---- reads -------------------------------------------------------
+
+    /** AP detail grid: bills with derived paid/balance and age. */
+    public List<BillRow> bills(String q, String statusFilter, int page,
+                               int size) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String statusSql = switch (statusFilter == null ? "" : statusFilter) {
+            case "paid" -> " AND b.status = 'paid'";
+            case "void" -> " AND b.status = 'void'";
+            case "all" -> "";
+            default -> " AND b.status = 'posted'";
+        };
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c,
+                    "SELECT b.vendor_bill_id, b.vendor_id, v.name,"
+                    + " COALESCE(b.vendor_invoice_number, ''),"
+                    + " COALESCE(b.bill_date, ''), COALESCE(b.due_date, ''),"
+                    + " DATEDIFF(CURDATE(), b.bill_date), b.total_amount,"
+                    + " COALESCE((SELECT SUM(a.amount)"
+                    + " FROM vendor_payment_allocations a"
+                    + " WHERE a.vendor_bill_id = b.vendor_bill_id), 0),"
+                    + " b.status FROM vendor_bills b"
+                    + " JOIN vendors v ON v.vendor_id = b.vendor_id"
+                    + " WHERE b.shop_id = ?" + statusSql
+                    + " AND (v.name LIKE ?"
+                    + " OR COALESCE(b.vendor_invoice_number, '') LIKE ?)"
+                    + " ORDER BY b.bill_date, b.vendor_bill_id DESC"
+                    + " LIMIT ? OFFSET ?",
+                    rs -> {
+                        BigDecimal total = rs.getBigDecimal(8);
+                        BigDecimal paid = rs.getBigDecimal(9);
+                        Object age = rs.getObject(7);
+                        return new BillRow(rs.getLong(1), rs.getLong(2),
+                                rs.getString(3), rs.getString(4),
+                                rs.getString(5), rs.getString(6),
+                                age == null ? null : ((Number) age).intValue(),
+                                total, paid,
+                                Money.nz(total).subtract(paid),
+                                rs.getString(10));
+                    },
+                    shopId(), like, like, size, page * size);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("AP bill list failed", e);
+        }
+    }
+
+    public long count(String q, String statusFilter) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String statusSql = switch (statusFilter == null ? "" : statusFilter) {
+            case "paid" -> " AND b.status = 'paid'";
+            case "void" -> " AND b.status = 'void'";
+            case "all" -> "";
+            default -> " AND b.status = 'posted'";
+        };
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM vendor_bills b"
+                    + " JOIN vendors v ON v.vendor_id = b.vendor_id"
+                    + " WHERE b.shop_id = ?" + statusSql
+                    + " AND (v.name LIKE ?"
+                    + " OR COALESCE(b.vendor_invoice_number, '') LIKE ?)",
+                    rs -> rs.getLong(1), shopId(), like, like);
+            return n == null ? 0 : n;
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("AP bill count failed", e);
+        }
+    }
+
+    /** Bill head + lines + allocations (payment provenance). */
+    public Map<String, Object> bill(long billId) {
+        try (Connection c = ds.getConnection()) {
+            Map<String, Object> head = EngineDb.querySingle(c,
+                    "SELECT b.vendor_bill_id, b.vendor_id, v.name,"
+                    + " COALESCE(b.vendor_invoice_number, ''),"
+                    + " COALESCE(b.bill_date, ''), COALESCE(b.due_date, ''),"
+                    + " DATEDIFF(CURDATE(), b.bill_date), b.status,"
+                    + " b.subtotal, b.tax_amount, b.total_amount,"
+                    + " b.purchase_order_id FROM vendor_bills b"
+                    + " JOIN vendors v ON v.vendor_id = b.vendor_id"
+                    + " WHERE b.vendor_bill_id = ? AND b.shop_id = ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("vendorId", rs.getLong(2));
+                        m.put("vendor", rs.getString(3));
+                        m.put("invoiceNumber", rs.getString(4));
+                        m.put("billDate", rs.getString(5));
+                        m.put("dueDate", rs.getString(6));
+                        m.put("ageDays", rs.getObject(7));
+                        m.put("status", rs.getString(8));
+                        m.put("subtotal", rs.getBigDecimal(9));
+                        m.put("tax", rs.getBigDecimal(10));
+                        m.put("total", rs.getBigDecimal(11));
+                        m.put("purchaseOrderId", rs.getObject(12));
+                        return m;
+                    }, billId, shopId());
+            if (head == null) {
+                throw new ErrsException.Validation(
+                        "vendor bill not found: " + billId);
+            }
+            head.put("lines", EngineDb.queryList(c,
+                    "SELECT l.line_number, COALESCE(l.part_id, 0),"
+                    + " COALESCE(p.part_number, ''), l.description,"
+                    + " l.quantity, l.unit_cost, l.line_total"
+                    + " FROM vendor_bill_lines l"
+                    + " LEFT JOIN parts p ON p.part_id = l.part_id"
+                    + " WHERE l.vendor_bill_id = ? ORDER BY l.line_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("line", rs.getInt(1));
+                        m.put("partId", rs.getLong(2) == 0 ? null
+                                : rs.getLong(2));
+                        m.put("partNumber", rs.getString(3));
+                        m.put("description", rs.getString(4));
+                        m.put("qty", rs.getBigDecimal(5));
+                        m.put("cost", rs.getBigDecimal(6));
+                        m.put("total", rs.getBigDecimal(7));
+                        return m;
+                    }, billId));
+            head.put("allocations", EngineDb.queryList(c,
+                    "SELECT a.amount, p.vendor_payment_id,"
+                    + " COALESCE(p.paid_at, ''), p.payment_method,"
+                    + " COALESCE(p.reference, '')"
+                    + " FROM vendor_payment_allocations a"
+                    + " JOIN vendor_payments p"
+                    + " ON p.vendor_payment_id = a.vendor_payment_id"
+                    + " WHERE a.vendor_bill_id = ?"
+                    + " ORDER BY p.vendor_payment_id",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("amount", rs.getBigDecimal(1));
+                        m.put("paymentId", rs.getLong(2));
+                        m.put("paidAt", rs.getString(3));
+                        m.put("method", rs.getString(4));
+                        m.put("reference", rs.getString(5));
+                        return m;
+                    }, billId));
+            BigDecimal paid = BigDecimal.ZERO;
+            for (Map<String, Object> a : (List<Map<String, Object>>) head
+                    .get("allocations")) {
+                paid = paid.add((BigDecimal) a.get("amount"));
+            }
+            head.put("paid", paid);
+            head.put("balance",
+                    Money.nz((BigDecimal) head.get("total")).subtract(paid));
+            return head;
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("AP bill get failed", e);
+        }
+    }
+
+    /** AP payment history grid (newest first). */
+    public List<Map<String, Object>> payments(String q, int page,
+                                              int size) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c,
+                    "SELECT p.vendor_payment_id, p.vendor_id, v.name,"
+                    + " p.amount, p.paid_at, p.payment_method,"
+                    + " COALESCE(p.reference, '') FROM vendor_payments p"
+                    + " JOIN vendors v ON v.vendor_id = p.vendor_id"
+                    + " WHERE p.shop_id = ?"
+                    + " AND (v.name LIKE ?"
+                    + " OR COALESCE(p.reference, '') LIKE ?"
+                    + " OR p.payment_method LIKE ?)"
+                    + " ORDER BY p.paid_at DESC, p.vendor_payment_id DESC"
+                    + " LIMIT ? OFFSET ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("vendorId", rs.getLong(2));
+                        m.put("vendor", rs.getString(3));
+                        m.put("amount", rs.getBigDecimal(4));
+                        m.put("paidAt", rs.getString(5));
+                        m.put("method", rs.getString(6));
+                        m.put("reference", rs.getString(7));
+                        return m;
+                    }, shopId(), like, like, like, size, page * size);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("AP payment list failed", e);
+        }
+    }
+
+    public long countPayments(String q) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM vendor_payments p"
+                    + " JOIN vendors v ON v.vendor_id = p.vendor_id"
+                    + " WHERE p.shop_id = ? AND (v.name LIKE ?"
+                    + " OR COALESCE(p.reference, '') LIKE ?"
+                    + " OR p.payment_method LIKE ?)",
+                    rs -> rs.getLong(1), shopId(), like, like, like);
+            return n == null ? 0 : n;
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("AP payment count failed", e);
+        }
+    }
+
+    /** Unpaid bills of a vendor with remaining balance (payment form). */
+    public List<Map<String, Object>> openBills(long vendorId) {
+        vendors.requireExists(vendorId);
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c,
+                    "SELECT b.vendor_bill_id,"
+                    + " COALESCE(b.vendor_invoice_number, ''),"
+                    + " COALESCE(b.bill_date, ''), COALESCE(b.due_date, ''),"
+                    + " b.total_amount,"
+                    + " COALESCE((SELECT SUM(a.amount)"
+                    + " FROM vendor_payment_allocations a"
+                    + " WHERE a.vendor_bill_id = b.vendor_bill_id), 0)"
+                    + " FROM vendor_bills b"
+                    + " WHERE b.shop_id = ? AND b.vendor_id = ?"
+                    + " AND b.status = 'posted'"
+                    + " ORDER BY b.bill_date, b.vendor_bill_id",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        BigDecimal total = rs.getBigDecimal(5);
+                        BigDecimal paid = rs.getBigDecimal(6);
+                        m.put("id", rs.getLong(1));
+                        m.put("invoiceNumber", rs.getString(2));
+                        m.put("billDate", rs.getString(3));
+                        m.put("dueDate", rs.getString(4));
+                        m.put("total", total);
+                        m.put("paid", paid);
+                        m.put("balance", total.subtract(paid));
+                        return m;
+                    }, shopId(), vendorId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("open bills failed", e);
+        }
+    }
+
+    // ---- engine mutations --------------------------------------------
+
+    /** Posts a vendor bill through the engine (double entry, atomic). */
+    public BillResult createBill(long vendorId, String invoiceNumber,
+                                 LocalDate billDate, LocalDate dueDate,
+                                 Long purchaseOrderId,
+                                 List<BillLineInput> lineInputs) {
+        vendors.requireExists(vendorId);
+        if (billDate == null) {
+            throw new ErrsException.Validation("bill date required");
+        }
+        if (purchaseOrderId != null) {
+            requirePo(purchaseOrderId);
+        }
+        if (lineInputs == null || lineInputs.isEmpty()) {
+            throw new ErrsException.Validation(
+                    "bill requires at least one line");
+        }
+        List<BillLine> lines = new ArrayList<>();
+        for (BillLineInput l : lineInputs) {
+            if (l.partId() != null) {
+                requirePart(l.partId());
+            }
+            String desc = l.description();
+            if (desc == null || desc.isBlank()) {
+                throw new ErrsException.Validation(
+                        "bill line requires a description"
+                        + " (or a part that resolves to one)");
+            }
+            if (l.quantity() == null || l.quantity().signum() <= 0) {
+                throw new ErrsException.Validation(
+                        "bill line quantity must be > 0");
+            }
+            lines.add(new BillLine(null, l.partId(), desc.trim(),
+                    l.quantity(),
+                    l.unitCost() == null ? BigDecimal.ZERO : l.unitCost()));
+        }
+        return engines.engine().ap().postBill(vendorId, purchaseOrderId,
+                invoiceNumber, billDate, dueDate, lines);
+    }
+
+    /** Pays vendor bills through the engine (allocations + ceilings). */
+    public PaymentResult pay(PaymentInput input) {
+        vendors.requireExists(input.vendorId());
+        String ref = input.reference() == null
+                ? null : input.reference().trim();
+        if (ref == null || ref.isEmpty()) {
+            throw new ErrsException.Validation(
+                    "payment reference required (idempotency key)");
+        }
+        String method = input.method() == null
+                ? null : input.method().trim();
+        if (method == null || method.isEmpty()) {
+            throw new ErrsException.Validation("payment method required");
+        }
+        if (input.paidAt() == null) {
+            throw new ErrsException.Validation("payment date required");
+        }
+        List<AllocationInput> inputs = input.allocations();
+        if (inputs == null || inputs.isEmpty()) {
+            throw new ErrsException.Validation(
+                    "payment requires at least one bill allocation");
+        }
+        BigDecimal amount = input.amount();
+        List<Allocation> allocations = new ArrayList<>();
+        BigDecimal sum = BigDecimal.ZERO;
+        for (AllocationInput a : inputs) {
+            BigDecimal amt = a.amount();
+            if (amt == null) {
+                amt = remainingBalance(a.vendorBillId(), input.vendorId());
+            }
+            sum = sum.add(amt);
+            allocations.add(new Allocation(a.vendorBillId(), amt));
+        }
+        if (amount == null) {
+            amount = Money.round2(sum);
+        }
+        return engines.engine().ap().payBills(input.vendorId(), amount,
+                method, input.paidAt(), ref, allocations);
+    }
+
+    /** Derived remaining balance of one bill (default allocation amount). */
+    private BigDecimal remainingBalance(long billId, long vendorId) {
+        try (Connection c = ds.getConnection()) {
+            BigDecimal remaining = EngineDb.querySingle(c,
+                    "SELECT b.total_amount - COALESCE((SELECT SUM(a.amount)"
+                    + " FROM vendor_payment_allocations a"
+                    + " WHERE a.vendor_bill_id = b.vendor_bill_id), 0)"
+                    + " FROM vendor_bills b"
+                    + " WHERE b.vendor_bill_id = ? AND b.vendor_id = ?"
+                    + " AND b.shop_id = ? AND b.status = 'posted'",
+                    rs -> rs.getBigDecimal(1), billId, vendorId, shopId());
+            if (remaining == null) {
+                throw new ErrsException.Validation(
+                        "bill " + billId + " is not an open bill of vendor "
+                        + vendorId);
+            }
+            return remaining;
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant(
+                    "bill balance lookup failed", e);
+        }
+    }
+
+    private void requirePo(long poId) {
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM purchase_orders"
+                    + " WHERE purchase_order_id = ? AND shop_id = ?",
+                    rs -> rs.getLong(1), poId, shopId());
+            if (n == null || n == 0) {
+                throw new ErrsException.Validation(
+                        "purchase order not found: " + poId);
+            }
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("PO lookup failed", e);
+        }
+    }
+
+    private void requirePart(long partId) {
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM parts WHERE part_id = ?",
+                    rs -> rs.getLong(1), partId);
+            if (n == null || n == 0) {
+                throw new ErrsException.Validation(
+                        "part not found: " + partId);
+            }
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("part lookup failed", e);
+        }
+    }
+
+    // ---- input assembly helpers (shared by page + API controllers) ----
+
+    /** Form line: partNumber (optional, resolved) or partId, desc, qty, cost. */
+    public BillLineInput lineFromForm(Map<String, String> f) {
+        Long partId = parseIdOrNull(f.get("partId"), "partId");
+        String partNumber = blank(f.get("partNumber"));
+        if (partId == null && partNumber != null) {
+            partId = resolvePart(partNumber);
+        }
+        String desc = blank(f.get("description"));
+        if (partId != null && desc == null) {
+            desc = partDescription(partId);
+        }
+        BigDecimal qty = f.get("quantity") == null
+                || f.get("quantity").isBlank()
+                ? null : decimal(f.get("quantity"), "quantity");
+        BigDecimal cost = f.get("unitCost") == null
+                || f.get("unitCost").isBlank()
+                ? null : decimal(f.get("unitCost"), "unitCost");
+        return new BillLineInput(partId, desc, qty, cost);
+    }
+
+    /** JSON line: same fields, numeric-or-string values. */
+    public BillLineInput lineFromJson(Map<String, Object> f) {
+        Long partId = f.get("partId") == null ? null
+                : toId(f.get("partId"), "partId");
+        String partNumber = str(f.get("partNumber"));
+        if (partId == null && partNumber != null) {
+            partId = resolvePart(partNumber);
+        }
+        String desc = str(f.get("description"));
+        if (partId != null && (desc == null || desc.isBlank())) {
+            desc = partDescription(partId);
+        }
+        return new BillLineInput(partId, desc,
+                f.get("quantity") == null ? null
+                        : decimal(String.valueOf(f.get("quantity")),
+                                "quantity"),
+                f.get("unitCost") == null ? null
+                        : decimal(String.valueOf(f.get("unitCost")),
+                                "unitCost"));
+    }
+
+    /** Payment allocation from form fields (billId + optional amount). */
+    public AllocationInput allocationFromForm(String billId,
+                                              String amount) {
+        return new AllocationInput(parseId(billId, "billId"),
+                amount == null || amount.isBlank()
+                        ? null : decimal(amount, "allocation amount"));
+    }
+
+    public AllocationInput allocationFromJson(Map<String, Object> f) {
+        if (f.get("vendorBillId") == null) {
+            throw new ErrsException.Validation(
+                    "allocation requires vendorBillId");
+        }
+        return new AllocationInput(toId(f.get("vendorBillId"),
+                "vendorBillId"),
+                f.get("amount") == null ? null
+                        : decimal(String.valueOf(f.get("amount")),
+                                "allocation amount"));
+    }
+
+    /** Date or full datetime string -> LocalDateTime (date = midnight). */
+    public LocalDateTime dateTime(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        String s = v.trim();
+        try {
+            if (s.contains("T") || s.contains(" ")) {
+                return LocalDateTime.parse(s.replace(' ', 'T'));
+            }
+            return LocalDate.parse(s).atStartOfDay();
+        } catch (DateTimeParseException e) {
+            throw new ErrsException.Validation(
+                    "invalid date/datetime (expected YYYY-MM-DD): " + v);
+        }
+    }
+
+    public LocalDate date(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(v.trim());
+        } catch (DateTimeParseException e) {
+            throw new ErrsException.Validation(
+                    "invalid date (expected YYYY-MM-DD): " + v);
+        }
+    }
+
+    private Long resolvePart(String partNumber) {
+        try (Connection c = ds.getConnection()) {
+            Long id = EngineDb.querySingle(c,
+                    "SELECT part_id FROM parts WHERE part_number = ?",
+                    rs -> rs.getLong(1), partNumber);
+            if (id == null) {
+                throw new ErrsException.Validation(
+                        "unknown part number: " + partNumber);
+            }
+            return id;
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("part lookup failed", e);
+        }
+    }
+
+    private String partDescription(long partId) {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.querySingle(c,
+                    "SELECT description FROM parts WHERE part_id = ?",
+                    rs -> rs.getString(1), partId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("part lookup failed", e);
+        }
+    }
+
+    private static long parseId(String v, String field) {
+        if (v == null || v.isBlank()) {
+            throw new ErrsException.Validation(field + " required");
+        }
+        try {
+            return Long.parseLong(v.trim());
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation(
+                    field + " must be numeric: " + v);
+        }
+    }
+
+    private static Long parseIdOrNull(String v, String field) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(v.trim());
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation(
+                    field + " must be numeric: " + v);
+        }
+    }
+
+    private static Long toId(Object v, String field) {
+        if (v instanceof Number n) {
+            return n.longValue();
+        }
+        return parseId(str(v), field);
+    }
+
+    private static BigDecimal decimal(String v, String field) {
+        try {
+            return Money.parse(v);
+        } catch (ErrsException.Validation e) {
+            throw new ErrsException.Validation(field + ": "
+                    + e.getMessage());
+        }
+    }
+
+    private static String str(Object v) {
+        if (v == null) {
+            return null;
+        }
+        String s = String.valueOf(v).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static String blank(String s) {
+        return s == null || s.trim().isEmpty() ? null : s.trim();
+    }
+}

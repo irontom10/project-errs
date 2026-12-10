@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Vendor Bill')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vendor Bill ' + ${bill.id})}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Vendor:</span>
+        <a class="a2k-link" th:href="@{/vendors/{id}(id=${bill.vendorId})}"
+           th:text="${bill.vendor}">vendor</a>
+        <span class="a2k-label">Invoice #:</span>
+        <span class="a2k-note" th:text="${bill.invoiceNumber}">inv</span>
+        <span class="a2k-label">Bill date:</span>
+        <span th:text="${bill.billDate}">date</span>
+        <span class="a2k-label">Due date:</span>
+        <span th:text="${bill.dueDate}">due</span>
+        <span class="a2k-label">Age:</span>
+        <span th:text="${bill.ageDays}">0</span>
+        <span class="a2k-label">Status:</span>
+        <span class="a2k-note" th:text="${bill.status}">posted</span>
+        <span class="a2k-label">Total:</span>
+        <span class="a2k-heading-blue" th:text="${bill.total}">0.00</span>
+        <span class="a2k-label">Paid:</span>
+        <span th:text="${bill.paid}">0.00</span>
+        <span class="a2k-label">Balance:</span>
+        <span class="a2k-heading-blue" th:text="${bill.balance}">0.00</span>
+        <a class="a2k-toolbtn" th:if="${bill.status == 'posted' and bill.balance > 0}"
+           th:href="@{/ap/payments/new(vendorId=${bill.vendorId})}">Pay this vendor</a>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>#</th><th>Part #</th><th>Description</th>
+              <th>Qty</th><th>Unit cost</th><th>Line total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="l : ${bill.lines}">
+              <td class="num" th:text="${l.line}">1</td>
+              <td th:text="${l.partNumber}">part</td>
+              <td th:text="${l.description}">desc</td>
+              <td class="num" th:text="${l.qty}">0</td>
+              <td class="num" th:text="${l.cost}">0.00</td>
+              <td class="num" th:text="${l.total}">0.00</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="a2k-maroon-band">Payment allocations</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>Payment ID</th><th>Paid at</th><th>Method</th>
+              <th>Reference</th><th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="a : ${bill.allocations}">
+              <td class="num" th:text="${a.paymentId}">1</td>
+              <td th:text="${a.paidAt}">date</td>
+              <td th:text="${a.method}">CHECK</td>
+              <td th:text="${a.reference}">ref</td>
+              <td class="num" th:text="${a.amount}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(bill.allocations)}">
+              <td colspan="5" class="a2k-center">No payments allocated to this bill.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

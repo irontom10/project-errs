@@ -1,0 +1,308 @@
+package net.errs.internal.vendor;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import javax.sql.DataSource;
+import net.errs.common.engine.EngineHolder;
+import net.errs.engine.EngineDb;
+import net.errs.engine.ErrsException;
+import net.errs.engine.Money;
+import org.springframework.stereotype.Service;
+
+/**
+ * Vendor master data (legacy tblVendors -> vendors). Read-only financial
+ * views come from the engine (ApService.vendorBalance); this service never
+ * mutates financial records.
+ */
+@Service
+public class VendorService {
+
+    private final DataSource ds;
+    private final EngineHolder engines;
+
+    public VendorService(DataSource ds, EngineHolder engines) {
+        this.ds = ds;
+        this.engines = engines;
+    }
+
+    public record VendorRow(long id, String code, String name,
+                            String contact, String phone, String email,
+                            String addressLine1, String addressLine2,
+                            String city, String region, String postalCode,
+                            String notes, boolean active,
+                            BigDecimal balance) {}
+
+    private static final String FIELDS =
+            "SELECT vendor_id, COALESCE(vendor_code, ''), name,"
+            + " COALESCE(contact_name, ''), COALESCE(phone, ''),"
+            + " COALESCE(email, ''), COALESCE(address_line1, ''),"
+            + " COALESCE(address_line2, ''), COALESCE(city, ''),"
+            + " COALESCE(region, ''), COALESCE(postal_code, ''),"
+            + " COALESCE(notes, ''), active FROM vendors";
+
+    /** Search grid rows with the engine-derived open balance per vendor. */
+    public List<VendorRow> list(String q, int page, int size) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection c = ds.getConnection()) {
+            List<VendorRow> base = EngineDb.queryList(c,
+                    FIELDS + " WHERE vendor_code LIKE ? OR name LIKE ?"
+                    + " OR phone LIKE ? ORDER BY vendor_id"
+                    + " LIMIT ? OFFSET ?",
+                    VendorService::baseRow, like, like, like, size,
+                    page * size);
+            return withBalances(base);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vendor list failed", e);
+        }
+    }
+
+    public long count(String q) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM vendors"
+                    + " WHERE vendor_code LIKE ? OR name LIKE ?"
+                    + " OR phone LIKE ?", rs -> rs.getLong(1),
+                    like, like, like);
+            return n == null ? 0 : n;
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vendor count failed", e);
+        }
+    }
+
+    public VendorRow get(long id) {
+        try (Connection c = ds.getConnection()) {
+            VendorRow row = EngineDb.querySingle(c,
+                    FIELDS + " WHERE vendor_id = ?",
+                    VendorService::baseRow, id);
+            if (row == null) {
+                throw new ErrsException.Validation("vendor not found: " + id);
+            }
+            return withBalances(List.of(row)).get(0);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vendor get failed", e);
+        }
+    }
+
+    /** Engine-owned open balance (bills minus allocations/payments). */
+    public BigDecimal balance(long vendorId) {
+        requireExists(vendorId);
+        return engines.engine().readTx(
+                c -> engines.engine().ap().vendorBalance(c, vendorId));
+    }
+
+    private List<VendorRow> withBalances(List<VendorRow> rows) {
+        return engines.engine().readTx(conn -> {
+            List<VendorRow> out = new java.util.ArrayList<>();
+            for (VendorRow r : rows) {
+                out.add(new VendorRow(r.id(), r.code(), r.name(),
+                        r.contact(), r.phone(), r.email(),
+                        r.addressLine1(), r.addressLine2(), r.city(),
+                        r.region(), r.postalCode(), r.notes(), r.active(),
+                        engines.engine().ap().vendorBalance(conn, r.id())));
+            }
+            return out;
+        });
+    }
+
+    /** Creates a vendor; name required, duplicate code -> Duplicate. */
+    public long create(Map<String, String> f) {
+        validate(f);
+        try (Connection c = ds.getConnection()) {
+            return insert(c, f);
+        } catch (SQLException e) {
+            throw sql(e, "vendor insert failed");
+        }
+    }
+
+    public void update(long id, Map<String, String> f) {
+        validate(f);
+        get(id);
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c,
+                    "UPDATE vendors SET vendor_code = ?, name = ?,"
+                    + " contact_name = ?, phone = ?, email = ?,"
+                    + " address_line1 = ?, address_line2 = ?, city = ?,"
+                    + " region = ?, postal_code = ?, country_code = ?,"
+                    + " notes = ?, active = ? WHERE vendor_id = ?",
+                    blank(f.get("vendorCode")), name(f.get("name")),
+                    blank(f.get("contactName")), blank(f.get("phone")),
+                    blank(f.get("email")), blank(f.get("addressLine1")),
+                    blank(f.get("addressLine2")), blank(f.get("city")),
+                    blank(f.get("region")), blank(f.get("postalCode")),
+                    f.getOrDefault("countryCode", "US"),
+                    blank(f.get("notes")),
+                    f.get("active") != null, id);
+        } catch (SQLException e) {
+            throw sql(e, "vendor update failed");
+        }
+    }
+
+    private long insert(Connection c, Map<String, String> f)
+            throws SQLException {
+        return EngineDb.insertReturnKey(c,
+                "INSERT INTO vendors (vendor_code, name, contact_name,"
+                + " phone, email, address_line1, address_line2, city,"
+                + " region, postal_code, country_code, notes, active)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                blank(f.get("vendorCode")), name(f.get("name")),
+                blank(f.get("contactName")), blank(f.get("phone")),
+                blank(f.get("email")), blank(f.get("addressLine1")),
+                blank(f.get("addressLine2")), blank(f.get("city")),
+                blank(f.get("region")), blank(f.get("postalCode")),
+                f.getOrDefault("countryCode", "US"),
+                blank(f.get("notes")), f.get("active") != null);
+    }
+
+    /** Open + paid bills of a vendor with derived paid/balance and age. */
+    public List<Map<String, Object>> bills(long vendorId) {
+        requireExists(vendorId);
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c,
+                    "SELECT b.vendor_bill_id, COALESCE(b.vendor_invoice_number, ''),"
+                    + " COALESCE(b.bill_date, ''), COALESCE(b.due_date, ''),"
+                    + " b.status, b.total_amount,"
+                    + " COALESCE((SELECT SUM(a.amount)"
+                    + " FROM vendor_payment_allocations a"
+                    + " WHERE a.vendor_bill_id = b.vendor_bill_id), 0),"
+                    + " DATEDIFF(CURDATE(), b.bill_date)"
+                    + " FROM vendor_bills b WHERE b.vendor_id = ?"
+                    + " ORDER BY b.vendor_bill_id DESC",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        BigDecimal total = rs.getBigDecimal(6);
+                        BigDecimal paid = rs.getBigDecimal(7);
+                        m.put("id", rs.getLong(1));
+                        m.put("invoiceNumber", rs.getString(2));
+                        m.put("billDate", rs.getString(3));
+                        m.put("dueDate", rs.getString(4));
+                        m.put("status", rs.getString(5));
+                        m.put("total", total);
+                        m.put("paid", paid);
+                        m.put("balance", Money.nz(total).subtract(paid));
+                        m.put("ageDays", rs.getObject(8));
+                        return m;
+                    }, vendorId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vendor bills failed", e);
+        }
+    }
+
+    /** Payment history of a vendor (newest first). */
+    public List<Map<String, Object>> payments(long vendorId) {
+        requireExists(vendorId);
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c,
+                    "SELECT vendor_payment_id, amount, paid_at,"
+                    + " payment_method, COALESCE(reference, '')"
+                    + " FROM vendor_payments WHERE vendor_id = ?"
+                    + " ORDER BY vendor_payment_id DESC LIMIT 100",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("amount", rs.getBigDecimal(2));
+                        m.put("paidAt", rs.getString(3));
+                        m.put("method", rs.getString(4));
+                        m.put("reference", rs.getString(5));
+                        return m;
+                    }, vendorId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vendor payments failed", e);
+        }
+    }
+
+    /** Vendor-part catalog (legacy tblPartsAltVendors parity, read-only). */
+    public List<Map<String, Object>> catalog(long vendorId) {
+        requireExists(vendorId);
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c,
+                    "SELECT vp.vendor_part_id, p.part_number,"
+                    + " p.description, COALESCE(vp.vendor_part_number, ''),"
+                    + " vp.last_unit_cost FROM vendor_parts vp"
+                    + " JOIN parts p ON p.part_id = vp.part_id"
+                    + " WHERE vp.vendor_id = ? ORDER BY p.part_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("partNumber", rs.getString(2));
+                        m.put("description", rs.getString(3));
+                        m.put("vendorPartNumber", rs.getString(4));
+                        m.put("lastUnitCost", rs.getBigDecimal(5));
+                        return m;
+                    }, vendorId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vendor catalog failed", e);
+        }
+    }
+
+    /** Vendor picker for forms/dropdowns. */
+    public List<Map<String, Object>> pick(int limit) {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c,
+                    "SELECT vendor_id, COALESCE(vendor_code, ''), name"
+                    + " FROM vendors ORDER BY name LIMIT ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("code", rs.getString(2));
+                        m.put("name", rs.getString(3));
+                        return m;
+                    }, limit);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vendor pick failed", e);
+        }
+    }
+
+    public void requireExists(long vendorId) {
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM vendors WHERE vendor_id = ?",
+                    rs -> rs.getLong(1), vendorId);
+            if (n == null || n == 0) {
+                throw new ErrsException.Validation(
+                        "vendor not found: " + vendorId);
+            }
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vendor lookup failed", e);
+        }
+    }
+
+    private static VendorRow baseRow(java.sql.ResultSet rs)
+            throws SQLException {
+        return new VendorRow(rs.getLong(1), rs.getString(2),
+                rs.getString(3), rs.getString(4), rs.getString(5),
+                rs.getString(6), rs.getString(7), rs.getString(8),
+                rs.getString(9), rs.getString(10), rs.getString(11),
+                rs.getString(12), rs.getBoolean(13), BigDecimal.ZERO);
+    }
+
+    private static void validate(Map<String, String> f) {
+        if (blank(f.get("name")) == null) {
+            throw new ErrsException.Validation("vendor name required");
+        }
+    }
+
+    private static ErrsException sql(SQLException e, String what) {
+        if (e.getErrorCode() == 1062) {
+            return new ErrsException.Duplicate(
+                    "vendor code already exists (unique vendor_code)");
+        }
+        return new ErrsException.Invariant(what, e);
+    }
+
+    private static String blank(String s) {
+        return s == null || s.trim().isEmpty() ? null : s.trim();
+    }
+
+    private static String name(String s) {
+        String v = blank(s);
+        if (v == null) {
+            throw new ErrsException.Validation("vendor name required");
+        }
+        return v;
+    }
+}
