@@ -203,6 +203,14 @@ public final class ReplayHarness {
                 || num(wo, "LaborTaxRate2").signum() > 0) {
             return "UNRESOLVED_RESEARCH";
         }
+        // tax divergence with a discount present: the legacy tax base was
+        // reduced by a discount-related amount no documented rule explains
+        // (O6 tax/discount interaction unresolved; engine applies the
+        // explicit TaxPolicy instead of inventing the legacy math)
+        if (dTax.abs().compareTo(EPS) > 0
+                && num(wo, "WODisc").signum() > 0) {
+            return "UNRESOLVED_RESEARCH";
+        }
         // header totals stale vs the legacy line set (post-close header
         // drift): the engine matches the lines, the header does not
         try {
@@ -218,10 +226,14 @@ public final class ReplayHarness {
                 rowParts = rowParts.add(Money.product(num(pp, "Quantity"),
                         num(pp, "Price")));
             }
+            // parts tolerance 0.01: a truncating legacy header always
+            // differs from the exact line sum by < 0.01; anything larger
+            // is post-hoc line/header drift (e.g. WO 3673: lines 87.839
+            // vs header 87.82, ARD charge == header => lines drifted)
             if (rowLabor.subtract(num(wo, "WOLaborTotal")).abs()
                     .compareTo(new BigDecimal("0.02")) > 0
                     || rowParts.subtract(num(wo, "WOPartsTotal")).abs()
-                            .compareTo(new BigDecimal("0.02")) > 0) {
+                            .compareTo(new BigDecimal("0.01")) > 0) {
                 return "HISTORICAL_DEFECT";
             }
         } catch (NumberFormatException ignored) {
@@ -241,6 +253,30 @@ public final class ReplayHarness {
         if (num(wo, "WOTotal").signum() == 0
                 && hasLines.signum() != 0) {
             return "HISTORICAL_DEFECT";
+        }
+        // penny parts-rounding divergence: legacy truncates the exact
+        // line sum to cents; the engine rounds each line HALF_UP
+        // (compat-matrix 7.1 money convention). Evidence: legacy header ==
+        // trunc(exact sum) and every delta within one cent.
+        if (dTot.abs().compareTo(new BigDecimal("0.015")) <= 0
+                && dPart.abs().compareTo(new BigDecimal("0.015")) <= 0
+                && dLab.abs().compareTo(EPS) <= 0) {
+            try {
+                long woId = Long.parseLong(wo.get("WorkorderID").trim());
+                BigDecimal exact = BigDecimal.ZERO;
+                for (Map<String, String> pp
+                        : parts.getOrDefault(woId, List.of())) {
+                    exact = exact.add(Money.product(num(pp, "Quantity"),
+                            num(pp, "Price")));
+                }
+                BigDecimal trunc = exact.setScale(2,
+                        java.math.RoundingMode.DOWN);
+                if (trunc.compareTo(num(wo, "WOPartsTotal")) == 0) {
+                    return "INTENTIONAL_CORRECTION";
+                }
+            } catch (NumberFormatException ignored) {
+                // non-numeric id: falls through to candidate
+            }
         }
         return "IMPLEMENTATION_DEFECT_CANDIDATE";
     }
