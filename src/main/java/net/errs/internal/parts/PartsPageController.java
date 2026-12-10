@@ -1,0 +1,229 @@
+package net.errs.internal.parts;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import net.errs.common.nav.NavRegistry;
+import net.errs.common.web.HomeController;
+import net.errs.common.web.ShopContext;
+import net.errs.engine.ErrsException;
+import net.errs.engine.Money;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/**
+ * Thymeleaf page routes for the Parts module (legacy Parts Maintenance).
+ * Form posts land here and redirect; business errors surface through the
+ * shared error window via GlobalExceptionHandler.
+ */
+@Controller
+public class PartsPageController {
+
+    private final PartService parts;
+    private final NavRegistry nav;
+    private final ShopContext shop;
+
+    public PartsPageController(PartService parts, NavRegistry nav,
+                               ShopContext shop) {
+        this.parts = parts;
+        this.nav = nav;
+        this.shop = shop;
+    }
+
+    @GetMapping("/parts")
+    public String list(@RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "50") int size,
+                       Model model) {
+        shell(model);
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("page", parts.list(q, page, size));
+        model.addAttribute("levels", parts.priceLevels());
+        return "internal/pages/parts/list";
+    }
+
+    @GetMapping("/parts/new")
+    public String newForm(Model model) {
+        shell(model);
+        model.addAttribute("part", null);
+        model.addAttribute("priceValues", Map.of());
+        model.addAttribute("levels", parts.priceLevels());
+        model.addAttribute("categories", parts.categories());
+        return "internal/pages/parts/form";
+    }
+
+    @PostMapping("/parts/new")
+    public String create(@RequestParam String partNumber,
+                         @RequestParam String description,
+                         @RequestParam(required = false) Long categoryId,
+                         @RequestParam(required = false) String stockItem,
+                         @RequestParam(required = false) String minimumQuantity,
+                         @RequestParam(required = false) String reorderQuantity,
+                         @RequestParam java.util.Map<String, String> all) {
+        long id = parts.create(request(partNumber, description, categoryId,
+                stockItem, minimumQuantity, reorderQuantity, all));
+        return "redirect:/parts/" + id;
+    }
+
+    @GetMapping("/parts/{id}")
+    public String detail(@PathVariable long id, Model model) {
+        shell(model);
+        model.addAttribute("part", parts.get(id));
+        model.addAttribute("levels", parts.priceLevels());
+        model.addAttribute("vendors", parts.vendorOptions());
+        model.addAttribute("partOptions", parts.partOptions());
+        return "internal/pages/parts/detail";
+    }
+
+    @GetMapping("/parts/{id}/edit")
+    public String editForm(@PathVariable long id, Model model) {
+        shell(model);
+        PartService.PartDetail detail = parts.get(id);
+        model.addAttribute("part", detail);
+        model.addAttribute("priceValues", priceValues(detail));
+        model.addAttribute("levels", parts.priceLevels());
+        model.addAttribute("categories", parts.categories());
+        return "internal/pages/parts/form";
+    }
+
+    @PostMapping("/parts/{id}/edit")
+    public String update(@PathVariable long id,
+                         @RequestParam String partNumber,
+                         @RequestParam String description,
+                         @RequestParam(required = false) Long categoryId,
+                         @RequestParam(required = false) String stockItem,
+                         @RequestParam(required = false) String minimumQuantity,
+                         @RequestParam(required = false) String reorderQuantity,
+                         @RequestParam java.util.Map<String, String> all) {
+        parts.update(id, request(partNumber, description, categoryId,
+                stockItem, minimumQuantity, reorderQuantity, all));
+        return "redirect:/parts/" + id;
+    }
+
+    @PostMapping("/parts/{id}/aliases")
+    public String addAlias(@PathVariable long id,
+                           @RequestParam String alternateNumber,
+                           @RequestParam(required = false) String aliasKind) {
+        parts.addAlias(id, alternateNumber, aliasKind);
+        return "redirect:/parts/" + id;
+    }
+
+    @PostMapping("/parts/{id}/aliases/remove")
+    public String removeAlias(@PathVariable long id,
+                              @RequestParam long aliasId) {
+        parts.removeAlias(id, aliasId);
+        return "redirect:/parts/" + id;
+    }
+
+    @PostMapping("/parts/{id}/vendor-parts")
+    public String addVendorPart(@PathVariable long id,
+                                @RequestParam long vendorId,
+                                @RequestParam String vendorPartNumber,
+                                @RequestParam(required = false)
+                                String lastUnitCost) {
+        parts.addVendorPart(id, vendorId, vendorPartNumber, dec(lastUnitCost));
+        return "redirect:/parts/" + id;
+    }
+
+    @PostMapping("/parts/{id}/vendor-parts/remove")
+    public String removeVendorPart(@PathVariable long id,
+                                   @RequestParam long vendorPartId) {
+        parts.removeVendorPart(id, vendorPartId);
+        return "redirect:/parts/" + id;
+    }
+
+    @PostMapping("/parts/{id}/kit-components")
+    public String addKitComponent(@PathVariable long id,
+                                  @RequestParam long componentPartId,
+                                  @RequestParam String quantity) {
+        parts.addKitComponent(id, componentPartId, dec(quantity));
+        return "redirect:/parts/" + id;
+    }
+
+    @PostMapping("/parts/{id}/kit-components/remove")
+    public String removeKitComponent(@PathVariable long id,
+                                     @RequestParam long componentPartId) {
+        parts.removeKitComponent(id, componentPartId);
+        return "redirect:/parts/" + id;
+    }
+
+    @PostMapping("/parts/{id}/prices")
+    public String setPrice(@PathVariable long id,
+                           @RequestParam String levelCode,
+                           @RequestParam String unitPrice) {
+        parts.setPrice(id, levelCode, dec(unitPrice));
+        return "redirect:/parts/" + id;
+    }
+
+    @GetMapping("/parts/categories")
+    public String categories(Model model) {
+        shell(model);
+        model.addAttribute("categories", parts.categories());
+        return "internal/pages/parts/categories";
+    }
+
+    @PostMapping("/parts/categories")
+    public String addCategory(@RequestParam(required = false) String code,
+                              @RequestParam String name) {
+        parts.addCategory(code, name);
+        return "redirect:/parts/categories";
+    }
+
+    // ---- helpers ----
+
+    private PartService.PartRequest request(String partNumber,
+                                            String description,
+                                            Long categoryId,
+                                            String stockItem,
+                                            String minimumQuantity,
+                                            String reorderQuantity,
+                                            java.util.Map<String, String> all) {
+        java.util.Map<String, BigDecimal> prices = new java.util.LinkedHashMap<>();
+        List<PartService.LevelRow> levels = parts.priceLevels();
+        for (PartService.LevelRow level : levels) {
+            String v = all.get("price." + level.code());
+            if (v != null && !v.isBlank()) {
+                prices.put(level.code(), dec(v));
+            }
+        }
+        return new PartService.PartRequest(partNumber, description,
+                categoryId, stockItem != null, dec(minimumQuantity),
+                dec(reorderQuantity), prices);
+    }
+
+    /** Stored prices per level code for form prefill (no recompute). */
+    private java.util.Map<String, String> priceValues(
+            PartService.PartDetail detail) {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (PartService.PriceRow row : detail.prices()) {
+            if (row.unitPrice() != null) {
+                out.put(row.levelCode(), row.unitPrice().toPlainString());
+            }
+        }
+        return out;
+    }
+
+    private static BigDecimal dec(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(v.trim());
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation("invalid number: " + v);
+        }
+    }
+
+    private void shell(Model model) {
+        model.addAttribute("menus", nav.all());
+        model.addAttribute("fileItems", HomeController.FILE_ITEMS);
+        model.addAttribute("shopName", shop.shopName());
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopPhone", shop.phone());
+    }
+
+}

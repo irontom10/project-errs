@@ -1,0 +1,269 @@
+package net.errs.internal.labor;
+
+import java.math.BigDecimal;
+import java.util.List;
+import net.errs.common.web.ShopContext;
+import net.errs.internal.parts.PartService;
+import net.errs.engine.Money;
+import org.springframework.stereotype.Service;
+
+/**
+ * Labor master data: labor codes (legacy tblLaborTypes) and the
+ * per-price-level hourly rates (labor_prices). Legacy bills labor as
+ * LaborTotal = round_half_up(LaborRate x EstTime, 2) (kb/08 §2.2); the
+ * engine performs that math at posting time — this module only stores
+ * master data and displays rates, never recomputes billed money.
+ *
+ * <p>Employee rate overview is read-only: the schema has no per-employee
+ * rate table (rates are snapshots on work_order_labor), so the overview
+ * reports snapshot statistics without mutating anything.
+ */
+@Service
+public class LaborService {
+
+    /** One page of a list query. */
+    public record Page<T>(List<T> items, long total, int page, int size) {
+        public int pages() {
+            return size <= 0 ? 0 : (int) ((total + size - 1) / size);
+        }
+    }
+
+    public record CodeRow(long laborCodeId, String code, String title,
+                          String description, BigDecimal defaultHours,
+                          boolean taxable, boolean active) {}
+
+    public record PriceRow(long laborCodeId, String code, String title,
+                           long priceLevelId, String levelCode,
+                           BigDecimal hourlyRate) {}
+
+    public record EmployeeRow(long employeeId, String employeeCode,
+                              String firstName, String lastName,
+                              boolean active, long laborLines,
+                              BigDecimal minRate, BigDecimal avgRate,
+                              BigDecimal maxRate) {}
+
+    private final javax.sql.DataSource dataSource;
+    private final long shopId;
+    private final net.errs.engine.EngineDb db;
+
+    public LaborService(javax.sql.DataSource dataSource, ShopContext shop) {
+        this.dataSource = dataSource;
+        this.shopId = shop.shopId();
+        this.db = new net.errs.engine.EngineDb(dataSource);
+    }
+
+    // ---- labor codes ----
+
+    public Page<CodeRow> codes(String q, int page, int size) {
+        String query = q == null ? "" : q.trim();
+        int p = Math.max(1, page);
+        int s = Math.min(500, Math.max(1, size));
+        return db.inTx(conn -> {
+            Long total = net.errs.engine.EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM labor_codes lc WHERE ("
+                    + " ? = '' OR lc.code = ?"
+                    + " OR lc.code LIKE CONCAT(?, '%')"
+                    + " OR lc.title LIKE CONCAT('%', ?, '%'))",
+                    rs -> rs.getLong(1), query, query, query, query);
+            return new Page<>(net.errs.engine.EngineDb.queryList(conn,
+                    "SELECT lc.labor_code_id, lc.code, lc.title,"
+                    + " lc.description, lc.default_hours, lc.taxable,"
+                    + " lc.active FROM labor_codes lc WHERE ("
+                    + " ? = '' OR lc.code = ?"
+                    + " OR lc.code LIKE CONCAT(?, '%')"
+                    + " OR lc.title LIKE CONCAT('%', ?, '%'))"
+                    + " ORDER BY lc.code LIMIT ? OFFSET ?",
+                    rs -> new CodeRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getString(4),
+                            rs.getBigDecimal(5), rs.getBoolean(6),
+                            rs.getBoolean(7)),
+                    query, query, query, query, s, (p - 1) * s),
+                    total == null ? 0 : total, p, s);
+        });
+    }
+
+    public CodeRow code(long id) {
+        return db.inTx(conn -> net.errs.engine.EngineDb.querySingle(conn,
+                "SELECT lc.labor_code_id, lc.code, lc.title, lc.description,"
+                + " lc.default_hours, lc.taxable, lc.active FROM labor_codes lc"
+                + " WHERE lc.labor_code_id = ?",
+                rs -> new CodeRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3), rs.getString(4),
+                        rs.getBigDecimal(5), rs.getBoolean(6),
+                        rs.getBoolean(7)), id));
+    }
+
+    public record CodeRequest(String code, String title, String description,
+                              BigDecimal defaultHours, Boolean taxable,
+                              Boolean active) {}
+
+    public long createCode(CodeRequest req) {
+        validateCode(req);
+        return db.inTx(conn -> {
+            Long existing = net.errs.engine.EngineDb.querySingle(conn,
+                    "SELECT labor_code_id FROM labor_codes WHERE code = ?",
+                    rs -> rs.getLong(1), req.code().trim());
+            if (existing != null) {
+                throw new net.errs.engine.ErrsException.Duplicate(
+                        "labor code already exists: " + req.code());
+            }
+            try {
+                return net.errs.engine.EngineDb.insertReturnKey(conn,
+                        "INSERT INTO labor_codes (code, title, description,"
+                        + " default_hours, taxable, active)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)",
+                        req.code().trim(), req.title().trim(),
+                        req.description(), req.defaultHours(),
+                        req.taxable() != null && req.taxable(),
+                        req.active() == null || req.active());
+            } catch (java.sql.SQLException e) {
+                throw PartService.duplicateOrInvariant(
+                        "labor code", req.code(), e);
+            }
+        });
+    }
+
+    public void updateCode(long id, CodeRequest req) {
+        validateCode(req);
+        db.inTx(conn -> {
+            requireCode(conn, id);
+            try {
+                net.errs.engine.EngineDb.exec(conn,
+                        "UPDATE labor_codes SET code = ?, title = ?,"
+                        + " description = ?, default_hours = ?, taxable = ?,"
+                        + " active = ? WHERE labor_code_id = ?",
+                        req.code().trim(), req.title().trim(),
+                        req.description(), req.defaultHours(),
+                        req.taxable() != null && req.taxable(),
+                        req.active() == null || req.active(), id);
+            } catch (java.sql.SQLException e) {
+                throw PartService.duplicateOrInvariant(
+                        "labor code", req.code(), e);
+            }
+            return null;
+        });
+    }
+
+    private static void validateCode(CodeRequest req) {
+        if (req == null || req.code() == null || req.code().isBlank()) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "labor code required");
+        }
+        if (req.title() == null || req.title().isBlank()) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "labor title required");
+        }
+        if (req.defaultHours() != null
+                && req.defaultHours().signum() < 0) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "default hours must be >= 0");
+        }
+    }
+
+    private static void requireCode(java.sql.Connection conn, long id)
+            throws java.sql.SQLException {
+        Long n = net.errs.engine.EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM labor_codes WHERE labor_code_id = ?",
+                rs -> rs.getLong(1), id);
+        if (n == null || n == 0) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "unknown labor code id " + id);
+        }
+    }
+
+    // ---- labor prices (per price level = legacy rate tier A-D) ----
+
+    public java.util.List<PriceRow> prices(String q, int page, int size) {
+        String query = q == null ? "" : q.trim();
+        int p = Math.max(1, page);
+        int s = Math.min(500, Math.max(1, size));
+        return db.inTx(conn -> net.errs.engine.EngineDb.queryList(conn,
+                "SELECT lp.labor_code_id, lc.code, lc.title,"
+                + " pl.price_level_id, pl.code, lp.hourly_rate"
+                + " FROM labor_prices lp"
+                + " JOIN labor_codes lc ON lc.labor_code_id ="
+                + " lp.labor_code_id"
+                + " JOIN price_levels pl ON pl.price_level_id ="
+                + " lp.price_level_id"
+                + " WHERE pl.shop_id = ? AND (? = '' OR lc.code LIKE"
+                + " CONCAT(?, '%') OR lc.title LIKE CONCAT('%', ?, '%'))"
+                + " ORDER BY lc.code, pl.price_level_id LIMIT ? OFFSET ?",
+                rs -> new PriceRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3), rs.getLong(4), rs.getString(5),
+                        rs.getBigDecimal(6)),
+                shopId, query, query, query, s, (p - 1) * s));
+    }
+
+    /** Idempotent upsert: repeated identical submissions stay identical. */
+    public void putPrice(long laborCodeId, String levelCode,
+                         BigDecimal hourlyRate) {
+        if (hourlyRate == null) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "hourly rate required");
+        }
+        Money.parse(hourlyRate.toPlainString());
+        if (hourlyRate.signum() < 0) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "hourly rate must be >= 0");
+        }
+        db.inTx(conn -> {
+            requireCode(conn, laborCodeId);
+            Long levelId = net.errs.engine.EngineDb.querySingle(conn,
+                    "SELECT price_level_id FROM price_levels"
+                    + " WHERE shop_id = ? AND code = ?",
+                    rs -> rs.getLong(1), shopId, levelCode);
+            if (levelId == null) {
+                throw new net.errs.engine.ErrsException.Validation(
+                        "unknown price level code: " + levelCode);
+            }
+            net.errs.engine.EngineDb.exec(conn,
+                    "INSERT INTO labor_prices (labor_code_id,"
+                    + " price_level_id, hourly_rate) VALUES (?, ?, ?)"
+                    + " ON DUPLICATE KEY UPDATE hourly_rate ="
+                    + " VALUES(hourly_rate)", laborCodeId, levelId,
+                    hourlyRate);
+            return null;
+        });
+    }
+
+    // ---- employee rate overview (read-only) ----
+
+    public java.util.List<EmployeeRow> employees() {
+        return db.inTx(conn -> net.errs.engine.EngineDb.queryList(conn,
+                "SELECT e.employee_id, e.employee_code, e.first_name,"
+                + " e.last_name, e.active, COUNT(wl.work_order_labor_id),"
+                + " MIN(wl.hourly_rate), AVG(wl.hourly_rate),"
+                + " MAX(wl.hourly_rate) FROM employees e"
+                + " LEFT JOIN work_order_labor wl"
+                + " ON wl.employee_id = e.employee_id"
+                + " GROUP BY e.employee_id, e.employee_code, e.first_name,"
+                + " e.last_name, e.active ORDER BY e.last_name,"
+                + " e.first_name",
+                rs -> new EmployeeRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3), rs.getString(4), rs.getBoolean(5),
+                        rs.getLong(6), rs.getBigDecimal(7),
+                        rs.getBigDecimal(8), rs.getBigDecimal(9))));
+    }
+
+    /** Shop price levels, for form selects. */
+    public java.util.List<PartService.LevelRow> levels() {
+        return db.inTx(conn -> net.errs.engine.EngineDb.queryList(conn,
+                "SELECT price_level_id, code, description FROM price_levels"
+                + " WHERE shop_id = ? ORDER BY price_level_id",
+                rs -> new PartService.LevelRow(rs.getLong(1),
+                        rs.getString(2), rs.getString(3)), shopId));
+    }
+
+    /** Labor codes for form selects. */
+    public java.util.List<CodeRow> allCodes() {
+        return db.inTx(conn -> net.errs.engine.EngineDb.queryList(conn,
+                "SELECT labor_code_id, code, title, description,"
+                + " default_hours, taxable, active FROM labor_codes"
+                + " ORDER BY code",
+                rs -> new CodeRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3), rs.getString(4),
+                        rs.getBigDecimal(5), rs.getBoolean(6),
+                        rs.getBoolean(7))));
+    }
+
+}

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Inventory History')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Inventory Transaction History')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/inventory/history"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label" for="q">Search:</label>
+          <input class="a2k-input" style="width:220px;" id="q" name="q"
+                 th:value="${q}" placeholder="part number or reference"/>
+          <button class="a2k-toolbtn" type="submit">Find</button>
+        </form>
+        <a class="a2k-toolbtn" href="/inventory">Inventory List</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          Page <span th:text="${page.page}">1</span> of
+          <span th:text="${page.pages() == 0 ? 1 : page.pages()}">1</span>
+        </span>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Movement</th><th>Date</th><th>Part #</th><th>Description</th>
+                <th>Location</th><th>Qty Change</th><th>Kind</th>
+                <th>Unit Cost</th><th>Reference</th><th>WO #</th><th>Vendor</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="m : ${page.items}">
+              <td th:text="${m.movementId}">1</td>
+              <td th:text="${m.occurredAt}">d</td>
+              <td><a class="a2k-link" th:href="@{'/parts/' + ${m.partId}}"
+                     th:text="${m.partNumber}">P#</a></td>
+              <td th:text="${m.description}">d</td>
+              <td th:text="${m.locationCode}">l</td>
+              <td class="num"
+                  th:classappend="${m.quantityChange.signum() &lt; 0} ? 'warn'"
+                  th:text="${#numbers.formatDecimal(m.quantityChange, 1, 2)}">0</td>
+              <td th:text="${m.movementKind}">k</td>
+              <td class="num"
+                  th:text="${m.unitCost == null ? '' :
+                            #numbers.formatDecimal(m.unitCost, 1, 2)}">0</td>
+              <td th:text="${m.reference ?: ''}">r</td>
+              <td th:text="${m.woNumber ?: ''}">w</td>
+              <td th:text="${m.vendorName ?: ''}">v</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(page.items)}">
+              <td colspan="11">No inventory movements.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn"
+           th:href="@{/inventory/history(q=${q},page=${page.page - 1})}"
+           th:if="${page.page > 1}">Prev</a>
+        <a class="a2k-toolbtn"
+           th:href="@{/inventory/history(q=${q},page=${page.page + 1})}"
+           th:if="${page.page < page.pages()}">Next</a>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

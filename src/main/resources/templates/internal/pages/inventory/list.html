@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Inventory Maintenance')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Inventory List')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/inventory"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label" for="q">Search:</label>
+          <input class="a2k-input" style="width:220px;" id="q" name="q"
+                 th:value="${q}"/>
+          <select class="a2k-input" style="width:140px;" name="locationId">
+            <option value="">All locations</option>
+            <option th:each="l : ${locations}" th:value="${l.stockLocationId}"
+                    th:text="${l.code}"
+                    th:selected="${locationId != null and locationId == l.stockLocationId}">loc</option>
+          </select>
+          <button class="a2k-toolbtn" type="submit">Find</button>
+        </form>
+        <a class="a2k-toolbtn" href="/inventory/low">Low Inventory List</a>
+        <a class="a2k-toolbtn" href="/inventory/adjust">Stock Adjustment</a>
+        <a class="a2k-toolbtn" href="/inventory/history">Inventory History</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          Current inventory value:
+          <span th:text="'$' + ${#numbers.formatDecimal(value, 1, 2)}">$0.00</span>
+          &middot; negative stock policy: <span th:text="${policy}">REJECT</span>
+        </span>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Part #</th><th>Part Description</th><th>Location</th>
+                <th>On Hand</th><th>Min Quan</th><th>Re-Order</th><th>Low</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows.items}">
+              <td><a class="a2k-link" th:href="@{'/parts/' + ${r.partId}}"
+                     th:text="${r.partNumber}">P#</a></td>
+              <td th:text="${r.description}">desc</td>
+              <td th:text="${r.locationCode}">loc</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(r.onHand, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${r.minimumQuantity == null ? '' :
+                            #numbers.formatDecimal(r.minimumQuantity, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${r.reorderQuantity == null ? '' :
+                            #numbers.formatDecimal(r.reorderQuantity, 1, 2)}">0</td>
+              <td th:text="${r.low ? 'LOW' : ''}">L</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows.items)}">
+              <td colspan="7">No stock parts on hand.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn"
+           th:href="@{/inventory(q=${q},locationId=${locationId},page=${rows.page - 1})}"
+           th:if="${rows.page > 1}">Prev</a>
+        <a class="a2k-toolbtn"
+           th:href="@{/inventory(q=${q},locationId=${locationId},page=${rows.page + 1})}"
+           th:if="${rows.page < rows.pages()}">Next</a>
+        <span class="a2k-hint-onblack">
+          Page <span th:text="${rows.page}">1</span> of
+          <span th:text="${rows.pages() == 0 ? 1 : rows.pages()}">1</span>
+        </span>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

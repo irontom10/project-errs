@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Low Inventory List')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Low Inventory List')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/inventory">Inventory List</a>
+        <a class="a2k-toolbtn" href="/inventory/adjust">Stock Adjustment</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          Legacy close-time MinQuan prompt shown here as a standing list.
+        </span>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Part #</th><th>Part Description</th><th>Location</th>
+                <th>On Hand</th><th>Min Quan</th><th>Re-Order</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td><a class="a2k-link" th:href="@{'/parts/' + ${r.partId}}"
+                     th:text="${r.partNumber}">P#</a></td>
+              <td th:text="${r.description}">desc</td>
+              <td th:text="${r.locationCode}">loc</td>
+              <td class="num warn"
+                  th:text="${#numbers.formatDecimal(r.onHand, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(r.minimumQuantity, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${r.reorderQuantity == null ? '' :
+                            #numbers.formatDecimal(r.reorderQuantity, 1, 2)}">0</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="6">No stock parts below minimum quantity.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

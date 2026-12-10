@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Parts Maintenance')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Part Search')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/parts"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label" for="q">Search:</label>
+          <input class="a2k-input" style="width:260px;" id="q" name="q"
+                 th:value="${q}" placeholder="part number prefix or description"/>
+          <button class="a2k-toolbtn" type="submit">Find Part</button>
+        </form>
+        <a class="a2k-toolbtn" href="/parts/new">Add Part</a>
+        <a class="a2k-toolbtn" href="/parts/categories">Categories</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          Page <span th:text="${page.page}">1</span> of
+          <span th:text="${page.pages() == 0 ? 1 : page.pages()}">1</span>
+          (<span th:text="${page.total}">0</span> parts)
+        </span>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>Part #</th>
+              <th>Part Description</th>
+              <th>S</th>
+              <th>Min Quan</th>
+              <th>Re-Order</th>
+              <th>On Hand</th>
+              <th th:each="lv : ${levels}" th:text="${lv.code}">A</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${page.items}">
+              <td><a class="a2k-link" th:href="@{'/parts/' + ${r.partId}}"
+                     th:text="${r.partNumber}">P#</a></td>
+              <td th:text="${r.description}">desc</td>
+              <td th:text="${r.stockItem ? 'S' : ''}">S</td>
+              <td class="num"
+                  th:text="${r.minimumQuantity == null ? '' :
+                            #numbers.formatDecimal(r.minimumQuantity, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${r.reorderQuantity == null ? '' :
+                            #numbers.formatDecimal(r.reorderQuantity, 1, 2)}">0</td>
+              <td class="num"
+                  th:classappend="${r.minimumQuantity != null and
+                    r.onHand.compareTo(r.minimumQuantity) &lt; 0} ? 'warn'"
+                  th:text="${r.stockItem ? #numbers.formatDecimal(r.onHand, 1, 2) : ''}">0</td>
+              <td class="num" th:each="lv : ${levels}"
+                  th:text="${r.prices[lv.code] == null ? '' :
+                            #numbers.formatDecimal(r.prices[lv.code], 1, 2)}">0</td>
+              <td><a class="a2k-link"
+                     th:href="@{'/parts/' + ${r.partId} + '/edit'}">Edit</a></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(page.items)}">
+              <td colspan="10" th:text="'No parts match the search.'">none</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn"
+           th:href="@{/parts(q=${q},page=${page.page - 1})}"
+           th:if="${page.page > 1}">Prev</a>
+        <a class="a2k-toolbtn"
+           th:href="@{/parts(q=${q},page=${page.page + 1})}"
+           th:if="${page.page < page.pages()}">Next</a>
+        <span class="a2k-hint-onblack"
+              th:text="${q != null and !q.isEmpty()} ? 'Search: ' + ${q} : 'All parts'">all</span>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

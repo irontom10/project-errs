@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Part Detail')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Part Detail')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/parts">Part Search</a>
+        <a class="a2k-toolbtn" th:href="@{'/parts/' + ${part.partId} + '/edit'}">Edit Part</a>
+        <a class="a2k-toolbtn" href="/parts/categories">Categories</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          On hand (this shop):
+          <span th:text="${#numbers.formatDecimal(part.onHand, 1, 2)}">0</span>
+        </span>
+      </div>
+      <div class="a2k-panel" style="padding:6px;">
+        <div class="a2k-fieldrow">
+          <span class="a2k-label">Part Number</span>
+          <span th:text="${part.partNumber}">P#</span>
+          <span class="a2k-label">Description</span>
+          <span th:text="${part.description}">desc</span>
+          <span class="a2k-label">Category</span>
+          <span th:text="${part.categoryName ?: '(none)'}">cat</span>
+          <span class="a2k-label">Stock Item</span>
+          <span th:text="${part.stockItem ? 'Yes' : 'No'}">S</span>
+          <span class="a2k-label">Min Quan</span>
+          <span th:text="${part.minimumQuantity == null ? '(unset)' :
+                    #numbers.formatDecimal(part.minimumQuantity, 1, 2)}">0</span>
+          <span class="a2k-label">Re-Order Quan</span>
+          <span th:text="${part.reorderQuantity == null ? '(unset)' :
+                    #numbers.formatDecimal(part.reorderQuantity, 1, 2)}">0</span>
+          <span class="a2k-label">Taxable</span>
+          <span th:text="${part.taxable ? 'Yes' : 'No'}">T</span>
+          <span class="a2k-label">Active</span>
+          <span th:text="${part.active ? 'Yes' : 'No'}">A</span>
+          <span class="a2k-label wide">Notes</span>
+          <span class="wide" th:text="${part.notes ?: ''}">notes</span>
+        </div>
+      </div>
+
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Price Levels</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Level</th><th>Unit Price</th><th>Set Price</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="pr : ${part.prices}">
+              <td th:text="${pr.levelCode}">A</td>
+              <td class="num"
+                  th:text="${pr.unitPrice == null ? '(unset)' :
+                            #numbers.formatDecimal(pr.unitPrice, 1, 2)}">0</td>
+              <td>
+                <form method="post" th:action="@{'/parts/' + ${part.partId} + '/prices'}"
+                      style="display:flex; gap:4px;">
+                  <input type="hidden" name="levelCode" th:value="${pr.levelCode}"/>
+                  <input class="a2k-input" style="width:90px;" name="unitPrice"
+                         th:value="${pr.unitPrice == null ? '' : pr.unitPrice.toPlainString()}"/>
+                  <button class="a2k-toolbtn" type="submit">Save</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-note">part_prices stores the current price per level;
+        the schema carries no historical price dimension (reported gap).</div>
+
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Alternate Part Numbers</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Alternate Number</th><th>Kind</th><th>Remove</th></tr></thead>
+          <tbody>
+            <tr th:each="al : ${part.aliases}">
+              <td th:text="${al.alternateNumber}">alt</td>
+              <td th:text="${al.aliasKind}">k</td>
+              <td>
+                <form method="post"
+                      th:action="@{'/parts/' + ${part.partId} + '/aliases/remove'}">
+                  <input type="hidden" name="aliasId" th:value="${al.aliasId}"/>
+                  <button class="a2k-toolbtn" type="submit">Remove</button>
+                </form>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(part.aliases)}">
+              <td colspan="3">No alternate numbers.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <form method="post" th:action="@{'/parts/' + ${part.partId} + '/aliases'}"
+            class="a2k-fieldrow" style="padding:4px 6px;">
+        <span class="a2k-label">Add Alternate</span>
+        <input class="a2k-input" name="alternateNumber" required/>
+        <span class="a2k-label">Kind</span>
+        <input class="a2k-input" name="aliasKind" value="alternate"/>
+        <span></span>
+        <button class="a2k-toolbtn" type="submit">Add</button>
+        <span></span><span></span>
+      </form>
+
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Vendor References</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Vendor</th><th>Vendor Part #</th><th>Last Unit Cost</th><th>Remove</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="vp : ${part.vendorParts}">
+              <td th:text="${vp.vendorName}">v</td>
+              <td th:text="${vp.vendorPartNumber}">vpn</td>
+              <td class="num"
+                  th:text="${vp.lastUnitCost == null ? '' :
+                            #numbers.formatDecimal(vp.lastUnitCost, 1, 2)}">0</td>
+              <td>
+                <form method="post"
+                      th:action="@{'/parts/' + ${part.partId} + '/vendor-parts/remove'}">
+                  <input type="hidden" name="vendorPartId" th:value="${vp.vendorPartId}"/>
+                  <button class="a2k-toolbtn" type="submit">Remove</button>
+                </form>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(part.vendorParts)}">
+              <td colspan="4">No vendor references.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <form method="post" th:action="@{'/parts/' + ${part.partId} + '/vendor-parts'}"
+            class="a2k-fieldrow" style="padding:4px 6px;">
+        <span class="a2k-label">Vendor</span>
+        <select class="a2k-input" name="vendorId" required>
+          <option th:each="v : ${vendors}" th:value="${v.vendorId}"
+                  th:text="${v.name}">v</option>
+        </select>
+        <span class="a2k-label">Vendor Part #</span>
+        <span style="display:grid; grid-template-columns:1fr 120px; gap:6px;">
+          <input class="a2k-input" name="vendorPartNumber" required/>
+          <input class="a2k-input" name="lastUnitCost" placeholder="cost"/>
+        </span>
+        <span></span>
+        <button class="a2k-toolbtn" type="submit">Add</button>
+        <span></span><span></span>
+      </form>
+
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Kit Components</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Component #</th><th>Description</th><th>Qty</th><th>Remove</th></tr></thead>
+          <tbody>
+            <tr th:each="kc : ${part.kitComponents}">
+              <td th:text="${kc.componentNumber}">c</td>
+              <td th:text="${kc.componentDescription}">d</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(kc.quantity, 1, 2)}">0</td>
+              <td>
+                <form method="post"
+                      th:action="@{'/parts/' + ${part.partId} + '/kit-components/remove'}">
+                  <input type="hidden" name="componentPartId" th:value="${kc.componentPartId}"/>
+                  <button class="a2k-toolbtn" type="submit">Remove</button>
+                </form>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(part.kitComponents)}">
+              <td colspan="4">Not a kit (no components).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <form method="post" th:action="@{'/parts/' + ${part.partId} + '/kit-components'}"
+            class="a2k-fieldrow" style="padding:4px 6px;">
+        <span class="a2k-label">Component</span>
+        <select class="a2k-input" name="componentPartId" required>
+          <option th:each="po : ${partOptions}" th:value="${po.partId}"
+                  th:text="${po.partNumber + ' - ' + po.description}">p</option>
+        </select>
+        <span class="a2k-label">Qty</span>
+        <input class="a2k-input" name="quantity" value="1" required/>
+        <span></span>
+        <button class="a2k-toolbtn" type="submit">Add</button>
+        <span></span><span></span>
+      </form>
+
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Markup Tiers (category)</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Cost From</th><th>Cost To</th><th>Markup %</th></tr></thead>
+          <tbody>
+            <tr th:each="mt : ${part.markupTiers}">
+              <td class="num" th:text="${#numbers.formatDecimal(mt.costFrom, 1, 2)}">0</td>
+              <td class="num" th:text="${mt.costTo == null ? '(open)' :
+                        #numbers.formatDecimal(mt.costTo, 1, 2)}">0</td>
+              <td class="num" th:text="${#numbers.formatDecimal(mt.markupPercent, 1, 2)}">0</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(part.markupTiers)}">
+              <td colspan="3">No markup tiers for this category.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Inventory Movement History</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Movement</th><th>Date</th><th>Location</th><th>Qty Change</th>
+                <th>Kind</th><th>Unit Cost</th><th>Reference</th><th>WO #</th><th>Vendor</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="mv : ${part.movements}">
+              <td th:text="${mv.movementId}">1</td>
+              <td th:text="${mv.occurredAt}">d</td>
+              <td th:text="${mv.locationCode}">l</td>
+              <td class="num" th:classappend="${mv.quantityChange.signum() &lt; 0} ? 'warn'"
+                  th:text="${#numbers.formatDecimal(mv.quantityChange, 1, 2)}">0</td>
+              <td th:text="${mv.movementKind}">k</td>
+              <td class="num" th:text="${mv.unitCost == null ? '' :
+                        #numbers.formatDecimal(mv.unitCost, 1, 2)}">0</td>
+              <td th:text="${mv.reference ?: ''}">r</td>
+              <td th:text="${mv.woNumber ?: ''}">w</td>
+              <td th:text="${mv.vendorName ?: ''}">v</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(part.movements)}">
+              <td colspan="9">No inventory movements for this part.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

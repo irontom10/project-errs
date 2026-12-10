@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Stock Adjustment')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Stock Adjustment')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/inventory">Inventory List</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          Negative stock policy: <span th:text="${policy}">REJECT</span>
+        </span>
+      </div>
+      <form method="post" action="/inventory/adjust" style="padding:8px;">
+        <div class="a2k-fieldrow">
+          <span class="a2k-label">Part</span>
+          <select class="a2k-input" name="partId" required>
+            <option th:each="p : ${stockParts}" th:value="${p.partId}"
+                    th:text="${p.partNumber + ' - ' + p.description}"
+                    th:selected="${preselect != null and preselect == p.partId}">p</option>
+          </select>
+          <span class="a2k-label">Quantity Change</span>
+          <input class="a2k-input" name="delta" required
+                 placeholder="signed, e.g. -3 or 12"/>
+          <span class="a2k-label">Reason</span>
+          <input class="a2k-input" name="reason"
+                 placeholder="count correction note"/>
+        </div>
+        <div class="a2k-note">Writes one compensating 'adjustment' movement
+          through the engine InventoryService (append-only ledger;
+          negative-stock policy <span th:text="${policy}">REJECT</span>
+          is enforced, never bypassed).</div>
+        <div style="margin-top:10px; display:flex; gap:6px;">
+          <button class="a2k-btn" type="submit">Post Adjustment</button>
+          <a class="a2k-btn" href="/inventory">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
