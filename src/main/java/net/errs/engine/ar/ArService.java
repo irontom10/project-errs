@@ -99,12 +99,25 @@ public final class ArService {
                 throw new ErrsException.Duplicate(
                         "payment reference already received: " + reference);
             }
-            long payId = EngineDb.insertReturnKey(conn,
-                    "INSERT INTO customer_payments (shop_id, customer_id,"
-                    + " payment_kind, payment_method, amount, received_at,"
-                    + " reference) VALUES (?, ?, 'receipt', ?, ?, ?, ?)",
-                    shopId, customerId, method, Money.round2(amount),
-                    java.sql.Timestamp.valueOf(receivedAt), reference);
+            long payId;
+            try {
+                payId = EngineDb.insertReturnKey(conn,
+                        "INSERT INTO customer_payments (shop_id,"
+                        + " customer_id, payment_kind, payment_method,"
+                        + " amount, received_at, reference) VALUES"
+                        + " (?, ?, 'receipt', ?, ?, ?, ?)",
+                        shopId, customerId, method, Money.round2(amount),
+                        java.sql.Timestamp.valueOf(receivedAt), reference);
+            } catch (SQLException e) {
+                if (e.getErrorCode() == 1062) {
+                    // unique (shop_id, reference): a concurrent duplicate
+                    // submission won the race — idempotent outcome
+                    throw new ErrsException.Duplicate(
+                            "payment reference already received: "
+                            + reference);
+                }
+                throw new ErrsException.Invariant("payment insert failed", e);
+            }
             for (Allocation a : allocations) {
                 allocateOne(conn, payId, customerId, a);
             }

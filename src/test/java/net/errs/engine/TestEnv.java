@@ -91,6 +91,15 @@ public final class TestEnv {
                 queryLong(ds, "SELECT part_id FROM parts"
                         + " WHERE part_number = ?", "PNSTOCK-" + suffix));
 
+        Map<String, String> slots = standardSlots();
+        ErrsEngine.Config config = new ErrsEngine.Config(shopId, slots,
+                handles.locationId(), negPolicy, taxPolicy);
+        return new Env(new ErrsEngine(ds, config), handles);
+    }
+
+    /** Standard slot map used by test fixtures (copy + mutate for
+     *  missing/inactive-slot tests). */
+    public static Map<String, String> standardSlots() {
         Map<String, String> slots = new LinkedHashMap<>();
         slots.put(AccountMap.CHECKING, "1000");
         slots.put(AccountMap.ACCOUNTS_RECEIVABLE, "1040");
@@ -105,10 +114,7 @@ public final class TestEnv {
         slots.put(AccountMap.SHOP_SUPPLIES, "3080");
         slots.put(AccountMap.DISCOUNTS, "3090");
         slots.put("apExpense", "5000");
-
-        ErrsEngine.Config config = new ErrsEngine.Config(shopId, slots,
-                handles.locationId(), negPolicy, taxPolicy);
-        return new Env(new ErrsEngine(ds, config), handles);
+        return slots;
     }
 
     private static void seedAccounts(Connection c, long shopId) {

@@ -178,12 +178,22 @@ public final class ApService {
                 throw new ErrsException.Duplicate(
                         "payment reference already used: " + reference);
             }
-            long payId = EngineDb.insertReturnKey(conn,
-                    "INSERT INTO vendor_payments (shop_id, vendor_id, amount,"
-                    + " paid_at, payment_method, reference)"
-                    + " VALUES (?, ?, ?, ?, ?, ?)",
-                    shopId, vendorId, Money.round2(amount),
-                    java.sql.Timestamp.valueOf(paidAt), method, reference);
+            long payId;
+            try {
+                payId = EngineDb.insertReturnKey(conn,
+                        "INSERT INTO vendor_payments (shop_id, vendor_id,"
+                        + " amount, paid_at, payment_method, reference)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)",
+                        shopId, vendorId, Money.round2(amount),
+                        java.sql.Timestamp.valueOf(paidAt), method,
+                        reference);
+            } catch (SQLException e) {
+                if (e.getErrorCode() == 1062) {
+                    throw new ErrsException.Duplicate(
+                            "payment reference already used: " + reference);
+                }
+                throw new ErrsException.Invariant("payment insert failed", e);
+            }
             for (Allocation a : allocations) {
                 allocateBill(conn, payId, vendorId, a);
             }
