@@ -116,6 +116,13 @@ public final class WorkOrderService {
     public long addLabor(long woId, String description, BigDecimal hours,
                          BigDecimal rate, boolean taxable, Long laborCodeId,
                          Long employeeId, boolean warranty) {
+        if (hours == null || hours.signum() <= 0) {
+            // zero/negative billed time is the legacy labor_manual_zero
+            // defect class (kb/08 census): rejected at entry, never reaches
+            // an invoice or journal line
+            throw new ErrsException.Validation(
+                    "labor hours must be > 0 (zero-line defect class)");
+        }
         return db.inTx(conn -> {
             requireEditable(lockWo(conn, woId));
             int lineNo = nextLineNo(conn, "work_order_labor",
