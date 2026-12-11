@@ -133,6 +133,7 @@
                 <th>Part ID</th><th>Part Description</th><th>Group</th>
                 <th>Vendor</th><th>RetailPrice</th><th>CoreAveCc</th>
                 <th>CoreDep</th><th>FET</th>
+                <th th:if="${wo != null}">WO action</th>
               </tr>
             </thead>
             <tbody>
@@ -167,6 +168,19 @@
                     th:text="'$' + ${#numbers.formatDecimal(r.coreDep, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
                 <td class="num"
                     th:text="'$' + ${#numbers.formatDecimal(r.fet, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+                <td th:if="${wo != null}">
+                  <form method="post"
+                        th:action="@{/workorders/{id}/parts(id=${wo})}">
+                    <input type="hidden" name="partNumber"
+                           th:value="${r.partNumber}"/>
+                    <input type="hidden" name="description"
+                           th:value="${r.description}"/>
+                    <input type="hidden" name="quantity" value="1"/>
+                    <input type="hidden" name="unitPrice"
+                           th:value="${r.retailA}"/>
+                    <button class="a2k-btn" type="submit">Add to WO</button>
+                  </form>
+                </td>
               </tr>
               <tr th:if="${#lists.isEmpty(rows)}">
                 <td colspan="8" class="a2k-center">No parts match.</td>

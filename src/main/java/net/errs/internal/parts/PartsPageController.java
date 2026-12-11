@@ -52,6 +52,11 @@ public class PartsPageController {
         model.addAttribute("levels", parts.priceLevels());
         model.addAttribute("form", form);
         model.addAttribute("beginsWith", beginsWith);
+        // WO context (legacy Find Part from the WO parts window):
+        // each row gains an Add-to-WO action when ?wo= is set.
+        model.addAttribute("wo",
+                form.get("wo") == null || form.get("wo").isBlank()
+                        ? null : form.get("wo").trim());
         return "internal/pages/parts/list";
     }
 
