@@ -47,39 +47,65 @@ public class ApVendorSummaryReport implements ReportFamily {
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
-        String baseQuery = """
-                SELECT v.name AS vendorName,
-                       COUNT(vb.vendor_bill_id) AS billCount,
-                       COALESCE(SUM(vb.total_amount), 0) AS totalBills,
-                       COALESCE(SUM(vp.amount), 0) AS totalPaid,
-                       COALESCE(SUM(vb.total_amount), 0) - 
-                           COALESCE(SUM(vp.amount), 0) AS balance
-                FROM vendors v
-                LEFT JOIN vendor_bills vb ON vb.vendor_id = v.vendor_id
-                    AND (? IS NULL OR vb.bill_date >= ?)
-                    AND (? IS NULL OR vb.bill_date <= ?)
-                LEFT JOIN vendor_payments vp ON vp.vendor_id = v.vendor_id
-                    AND (? IS NULL OR vp.paid_at >= ?)
-                    AND (? IS NULL OR vp.paid_at <= ?)
-                WHERE v.active = TRUE
-                GROUP BY v.vendor_id
-                ORDER BY v.name
-                """;
-        
-        String countQuery = """
-                SELECT COUNT(*)
-                FROM vendors v
-                WHERE v.active = TRUE
-                """;
-        
-        List<Object> paramsList = List.of(
-                params.from(), params.from(),
-                params.to(), params.to(),
-                params.from(), params.from(),
-                params.to(), params.to());
-        
-        return reports.executeReport(baseQuery, countQuery, paramsList, 
+
+        long shopId = reports.engines().engine().config().shopId();
+
+        // Build the per-vendor inner select and its args together so the
+        // placeholder count always matches (scalar subqueries — no bill x
+        // payment fan-out). Base and count reuse the same inner + args.
+        List<Object> args = new java.util.ArrayList<>();
+        StringBuilder inner = new StringBuilder();
+        inner.append("SELECT v.name AS vendorName,");
+
+        inner.append(" (SELECT COUNT(*) FROM vendor_bills vb"
+                + " WHERE vb.vendor_id = v.vendor_id AND vb.shop_id = ?");
+        args.add(shopId);
+        if (params.from() != null) {
+            inner.append(" AND vb.bill_date >= ?");
+            args.add(java.sql.Date.valueOf(params.from()));
+        }
+        if (params.to() != null) {
+            inner.append(" AND vb.bill_date <= ?");
+            args.add(java.sql.Date.valueOf(params.to()));
+        }
+        inner.append(") AS billCount,");
+
+        inner.append(" (SELECT COALESCE(SUM(vb.total_amount), 0)"
+                + " FROM vendor_bills vb"
+                + " WHERE vb.vendor_id = v.vendor_id AND vb.shop_id = ?");
+        args.add(shopId);
+        if (params.from() != null) {
+            inner.append(" AND vb.bill_date >= ?");
+            args.add(java.sql.Date.valueOf(params.from()));
+        }
+        if (params.to() != null) {
+            inner.append(" AND vb.bill_date <= ?");
+            args.add(java.sql.Date.valueOf(params.to()));
+        }
+        inner.append(") AS totalBills,");
+
+        inner.append(" (SELECT COALESCE(SUM(vp.amount), 0)"
+                + " FROM vendor_payments vp"
+                + " WHERE vp.vendor_id = v.vendor_id AND vp.shop_id = ?");
+        args.add(shopId);
+        if (params.from() != null) {
+            inner.append(" AND vp.paid_at >= ?");
+            args.add(java.sql.Date.valueOf(params.from()));
+        }
+        if (params.to() != null) {
+            inner.append(" AND vp.paid_at <= ?");
+            args.add(java.sql.Date.valueOf(params.to()));
+        }
+        inner.append(") AS totalPaid");
+
+        inner.append(" FROM vendors v WHERE v.active = TRUE");
+
+        String baseQuery = "SELECT x.vendorName, x.billCount, x.totalBills,"
+                + " x.totalPaid, x.totalBills - x.totalPaid AS balance FROM ("
+                + inner + ") x ORDER BY x.vendorName";
+        String countQuery = "SELECT COUNT(*) FROM (" + inner + ") x";
+
+        return reports.executeReport(baseQuery, countQuery, args,
                 params, columns());
     }
 

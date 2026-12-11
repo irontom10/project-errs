@@ -47,32 +47,47 @@ public class CustomerSubReport implements ReportFamily {
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
-        String baseQuery = """
+
+        long shopId = reports.engines().engine().config().shopId();
+
+        // Scalar subqueries everywhere (no contacts x invoices x payments
+        // fan-out); shop isolation via invoices/customer_payments shop_id.
+        // Lists all customers (marketing list — no balance filter).
+        String inner = """
                 SELECT c.customer_id AS customerId,
                        COALESCE(c.company_name, '') AS companyName,
-                       TRIM(CONCAT(COALESCE(cc.first_name, ''), ' ',
-                           COALESCE(cc.last_name, ''))) AS contactName,
-                       COALESCE(cc.phone, '') AS phone,
-                       COALESCE(SUM(i.total_amount), 0) - 
-                           COALESCE(SUM(cp.amount), 0) AS balance
+                       (SELECT TRIM(CONCAT(COALESCE(cc.first_name, ''), ' ',
+                               COALESCE(cc.last_name, '')))
+                          FROM customer_contacts cc
+                         WHERE cc.customer_id = c.customer_id
+                         LIMIT 1) AS contactName,
+                       (SELECT COALESCE(cc.phone, '')
+                          FROM customer_contacts cc
+                         WHERE cc.customer_id = c.customer_id
+                         LIMIT 1) AS phone,
+                       (SELECT COALESCE(SUM(i.total_amount), 0)
+                          FROM invoices i
+                         WHERE i.customer_id = c.customer_id
+                           AND i.shop_id = ?
+                           AND i.status IN ('issued', 'paid'))
+                           AS totalCharges,
+                       (SELECT COALESCE(SUM(cp.amount), 0)
+                          FROM customer_payments cp
+                         WHERE cp.customer_id = c.customer_id
+                           AND cp.shop_id = ?) AS totalPayments
                 FROM customers c
-                LEFT JOIN customer_contacts cc ON cc.customer_id = c.customer_id
-                LEFT JOIN invoices i ON i.customer_id = c.customer_id
-                    AND i.status IN ('issued', 'paid')
-                LEFT JOIN customer_payments cp ON cp.customer_id = c.customer_id
-                WHERE c.deleted_at IS NULL
-                GROUP BY c.customer_id
-                ORDER BY c.company_name
-                """;
-        
-        String countQuery = """
-                SELECT COUNT(*)
-                FROM customers c
                 WHERE c.deleted_at IS NULL
                 """;
-        
-        return reports.executeReport(baseQuery, countQuery, List.of(), 
+
+        String baseQuery = "SELECT t.customerId, t.companyName,"
+                + " t.contactName, t.phone,"
+                + " t.totalCharges - t.totalPayments AS balance"
+                + " FROM (" + inner + ") t ORDER BY t.companyName";
+        String countQuery = "SELECT COUNT(*) FROM (" + inner + ") t";
+
+        List<Object> args = List.of(shopId, shopId);
+
+        return reports.executeReport(baseQuery, countQuery, args,
                 params, columns());
     }
 

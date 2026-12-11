@@ -48,31 +48,56 @@ public class ApVendorListReport implements ReportFamily {
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
+
+        long shopId = reports.engines().engine().config().shopId();
+
+        // Scalar subqueries (no bill x payment fan-out); shop isolation via
+        // vendor_bills/vendor_payments shop_id (vendors is global). Base and
+        // count share the same 2-param list (framework convention).
         String baseQuery = """
-                SELECT v.vendor_code AS vendorCode,
-                       v.name AS vendorName,
-                       COALESCE(v.phone, '') AS phone,
-                       COALESCE(SUM(vb.total_amount), 0) AS totalBills,
-                       COALESCE(SUM(vp.amount), 0) AS totalPaid,
-                       COALESCE(SUM(vb.total_amount), 0) - 
-                           COALESCE(SUM(vp.amount), 0) AS balance
-                FROM vendors v
-                LEFT JOIN vendor_bills vb ON vb.vendor_id = v.vendor_id
-                LEFT JOIN vendor_payments vp ON vp.vendor_id = v.vendor_id
-                WHERE v.active = TRUE
-                GROUP BY v.vendor_id
-                HAVING balance != 0
-                ORDER BY v.name
+                SELECT t.vendorCode, t.vendorName, t.phone,
+                       t.totalBills, t.totalPaid,
+                       t.totalBills - t.totalPaid AS balance
+                FROM (
+                    SELECT v.vendor_code AS vendorCode,
+                           v.name AS vendorName,
+                           COALESCE(v.phone, '') AS phone,
+                           (SELECT COALESCE(SUM(vb.total_amount), 0)
+                              FROM vendor_bills vb
+                             WHERE vb.vendor_id = v.vendor_id
+                               AND vb.shop_id = ?) AS totalBills,
+                           (SELECT COALESCE(SUM(vp.amount), 0)
+                              FROM vendor_payments vp
+                             WHERE vp.vendor_id = v.vendor_id
+                               AND vp.shop_id = ?) AS totalPaid
+                    FROM vendors v
+                    WHERE v.active = TRUE
+                ) t
+                WHERE t.totalBills - t.totalPaid != 0
+                ORDER BY t.vendorName
                 """;
-        
+
         String countQuery = """
                 SELECT COUNT(*)
-                FROM vendors v
-                WHERE v.active = TRUE
+                FROM (
+                    SELECT v.vendor_id,
+                           (SELECT COALESCE(SUM(vb.total_amount), 0)
+                              FROM vendor_bills vb
+                             WHERE vb.vendor_id = v.vendor_id
+                               AND vb.shop_id = ?) AS totalBills,
+                           (SELECT COALESCE(SUM(vp.amount), 0)
+                              FROM vendor_payments vp
+                             WHERE vp.vendor_id = v.vendor_id
+                               AND vp.shop_id = ?) AS totalPaid
+                    FROM vendors v
+                    WHERE v.active = TRUE
+                ) t
+                WHERE t.totalBills - t.totalPaid != 0
                 """;
-        
-        return reports.executeReport(baseQuery, countQuery, List.of(), 
+
+        List<Object> args = List.of(shopId, shopId);
+
+        return reports.executeReport(baseQuery, countQuery, args,
                 params, columns());
     }
 
