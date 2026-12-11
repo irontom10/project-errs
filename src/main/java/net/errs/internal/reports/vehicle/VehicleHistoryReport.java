@@ -45,7 +45,7 @@ public class VehicleHistoryReport implements ReportFamily {
 
     @Override
     public String category() {
-        return "Customers";
+        return "Vehicle";
     }
 
     @Override

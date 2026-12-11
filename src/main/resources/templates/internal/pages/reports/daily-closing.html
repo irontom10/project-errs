@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Daily Closing')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window" style="min-width:420px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Daily Closing')}"></div>
+
+      <!-- legacy frmDailyClosingTotals + frmWhichOnes (kb/07):
+           Between begin/end dates and the two option groups -->
+      <form method="get" action="/reports/view/daily-closing"
+            style="padding:10px; background:var(--a2k-body);">
+        <div style="display:flex; gap:6px; align-items:center;
+                    margin-bottom:8px;">
+          <label class="a2k-label">Between</label>
+          <input class="a2k-input" style="width:90px" name="from"
+                 type="date"/>
+          <label class="a2k-label">and</label>
+          <input class="a2k-input" style="width:90px" name="to"
+                 type="date"/>
+        </div>
+        <fieldset style="border:1px solid var(--a2k-chrome-dark);
+                         padding:6px; margin-bottom:8px;">
+          <legend style="font-size:12px;">Which Ones</legend>
+          <label><input type="radio" name="mode1" value="wo"/>
+            Work Orders</label>
+          <label><input type="radio" name="mode1" value="counter"/>
+            Counter Sales</label>
+          <label><input type="radio" name="mode1" value="both" checked/>
+            Both</label>
+          <span style="display:inline-block; width:16px;"></span>
+          <label><input type="radio" name="mode2" value="closed" checked/>
+            Closed WO</label>
+          <label><input type="radio" name="mode2" value="reopened"/>
+            Reopened WO</label>
+          <label><input type="radio" name="mode2" value="both"/>
+            Both</label>
+        </fieldset>
+        <button class="a2k-btn" type="submit">Continue</button>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

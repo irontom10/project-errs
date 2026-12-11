@@ -30,21 +30,26 @@ public class ReportPageController implements NavMenuContributor {
         }
     }
 
+    /** Legacy Reports/Marketing dropdown (kb/07 live sweep):
+     * Customer / Vehicle / Inventory / Repair Order / Daily Closing /
+     * Profit Producer. */
     @Override
     public NavMenu menu() {
         return new NavMenu("Reports/Marketing", List.of(
-                new NavItem("All Reports", "/reports"),
-                new NavItem("WO Reports", "/reports/WO"),
-                new NavItem("AR Reports", "/reports/AR"),
-                new NavItem("AP Reports", "/reports/AP"),
-                new NavItem("GL Reports", "/reports/GL"),
-                new NavItem("Inventory Reports", "/reports/Parts-Inventory"),
-                new NavItem("Labor Reports", "/reports/Labor-Employee"),
-                new NavItem("Customer Reports", "/reports/Customers"),
-                new NavItem("Marketing Reports", "/reports/Marketing"),
-                new NavItem("Reminders", "/reminders"),
-                new NavItem("System Reports", "/reports/System"),
-                new NavItem("Other Reports", "/reports/Unclassified")));
+                new NavItem("Customer", "/reports/Customers"),
+                new NavItem("Vehicle", "/reports/Vehicle"),
+                new NavItem("Inventory", "/reports/Parts-Inventory"),
+                new NavItem("Repair Order", "/reports/WO"),
+                new NavItem("Daily Closing", "/reports/daily-closing"),
+                new NavItem("Profit Producer", "/reports/Marketing")));
+    }
+
+    /** Legacy frmDailyClosingTotals dialog: Between dates + the
+     * frmWhichOnes option groups (kb/07). */
+    @GetMapping("/reports/daily-closing")
+    public String dailyClosingDialog(Model model) {
+        model.addAttribute("title", "Daily Closing");
+        return "internal/pages/reports/daily-closing";
     }
 
     @GetMapping("/reports")
