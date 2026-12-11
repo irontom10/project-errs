@@ -1,5 +1,6 @@
 package net.errs.internal.workorder.closed;
 
+import net.errs.common.web.ShopContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -9,14 +10,21 @@ import java.util.List;
 public class ClosedWorkOrderService {
 
     private final JdbcTemplate jdbc;
+    private final ShopContext shop;
 
-    public ClosedWorkOrderService(JdbcTemplate jdbc) {
+    public ClosedWorkOrderService(JdbcTemplate jdbc, ShopContext shop) {
         this.jdbc = jdbc;
+        this.shop = shop;
     }
 
     public List<ClosedWorkOrderDto> list(int page, int limit) {
         long offset = ((long) page - 1) * limit;
 
+        // Shop-scoped; "closed" = the finished-jobs status set (the
+        // schema has no literal 'closed' status on legacy data). Amount
+        // math mirrors WoReportSupport.woAmounts: per-line ROUND, so the
+        // endpoint agrees with the finished-jobs report family to the
+        // penny.
         String sql = """
                 SELECT
                     work_orders.work_order_id,
@@ -28,39 +36,28 @@ public class ClosedWorkOrderService {
                     work_orders.status,
                     work_orders.recommendations,
                     work_orders.complaint,
-                    ROUND(
-                        COALESCE(parts_totals.parts_total, 0) +
-                        COALESCE(labor_totals.labor_total, 0) +
-                        COALESCE(sublet_totals.sublet_total, 0),
-                        2
-                    ) AS work_order_total
+                    (SELECT COALESCE(SUM(ROUND(wp.quantity * wp.unit_price, 2)
+                         + wp.core_charge + wp.hazardous_charge
+                         + wp.federal_excise_tax), 0)
+                       FROM work_order_parts wp
+                      WHERE wp.work_order_id = work_orders.work_order_id)
+                      + (SELECT COALESCE(SUM(ROUND(
+                            COALESCE(wl.estimated_hours, 0) * wl.hourly_rate,
+                            2)), 0)
+                           FROM work_order_labor wl
+                          WHERE wl.work_order_id = work_orders.work_order_id)
+                      + (SELECT COALESCE(SUM(ROUND(ws.sale_price, 2)), 0)
+                           FROM work_order_sublets ws
+                          WHERE ws.work_order_id = work_orders.work_order_id)
+                      AS work_order_total
                 FROM work_orders
                 LEFT JOIN customers
                     ON work_orders.customer_id = customers.customer_id
                 LEFT JOIN assets
                     ON work_orders.asset_id = assets.asset_id
-                LEFT JOIN (
-                    SELECT work_order_id,
-                        SUM(quantity * unit_price + core_charge +
-                            hazardous_charge + federal_excise_tax) AS parts_total
-                    FROM work_order_parts
-                    GROUP BY work_order_id
-                ) AS parts_totals
-                    ON work_orders.work_order_id = parts_totals.work_order_id
-                LEFT JOIN (
-                    SELECT work_order_id,
-                        SUM(COALESCE(estimated_hours, 0) * hourly_rate) AS labor_total
-                    FROM work_order_labor
-                    GROUP BY work_order_id
-                ) AS labor_totals
-                    ON work_orders.work_order_id = labor_totals.work_order_id
-                LEFT JOIN (
-                    SELECT work_order_id, SUM(sale_price) AS sublet_total
-                    FROM work_order_sublets
-                    GROUP BY work_order_id
-                ) AS sublet_totals
-                    ON work_orders.work_order_id = sublet_totals.work_order_id
-                WHERE work_orders.status = 'closed'
+                WHERE work_orders.shop_id = ?
+                  AND work_orders.status IN ('completed', 'invoiced',
+                                             'closed')
                   AND work_orders.deleted_at IS NULL
                 ORDER BY work_orders.work_order_id DESC
                 LIMIT ? OFFSET ?
@@ -78,6 +75,6 @@ public class ClosedWorkOrderService {
                 rs.getString("recommendations"),
                 rs.getString("complaint"),
                 rs.getBigDecimal("work_order_total")
-        ), limit, offset);
+        ), shop.shopId(), limit, offset);
     }
 }

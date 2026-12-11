@@ -213,11 +213,73 @@ public class EmployeesService {
         try (Connection conn = ds.getConnection()) {
             EngineDb.exec(conn,
                     "UPDATE appointments SET status = 'cancelled'"
-                    + " WHERE appointment_id = ?",
-                    appointmentId);
+                    + " WHERE appointment_id = ? AND shop_id = ?",
+                    appointmentId, engines.engine().config().shopId());
         } catch (SQLException e) {
             throw new ErrsException.Invariant(
                     "appointment cancel failed", e);
+        }
+    }
+
+    /** Shop-scoped appointment list (customer + employee names). */
+    public List<Map<String, Object>> listAppointments(String q, int limit) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT a.appointment_id, a.starts_at,"
+                + " a.expected_minutes, a.status,"
+                + " COALESCE(a.notes, ''),"
+                + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                + " COALESCE(c.first_name, ''), ' ',"
+                + " COALESCE(c.last_name, ''))) AS customer,"
+                + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
+                + " COALESCE(e.last_name, ''))) AS employee"
+                + " FROM appointments a"
+                + " JOIN customers c ON c.customer_id = a.customer_id"
+                + " LEFT JOIN employees e"
+                + " ON e.employee_id = a.assigned_employee_id"
+                + " WHERE a.shop_id = ?"
+                + " AND (? = '' OR c.company_name LIKE ?"
+                + " OR c.first_name LIKE ? OR c.last_name LIKE ?)"
+                + " ORDER BY a.starts_at DESC LIMIT ?",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("startsAt", rs.getString(2));
+                    m.put("minutes", rs.getInt(3));
+                    m.put("status", rs.getString(4));
+                    m.put("notes", rs.getString(5));
+                    m.put("customer", rs.getString(6));
+                    m.put("employee", rs.getString(7));
+                    return m;
+                }, engines.engine().config().shopId(),
+                like, like, like, like, limit));
+    }
+
+    /** Customer picker source (same contract as the WO wizard). */
+    public List<Map<String, Object>> customerSearch(String q, int limit) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection conn = ds.getConnection()) {
+            return EngineDb.queryList(conn,
+                    "SELECT customer_id, COALESCE(company_name, ''),"
+                    + " COALESCE(first_name, ''), COALESCE(last_name, ''),"
+                    + " COALESCE((SELECT phone FROM customer_contacts"
+                    + " WHERE customer_id = c.customer_id"
+                    + " AND is_primary = TRUE LIMIT 1), '') FROM customers c"
+                    + " WHERE c.deleted_at IS NULL AND"
+                    + " (c.company_name LIKE ? OR c.last_name LIKE ?"
+                    + " OR c.first_name LIKE ?) ORDER BY c.customer_id DESC"
+                    + " LIMIT ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("company", rs.getString(2));
+                        m.put("first", rs.getString(3));
+                        m.put("last", rs.getString(4));
+                        m.put("phone", rs.getString(5));
+                        return m;
+                    }, like, like, like, limit);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("customer search failed", e);
         }
     }
 }

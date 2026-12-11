@@ -41,7 +41,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public Object handleOther(Exception e, HttpServletRequest req) {
-        return render(e, HttpStatus.INTERNAL_SERVER_ERROR, req);
+        // Framework exceptions (405 method-not-supported, 404 missing
+        // handler, ResponseStatusException from controllers) carry their
+        // own status — honor it instead of flattening everything to 500.
+        HttpStatus status = e instanceof org.springframework.web.ErrorResponse er
+                ? HttpStatus.resolve(((org.springframework.web.ErrorResponse) er)
+                        .getStatusCode().value())
+                : null;
+        return render(e, status == null ? HttpStatus.INTERNAL_SERVER_ERROR
+                : status, req);
     }
 
     private Object render(Exception e, HttpStatus status,

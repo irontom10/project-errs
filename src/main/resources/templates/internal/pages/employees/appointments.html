@@ -7,8 +7,89 @@
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Appointments')}"></div>
+
       <div class="a2k-plain">
-        <div class="a2k-note">Appointment management page. Use the API or employee detail pages to manage appointments.</div>
+        <form method="get" action="/appointments" class="a2k-fieldrow">
+          <label class="a2k-label">Find customer:</label>
+          <input class="a2k-input" style="width:220px" name="q"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+      </div>
+
+      <!-- Stage 1: pick a customer (WO-wizard pattern) -->
+      <div th:if="${customerId == null}">
+        <div class="a2k-maroon-band">Select Customer for New Appointment</div>
+        <div class="a2k-gridwrap">
+          <table class="a2k-grid">
+            <thead><tr><th></th><th>Company</th><th>Name</th>
+              <th>Phone</th></tr></thead>
+            <tbody>
+              <tr th:each="c : ${customers}">
+                <td>
+                  <a class="a2k-link"
+                     th:href="@{/appointments(customerId=${c.id})}">Choose</a>
+                </td>
+                <td th:text="${c.company}">co</td>
+                <td th:text="${c.first} + ' ' + ${c.last}">n</td>
+                <td th:text="${c.phone}">p</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Stage 2: appointment form for the chosen customer -->
+      <div th:if="${customerId != null}">
+        <div class="a2k-maroon-band">New Appointment</div>
+        <div class="a2k-plain">
+          <form method="post" action="/appointments" class="a2k-fieldrow">
+            <input type="hidden" name="customerId" th:value="${customerId}"/>
+            <label class="a2k-label">Employee</label>
+            <select class="a2k-select" name="employeeId">
+              <option value="">(unassigned)</option>
+              <option th:each="e : ${employees}" th:value="${e.id}"
+                      th:text="${e.name}">emp</option>
+            </select>
+            <label class="a2k-label">Starts</label>
+            <input class="a2k-input" name="startsAt" type="datetime-local"
+                   required="required"/>
+            <label class="a2k-label">Minutes</label>
+            <input class="a2k-input" style="width:80px" name="minutes"
+                   type="number" min="1"/>
+            <label class="a2k-label">Notes</label>
+            <input class="a2k-input" style="width:260px" name="notes"/>
+            <button class="a2k-btn" type="submit">Add Appointment</button>
+            <a class="a2k-link-dark" th:href="@{/appointments}">Cancel</a>
+          </form>
+        </div>
+      </div>
+
+      <div class="a2k-maroon-band">Appointments</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>#</th><th>Customer</th><th>Employee</th>
+            <th>Starts</th><th>Min</th><th>Status</th><th>Notes</th>
+            <th></th></tr></thead>
+          <tbody>
+            <tr th:each="a : ${rows}">
+              <td th:text="${a.id}">1</td>
+              <td th:text="${a.customer}">cust</td>
+              <td th:text="${a.employee}">emp</td>
+              <td th:text="${a.startsAt}">when</td>
+              <td th:text="${a.minutes}">0</td>
+              <td th:text="${a.status}">status</td>
+              <td th:text="${a.notes}">notes</td>
+              <td>
+                <form th:if="${a.status == 'scheduled'}" method="post"
+                      th:action="@{/appointments/{id}/cancel(id=${a.id})}"
+                      style="display:inline">
+                  <button class="a2k-btn" type="submit">Cancel</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
