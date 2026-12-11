@@ -55,11 +55,21 @@ public class EstimatePageController implements NavMenuContributor {
 
     @GetMapping("/estimates/new")
     public String form(@RequestParam(required = false) String q,
+                       @RequestParam(required = false) String customerId,
                        Model model) {
         model.addAttribute("nextNumber", view.nextEstimateNumber());
         model.addAttribute("customers",
                 wos.customerSearch(q, 50));
         model.addAttribute("q", q == null ? "" : q);
+        // legacy frmQESelectVehicle: the QE wizard carries the
+        // customer's vehicles once a customer is chosen
+        boolean hasCust = customerId != null && !customerId.isBlank();
+        model.addAttribute("customerId",
+                hasCust ? Long.parseLong(customerId.trim()) : null);
+        if (hasCust) {
+            model.addAttribute("vehicles",
+                    wos.vehiclesOf(Long.parseLong(customerId.trim())));
+        }
         model.addAttribute("title", "New Estimate");
         return "internal/pages/estimate/new";
     }

@@ -64,8 +64,12 @@ public class EstimateViewService {
                     + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
                     + " COALESCE(c.first_name, ''), ' ',"
                     + " COALESCE(c.last_name, ''))), COALESCE(e.problem, ''),"
-                    + " COALESCE(e.valid_until, '') FROM estimates e"
+                    + " COALESCE(e.valid_until, '')"
+                    + " , COALESCE(NULLIF(a.unit_number, ''),"
+                    + " a.manufacturer, a.vin, '')"
+                    + " , e.asset_id FROM estimates e"
                     + " JOIN customers c ON c.customer_id = e.customer_id"
+                    + " LEFT JOIN assets a ON a.asset_id = e.asset_id"
                     + " WHERE e.estimate_id = ?",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -75,6 +79,8 @@ public class EstimateViewService {
                         m.put("customer", rs.getString(4).trim());
                         m.put("problem", rs.getString(5));
                         m.put("validUntil", rs.getString(6));
+                        m.put("vehicle", rs.getString(7));
+                        m.put("assetId", rs.getObject(8));
                         return m;
                     }, estimateId);
             if (head == null) {
