@@ -549,6 +549,45 @@ public final class WorkOrderService {
         });
     }
 
+    /** Legacy frmWOProblem: complaint (Vehicle Problems) edit —
+     *  tblWorkorders.Complaint. */
+    public void updateComplaint(long woId, String text) {
+        db.inTx(conn -> {
+            lockWo(conn, woId);
+            EngineDb.exec(conn,
+                    "UPDATE work_orders SET complaint = ?"
+                    + " WHERE work_order_id = ? AND shop_id = ?",
+                    text == null || text.isBlank() ? null : text.trim(),
+                    woId, shopId);
+            return null;
+        });
+    }
+
+    /** Legacy frmWOChangeVehicle: re-point the WO at another asset
+     *  owned by the same customer (asset_id). */
+    public void changeVehicle(long woId, Long assetId) {
+        db.inTx(conn -> {
+            lockWo(conn, woId);
+            if (assetId != null) {
+                Integer owned = EngineDb.querySingle(conn,
+                        "SELECT COUNT(*) FROM asset_customer_links l"
+                        + " JOIN work_orders w"
+                        + " ON w.customer_id = l.customer_id"
+                        + " WHERE l.asset_id = ? AND w.work_order_id = ?",
+                        rs -> rs.getInt(1), assetId, woId);
+                if (owned == null || owned == 0) {
+                    throw new ErrsException.Validation(
+                            "vehicle not owned by the WO customer");
+                }
+            }
+            EngineDb.exec(conn,
+                    "UPDATE work_orders SET asset_id = ?"
+                    + " WHERE work_order_id = ? AND shop_id = ?",
+                    assetId, woId, shopId);
+            return null;
+        });
+    }
+
     public void reopen(long woId, String reason) {
         db.inTx(conn -> {
             var wo = lockWo(conn, woId);

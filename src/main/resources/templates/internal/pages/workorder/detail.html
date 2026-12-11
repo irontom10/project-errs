@@ -345,10 +345,33 @@
               <span th:text="${color}">c</span></div>
             <div class="row4"><span class="k">Dry Axle</span><span></span>
               <span class="k">Air Cond</span><span></span></div>
+            <!-- legacy frmWOChangeVehicle: re-point the WO vehicle -->
+            <form method="post"
+                  th:action="@{/workorders/{id}/vehicle(id=${id})}"
+                  class="a2k-fieldrow" style="margin-top:4px;">
+              <label class="a2k-label">Vehicle</label>
+              <select class="a2k-select" style="width:220px" name="assetId">
+                <option value="">(none)</option>
+                <option th:each="v : ${vehicles}" th:value="${v.id}"
+                        th:text="${v.unit + ' ' + v.make + ' ' + v.model}"
+                        th:selected="${assetId != null
+                            and assetId == v.id}">v</option>
+              </select>
+              <button class="a2k-btn" type="submit">Change Vehicle</button>
+            </form>
           </div>
           <div class="a2k-panelbox">
             <span class="t">Vehicle Problems</span>
             <div class="a2k-problbox" th:text="${complaint}">x</div>
+            <!-- legacy frmWOProblem: complaint edit -->
+            <form method="post"
+                  th:action="@{/workorders/{id}/complaint(id=${id})}"
+                  style="display:flex; gap:4px; align-items:center;
+                         margin-top:4px;">
+              <textarea class="a2k-input" style="width:260px; height:48px"
+                        name="complaint" th:text="${complaint}"></textarea>
+              <button class="a2k-btn" type="submit">Save</button>
+            </form>
           </div>
           <div class="a2k-panelbox">
             <span class="t">Canned Job Quick Code:</span>

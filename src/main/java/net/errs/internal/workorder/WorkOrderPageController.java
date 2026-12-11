@@ -125,6 +125,10 @@ public class WorkOrderPageController implements NavMenuContributor {
         // partCatalog feeds the datalist picker; "parts" stays the WO's
         // own parts lines (detail()) — the template iterates both.
         model.addAttribute("partCatalog", view.partSearch("", 20));
+        Object cid = model.asMap().get("customerId");
+        model.addAttribute("vehicles", cid == null
+                ? List.<Map<String, Object>>of()
+                : view.vehiclesOf(((Number) cid).longValue()));
         model.addAttribute("title", "Work Order " + id);
         return "internal/pages/workorder/detail";
     }
@@ -226,6 +230,24 @@ public class WorkOrderPageController implements NavMenuContributor {
                                   @RequestParam Map<String, String> form) {
         engines.engine().workOrders().updateRecommendations(id,
                 form.get("recommendations"));
+        return "redirect:/workorders/" + id;
+    }
+
+    // legacy frmWOProblem: complaint edit (tblWorkorders.Complaint)
+    @PostMapping("/workorders/{id}/complaint")
+    public String complaint(@PathVariable long id,
+                            @RequestParam Map<String, String> form) {
+        engines.engine().workOrders().updateComplaint(id,
+                form.get("complaint"));
+        return "redirect:/workorders/" + id;
+    }
+
+    // legacy frmWOChangeVehicle: re-point the WO vehicle
+    @PostMapping("/workorders/{id}/vehicle")
+    public String vehicle(@PathVariable long id,
+                          @RequestParam Map<String, String> form) {
+        engines.engine().workOrders().changeVehicle(id,
+                blankId(form.get("assetId")));
         return "redirect:/workorders/" + id;
     }
 
