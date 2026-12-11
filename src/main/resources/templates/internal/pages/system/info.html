@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('System Information')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window" style="min-width:460px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('System Information')}"></div>
+      <!-- legacy frmSysInformation: shop record + install counts -->
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <tbody>
+            <tr><td>Shop ID</td><td th:text="${shop['shop_id']}">0</td></tr>
+            <tr><td>Shop name</td><td th:text="${shop['name']}">n</td></tr>
+            <tr><td>Address</td>
+              <td th:text="${shop['address_line1']} + ', '
+                          + ${shop['city']} + ', ' + ${shop['region']}
+                          + ' ' + ${shop['postal_code']}">a</td></tr>
+            <tr><td>Phone</td><td th:text="${shop['phone']}">p</td></tr>
+            <tr><td>Currency</td><td th:text="${shop['currency_code']}">c</td></tr>
+            <tr><td>Active</td>
+              <td th:text="${shop['active']} ? 'Yes' : 'No'">y</td></tr>
+            <tr><td>Users</td><td th:text="${userCount}">0</td></tr>
+            <tr><td>Schema migrations</td>
+              <td th:text="${migrationCount}">0</td></tr>
+            <tr><td>Sync runs</td><td th:text="${syncRunCount}">0</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-plain">
+        <a class="a2k-link-dark" href="/system">Return to System</a>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

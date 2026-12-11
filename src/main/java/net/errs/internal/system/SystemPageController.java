@@ -34,6 +34,7 @@ public class SystemPageController implements NavMenuContributor {
         // (out-of-scope class)
         return new NavMenu("System", List.of(
                 new NavItem("Shop Settings", "/system/settings"),
+                new NavItem("System Information", "/system/info"),
                 new NavItem("User Management", "/system/users"),
                 new NavItem("Zip Codes", "/system/zip-codes"),
                 new NavItem("Vehicle Catalog", "/system/vehicle-catalog"),
@@ -46,6 +47,17 @@ public class SystemPageController implements NavMenuContributor {
     public String hub(Model model) {
         model.addAttribute("title", "System");
         return "internal/pages/system/hub";
+    }
+
+    @GetMapping("/system/info")
+    public String info(Model model) {
+        Map<String, Object> info = system.systemInfo();
+        model.addAttribute("shop", info);
+        model.addAttribute("userCount", info.get("userCount"));
+        model.addAttribute("migrationCount", info.get("migrationCount"));
+        model.addAttribute("syncRunCount", info.get("syncRunCount"));
+        model.addAttribute("title", "System Information");
+        return "internal/pages/system/info";
     }
 
     @GetMapping("/system/settings")

@@ -66,6 +66,23 @@ public class SystemService {
         });
     }
 
+    /** Legacy frmSysInformation: shop record + install counts. */
+    public Map<String, Object> systemInfo() {
+        Map<String, Object> m = new LinkedHashMap<>(shopSettings());
+        m.put("userCount", engines.engine().readTx(conn -> EngineDb.querySingle(
+                conn, "SELECT COUNT(*) FROM shop_users",
+                rs -> rs.getLong(1))));
+        m.put("migrationCount", engines.engine().readTx(conn ->
+                EngineDb.querySingle(conn,
+                        "SELECT COUNT(*) FROM schema_migrations",
+                        rs -> rs.getLong(1))));
+        m.put("syncRunCount", engines.engine().readTx(conn ->
+                EngineDb.querySingle(conn,
+                        "SELECT COUNT(*) FROM sync_runs",
+                        rs -> rs.getLong(1))));
+        return m;
+    }
+
     /** Update shop settings. */
     public void updateShopSettings(Map<String, String> form) {
         try (Connection conn = ds.getConnection()) {
