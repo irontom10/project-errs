@@ -69,7 +69,9 @@ public class SystemService {
     public List<Map<String, Object>> users() {
         return engines.engine().readTx(conn -> EngineDb.queryList(conn,
                 "SELECT u.user_id, u.username, u.active,"
-                + " u.created_at, e.name AS employee_name"
+                + " u.created_at,"
+                + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
+                + " COALESCE(e.last_name, ''))) AS employee_name"
                 + " FROM shop_users u LEFT JOIN employees e"
                 + " ON e.employee_id = u.employee_id"
                 + " ORDER BY u.username",

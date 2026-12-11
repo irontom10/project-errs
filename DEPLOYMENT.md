@@ -56,8 +56,26 @@ deployments run one instance per shop.
 
 - **`dev`** (default): everything permitted, CSRF disabled. LOCAL USE ONLY.
 - **`app`** (any other profile, e.g. `SPRING_PROFILES_ACTIVE=app`):
-  `AppSecurityConfig` — form login at `/login`, all requests authenticated
-  except `/`, `/login`, `/public/**`, `/error`, static resources.
+  `AppSecurityConfig` — form login at `/login` (rendered by
+  `LoginController`), all requests authenticated except `/`, `/login`,
+  `/public/**`, `/error`, static resources. Logout via `GET /logout`
+  (the File → Exit menu item).
+
+Credentials come from Spring Boot's built-in in-memory user
+(`UserDetailsServiceAutoConfiguration`); there is no application-defined
+user store. Set them via environment:
+
+```bash
+SPRING_SECURITY_USER_NAME=<admin-user>
+SPRING_SECURITY_USER_PASSWORD=<strong-password>
+```
+
+Verified (2026-12-10, two instances, shops 363 + 2 against `errs_db_2`):
+unauthenticated `/api/**` and pages → 302 `/login`; wrong password →
+`/login?error`; correct credentials → session cookie, authenticated API
+200; logout invalidates the session. Shop isolation: the same report on
+two instances returned 0 overlapping customers; a work order of shop A
+requested on shop B's instance → 404 (`ErrsException.NotFound`).
 
 Production hardening checklist:
 
@@ -135,3 +153,7 @@ instance against HIST is read-mostly and low-risk.
   bill tax is always 0.
 - Refunds/credits explicitly out of scope (kb/08 O7).
 - 167 legacy-imbalanced journal entries were surfaced at import, not repaired.
+- Authentication is the single Boot in-memory user (`spring.security.user.*`
+  env vars). The `shop_users` table + `/system/users` page manage user
+  records (employee linking, active flag) but login does not consult them;
+  multi-user authentication needs an external user store.

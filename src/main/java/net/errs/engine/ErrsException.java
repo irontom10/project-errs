@@ -8,6 +8,8 @@ package net.errs.engine;
  * <ul>
  *   <li>{@link Validation} — input rejected (bad quantity, negative amount,
  *       unknown reference). Nothing was written.</li>
+ *   <li>{@link NotFound} — referenced entity does not exist (or is not
+ *       visible under the current shop scope); renders as HTTP 404.</li>
  *   <li>{@link State} — operation not allowed in the current entity state
  *       (complete an already-completed WO, allocate to a void invoice).</li>
  *   <li>{@link Duplicate} — replay/second submission detected for an
@@ -32,6 +34,12 @@ public class ErrsException extends RuntimeException {
     public static class Validation extends ErrsException {
         public Validation(String message) { super(message); }
         public Validation(String message, Throwable cause) { super(message, cause); }
+    }
+
+    /** Referenced entity does not exist / is not visible. */
+    public static class NotFound extends ErrsException {
+        public NotFound(String message) { super(message); }
+        public NotFound(String message, Throwable cause) { super(message, cause); }
     }
 
     /** Entity state does not permit the operation. */

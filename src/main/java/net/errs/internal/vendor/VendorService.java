@@ -80,7 +80,7 @@ public class VendorService {
                     FIELDS + " WHERE vendor_id = ?",
                     VendorService::baseRow, id);
             if (row == null) {
-                throw new ErrsException.Validation("vendor not found: " + id);
+                throw new ErrsException.NotFound("vendor not found: " + id);
             }
             return withBalances(List.of(row)).get(0);
         } catch (SQLException e) {

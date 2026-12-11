@@ -91,7 +91,7 @@ public class VehicleService {
             VehicleRow row = EngineDb.querySingle(c, COLS
                     + " AND asset_id = ?", VehicleService::map, id);
             if (row == null) {
-                throw new ErrsException.Validation("vehicle not found: " + id);
+                throw new ErrsException.NotFound("vehicle not found: " + id);
             }
             return row;
         } catch (SQLException e) {

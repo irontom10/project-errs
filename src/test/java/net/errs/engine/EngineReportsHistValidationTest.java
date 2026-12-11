@@ -190,25 +190,35 @@ class EngineReportsHistValidationTest {
     /** WO finished-jobs family: row math matches SQL exactly (HIST). */
     @Test
     void woInvoiceTotalsMatchHistoricalWorkOrders() throws Exception {
-        // Pick a completed/invoiced/closed WO with labor AND parts lines.
+        // Pick the OLDEST completed/invoiced/closed WO with labor AND
+        // parts lines: engine-test fixtures are always the newest rows,
+        // so the oldest completion is guaranteed HIST data. Its
+        // completion day pins the report query (fixtures never share
+        // that date), keeping the result deterministic regardless of
+        // fixture growth (the report clamps size to 1000 and sorts by
+        // completedDate DESC — an unpinned query can bury the target).
         Long woId = null;
+        String completedDay = null;
         try (Connection c = ds.getConnection();
              PreparedStatement ps = c.prepareStatement("""
-                     SELECT w.work_order_id FROM work_orders w
+                     SELECT w.work_order_id, w.completed_at
+                     FROM work_orders w
                      JOIN work_order_labor wl ON wl.work_order_id
                        = w.work_order_id
                      JOIN work_order_parts wp ON wp.work_order_id
                        = w.work_order_id
                      WHERE w.shop_id = ?
                        AND w.deleted_at IS NULL
+                       AND w.completed_at IS NOT NULL
                        AND w.status IN ('completed', 'invoiced', 'closed')
-                     ORDER BY w.completed_at DESC
+                     ORDER BY w.completed_at ASC
                      LIMIT 1
                      """)) {
             ps.setLong(1, shopId());
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     woId = rs.getLong(1);
+                    completedDay = rs.getDate(2).toString();
                 }
             }
         }
@@ -246,7 +256,8 @@ class EngineReportsHistValidationTest {
                 woNumber = rs.getString(1);
             }
         }
-        JsonNode finished = api("/api/v1/reports/finished-jobs?size=10000");
+        JsonNode finished = api("/api/v1/reports/finished-jobs?from="
+                + completedDay + "&to=" + completedDay + "&size=1000");
         boolean found = false;
         for (JsonNode row : finished.get("rows")) {
             if (woNumber.equals(row.path("woNumber").asText())) {

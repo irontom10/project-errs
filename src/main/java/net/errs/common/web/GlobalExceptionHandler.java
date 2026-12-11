@@ -31,6 +31,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ErrsException.class)
     public Object handleErrs(ErrsException e, HttpServletRequest req) {
         HttpStatus status = switch (e.getClass().getSimpleName()) {
+            case "NotFound" -> HttpStatus.NOT_FOUND;
             case "Validation" -> HttpStatus.BAD_REQUEST;
             case "Duplicate", "State" -> HttpStatus.CONFLICT;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
@@ -51,6 +52,7 @@ public class GlobalExceptionHandler {
                             e.getMessage()));
         }
         ModelAndView mv = new ModelAndView("internal/pages/home/error");
+        mv.setStatus(status);
         mv.addObject("kind", e.getClass().getSimpleName());
         mv.addObject("message", e.getMessage() == null
                 ? "(no message)" : e.getMessage());

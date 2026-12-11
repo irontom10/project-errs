@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Sign In')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div style="display:flex; justify-content:center; padding:60px 0;">
+    <div class="a2k-window" style="min-width:420px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Sign In')}"></div>
+      <div class="a2k-plain">
+        <div style="font-size:22px; font-weight:bold; color:#e8a33d;
+                    background:#000; padding:8px; text-align:center;">ERRS</div>
+        <p th:if="${param.error}" style="color:#c0392b;">
+          Invalid user name or password.</p>
+        <p th:if="${param.logout}" style="color:#2c3e50;">
+          You have been signed out.</p>
+        <form method="post" th:action="@{/login}" class="a2k-fieldrow">
+          <label class="a2k-label">User name</label>
+          <input class="a2k-input" name="username" autofocus="autofocus"/>
+          <label class="a2k-label">Password</label>
+          <input class="a2k-input" name="password" type="password"/>
+          <button class="a2k-btn" type="submit">Sign In</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

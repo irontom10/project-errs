@@ -108,7 +108,7 @@ public class WorkOrderViewService {
                         return m;
                     }, engines.engine().config().shopId(), woId);
             if (head == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "work order not found: " + woId);
             }
             head.put("labor", lines(conn,
