@@ -1,28 +1,48 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Sign In')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: head('ERRS Login')}"></head>
 <body>
 <div class="a2k-desktop">
   <div style="display:flex; justify-content:center; padding:60px 0;">
+    <!-- legacy AUTOS2000 Login dialog (vm/shots/a2klaunch.png):
+         maroon band with Cancel/Login icon buttons, bright green
+         title band, User Name / Password fields -->
     <div class="a2k-window" style="min-width:420px;">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Sign In')}"></div>
-      <div class="a2k-plain">
-        <div style="font-size:22px; font-weight:bold; color:#e8a33d;
-                    background:#000; padding:8px; text-align:center;">ERRS</div>
-        <p th:if="${param.error}" style="color:#c0392b;">
-          Invalid user name or password.</p>
-        <p th:if="${param.logout}" style="color:#2c3e50;">
-          You have been signed out.</p>
-        <p th:if="${param.setup}" style="color:#2c3e50;">
-          Account created. Sign in with it below.</p>
-        <form method="post" th:action="@{/login}" class="a2k-fieldrow">
-          <label class="a2k-label">User name</label>
-          <input class="a2k-input" name="username" autofocus="autofocus"/>
-          <label class="a2k-label">Password</label>
-          <input class="a2k-input" name="password" type="password"/>
-          <button class="a2k-btn" type="submit">Sign In</button>
-        </form>
-      </div>
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('ERRS Login')}"></div>
+      <form method="post" th:action="@{/login}" id="loginform">
+        <div class="a2k-toolbar" style="justify-content:space-around;">
+          <button type="button" class="a2k-tbbtn"
+                  onclick="location.href='/logout'">
+            <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+            <span class="cap">Cancel</span>
+          </button>
+          <button type="submit" class="a2k-tbbtn">
+            <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="8" r="4" fill="#fff" stroke="#888"/><path d="M4 20 q8 -10 16 0 Z" fill="#fff" stroke="#888"/></svg>
+            <span class="cap">Login</span>
+          </button>
+        </div>
+        <div style="background:#00ff00; color:#000; font-weight:bold;
+                    text-align:center; padding:4px; font-size:14px;">
+          ERRS Login
+        </div>
+        <div class="a2k-plain">
+          <p th:if="${param.error}" style="color:#c00000; margin:4px 0;">
+            Invalid user name or password.</p>
+          <p th:if="${param.logout}" style="color:#000; margin:4px 0;">
+            You have been signed out.</p>
+          <p th:if="${param.setup}" style="color:#000; margin:4px 0;">
+            Account created. Sign in with it below.</p>
+          <div class="a2k-fieldrow"
+               style="grid-template-columns:90px 240px;">
+            <label class="a2k-label" style="font-weight:bold;">
+              User Name</label>
+            <input class="a2k-input" name="username" autofocus="autofocus"/>
+            <label class="a2k-label" style="font-weight:bold;">
+              Password</label>
+            <input class="a2k-input" name="password" type="password"/>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 </div>
