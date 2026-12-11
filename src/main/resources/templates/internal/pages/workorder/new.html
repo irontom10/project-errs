@@ -85,6 +85,15 @@
       </div>
       <script>
         (function () {
+          var rows = document.querySelectorAll(
+            '.a2k-grid tbody tr[data-customer]');
+          rows.forEach(function (r) {
+            r.style.cursor = 'pointer';
+            r.addEventListener('click', function () {
+              rows.forEach(function (o) { o.classList.remove('sel'); });
+              r.classList.add('sel');
+            });
+          });
           var go = document.getElementById('cs-continue');
           if (go) go.addEventListener('click', function () {
             var r = document.querySelector(
