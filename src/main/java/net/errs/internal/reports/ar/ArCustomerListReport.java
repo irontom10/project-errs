@@ -47,33 +47,62 @@ public class ArCustomerListReport implements ReportFamily {
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
+
+        long shopId = reports.engines().engine().config().shopId();
+
+        // Scalar subqueries (no invoice x payment fan-out); shop isolation
+        // via invoices/customer_payments shop_id (customers is global).
+        // Derived table so balance is computed once; base/count queries
+        // share the same 2-param list (framework convention).
         String baseQuery = """
-                SELECT c.customer_id AS customerId,
-                       TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
-                           COALESCE(c.first_name, ''), ' ',
-                           COALESCE(c.last_name, ''))) AS customerName,
-                       COALESCE(SUM(i.total_amount), 0) AS totalCharges,
-                       COALESCE(SUM(cp.amount), 0) AS totalPayments,
-                       COALESCE(SUM(i.total_amount), 0) - 
-                           COALESCE(SUM(cp.amount), 0) AS balance
-                FROM customers c
-                LEFT JOIN invoices i ON i.customer_id = c.customer_id
-                    AND i.status IN ('issued', 'paid')
-                LEFT JOIN customer_payments cp ON cp.customer_id = c.customer_id
-                WHERE c.deleted_at IS NULL
-                GROUP BY c.customer_id
-                HAVING balance != 0
+                SELECT t.customerId, t.customerName,
+                       t.totalCharges, t.totalPayments,
+                       t.totalCharges - t.totalPayments AS balance
+                FROM (
+                    SELECT c.customer_id AS customerId,
+                           TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
+                               COALESCE(c.first_name, ''), ' ',
+                               COALESCE(c.last_name, ''))) AS customerName,
+                           (SELECT COALESCE(SUM(i.total_amount), 0)
+                              FROM invoices i
+                             WHERE i.customer_id = c.customer_id
+                               AND i.shop_id = ?
+                               AND i.status IN ('issued', 'paid'))
+                               AS totalCharges,
+                           (SELECT COALESCE(SUM(cp.amount), 0)
+                              FROM customer_payments cp
+                             WHERE cp.customer_id = c.customer_id
+                               AND cp.shop_id = ?) AS totalPayments
+                    FROM customers c
+                    WHERE c.deleted_at IS NULL
+                ) t
+                WHERE t.totalCharges - t.totalPayments != 0
                 ORDER BY balance DESC
                 """;
-        
+
         String countQuery = """
                 SELECT COUNT(*)
-                FROM customers c
-                WHERE c.deleted_at IS NULL
+                FROM (
+                    SELECT c.customer_id AS customerId,
+                           (SELECT COALESCE(SUM(i.total_amount), 0)
+                              FROM invoices i
+                             WHERE i.customer_id = c.customer_id
+                               AND i.shop_id = ?
+                               AND i.status IN ('issued', 'paid'))
+                               AS totalCharges,
+                           (SELECT COALESCE(SUM(cp.amount), 0)
+                              FROM customer_payments cp
+                             WHERE cp.customer_id = c.customer_id
+                               AND cp.shop_id = ?) AS totalPayments
+                    FROM customers c
+                    WHERE c.deleted_at IS NULL
+                ) t
+                WHERE t.totalCharges - t.totalPayments != 0
                 """;
-        
-        return reports.executeReport(baseQuery, countQuery, List.of(), 
+
+        List<Object> args = List.of(shopId, shopId);
+
+        return reports.executeReport(baseQuery, countQuery, args,
                 params, columns());
     }
 
