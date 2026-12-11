@@ -3,7 +3,89 @@
 <head th:replace="~{internal/layout/a2kbase :: head('Work Order')}"></head>
 <body>
 <div class="a2k-desktop">
-  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+      <!-- legacy frmWODetail form menu bar (vm/shots/menubar.png +
+           partsmenu.png + kb/07 verified Work Order/System lists);
+           uncaptured menus show an honest no-capture note, items
+           without an ERRS surface render inert with a tooltip -->
+      <div class="a2k-menubar">
+        <div style="position:relative">
+          <button type="button">File</button>
+          <div class="a2k-dropdown">
+            <span class="off">(no captured function list — kb/13)</span>
+          </div>
+        </div>
+        <div style="position:relative">
+          <button type="button">Customers</button>
+          <div class="a2k-dropdown">
+            <span class="off">(no captured function list — kb/13)</span>
+          </div>
+        </div>
+        <div style="position:relative">
+          <button type="button">Vehicle</button>
+          <div class="a2k-dropdown">
+            <span class="off">(no captured function list — kb/13)</span>
+          </div>
+        </div>
+        <div style="position:relative">
+          <button type="button">Canned Jobs</button>
+          <div class="a2k-dropdown">
+            <span class="off">(no captured function list — kb/13)</span>
+          </div>
+        </div>
+        <div style="position:relative">
+          <button type="button">Labor</button>
+          <div class="a2k-dropdown">
+            <span class="off">(no captured function list — kb/13)</span>
+          </div>
+        </div>
+        <div style="position:relative">
+          <button type="button">Parts</button>
+          <div class="a2k-dropdown">
+            <a href="/parts">Find Part</a>
+            <span class="off" title="tire-specific lookup not
+                  implemented in ERRS">Find Tire</span>
+            <a href="/parts">View Parts Quick List</a>
+            <span class="off" title="per-WO parts blowup window not
+                  implemented in ERRS">Parts Blow Up</span>
+            <a href="/purchasing">Parts Print Order</a>
+            <span class="off" title="vendor catalogue search not
+                  implemented in ERRS">Search Parts Catalogue</span>
+          </div>
+        </div>
+        <div style="position:relative">
+          <button type="button">Work Order</button>
+          <div class="a2k-dropdown">
+            <a href="#wo-lines">Edit Work Order</a>
+            <span class="off" title="estimate revisions surface not
+                  implemented in ERRS">Estimate Revisions</span>
+            <a th:href="@{/accounting/ar/{id}(id=${customerId})}">Payments</a>
+            <a href="#wo-charges">Apply Shop Charge</a>
+            <span class="off" title="desktop spell check not
+                  applicable in ERRS">Run Spell Check</span>
+            <a href="/workorders/new">Add New Work Order</a>
+            <a href="/reports/Marketing">View Gross and Net Profit</a>
+            <a href="/ap">Check AP Transactions</a>
+            <span class="off" title="no email surface in ERRS">Email Work Order</span>
+            <span class="off" title="mechanic work sheet report not
+                  implemented in ERRS">Print Mechanic Work Sheet</span>
+            <a th:href="@{/workorders/{id}/invoice(id=${id})}">Print Invoice/Work Order</a>
+          </div>
+        </div>
+        <div style="position:relative">
+          <button type="button">Interfaces</button>
+          <div class="a2k-dropdown">
+            <span class="off">(no captured function list — kb/13)</span>
+          </div>
+        </div>
+        <div style="position:relative">
+          <button type="button">System</button>
+          <div class="a2k-dropdown">
+            <span class="off" title="desktop calculator not applicable
+                  in ERRS">Calculator</span>
+            <a href="/reminders/internal">Internal Reminders</a>
+          </div>
+        </div>
+      </div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Work Order ' + ${number})}"></div>
@@ -289,7 +371,7 @@
         </form>
       </div>
 
-      <div class="a2k-gridwrap">
+      <div class="a2k-gridwrap" id="wo-charges">
         <table class="a2k-grid">
           <thead><tr><th>#</th><th>Kind</th><th>Description</th>
             <th>Amount</th></tr></thead>

@@ -5,7 +5,7 @@
   'use strict';
 
   function closeMenus(except) {
-    document.querySelectorAll('.a2k-menubar > button.open').forEach(function (b) {
+    document.querySelectorAll('.a2k-menubar button.open').forEach(function (b) {
       if (b !== except) {
         b.classList.remove('open');
         var dd = b.parentElement.querySelector('.a2k-dropdown');
@@ -15,7 +15,7 @@
   }
 
   document.addEventListener('click', function (ev) {
-    var btn = ev.target.closest('.a2k-menubar > button');
+    var btn = ev.target.closest('.a2k-menubar button');
     if (btn) {
       var wasOpen = btn.classList.contains('open');
       closeMenus(btn);
@@ -49,7 +49,7 @@
       });
     }
     if (ev.key === 'F10') { // legacy menubar focus
-      var first = document.querySelector('.a2k-menubar > button');
+      var first = document.querySelector('.a2k-menubar button');
       if (first) { first.focus(); ev.preventDefault(); }
     }
   });

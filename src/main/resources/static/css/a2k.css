@@ -136,6 +136,14 @@ html, body {
 }
 .a2k-dropdown a:hover { background: var(--a2k-navy); color: var(--a2k-white); }
 .a2k-dropdown .sep { border-top: 1px solid var(--a2k-chrome-dark); margin: 3px 6px; }
+/* inert menu item: no ERRS surface (honest delta, tooltip explains) */
+.a2k-dropdown .off {
+  display: block;
+  padding: 3px 20px 3px 24px;
+  color: #808080;
+  white-space: nowrap;
+  cursor: default;
+}
 
 .a2k-statusbar {
   margin-top: auto;

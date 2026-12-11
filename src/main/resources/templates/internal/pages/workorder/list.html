@@ -109,30 +109,28 @@
 </div>
 <script>
 (function () {
-  var sel = null;
-  var rows = document.querySelectorAll('.a2k-grid tbody tr[data-href]');
-  rows.forEach(function (tr) {
-    tr.addEventListener('click', function (e) {
-      if (e.target.closest('a')) return;
-      var p = tr.parentElement;
-      if (p) {
-        var old = p.querySelector('tr.sel');
-        if (old) old.classList.remove('sel');
-      }
-      tr.classList.add('sel');
-      sel = tr;
+  // row selection is global in a2k.js; the toolbar Edit / Customer
+  // Detail buttons act on the currently selected row (legacy
+  // datasheet behavior: cell click selects, toolbar acts)
+  function selected() {
+    return document.querySelector('.a2k-grid tbody tr.sel');
+  }
+  document
+    .querySelectorAll('.a2k-grid tbody tr[data-href]')
+    .forEach(function (tr) {
+      tr.addEventListener('dblclick', function () {
+        location.href = tr.getAttribute('data-href');
+      });
     });
-    tr.addEventListener('dblclick', function () {
-      location.href = tr.getAttribute('data-href');
-    });
-  });
   var edit = document.getElementById('wo-edit');
   if (edit) edit.addEventListener('click', function () {
-    if (sel) location.href = sel.getAttribute('data-href');
+    var r = selected();
+    if (r) location.href = r.getAttribute('data-href');
   });
   var cust = document.getElementById('wo-cust');
   if (cust) cust.addEventListener('click', function () {
-    if (sel) location.href = '/customers/' + sel.getAttribute('data-cust');
+    var r = selected();
+    if (r) location.href = '/customers/' + r.getAttribute('data-cust');
   });
   var find = document.getElementById('wo-find');
   var findrow = document.getElementById('wo-findrow');
