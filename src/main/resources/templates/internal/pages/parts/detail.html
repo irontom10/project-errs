@@ -233,6 +233,28 @@
           </tbody>
         </table>
       </div>
+
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Catalog Usage</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Make</th><th>Model</th><th>Early Year</th>
+                <th>Late Year</th><th>Comments</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="u : ${usageLines}">
+              <td th:text="${u.make}">Chevrolet</td>
+              <td th:text="${u.model}">P-30</td>
+              <td th:text="${u.earlyYear}">1990</td>
+              <td th:text="${u.lateYear}">2002</td>
+              <td th:text="${u.comments}">c</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(usageLines)}">
+              <td colspan="5">No catalog usage lines for this part.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

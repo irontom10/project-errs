@@ -24,12 +24,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class PartsPageController {
 
     private final PartService parts;
+    private final PartUsageService usage;
     private final NavRegistry nav;
     private final ShopContext shop;
 
-    public PartsPageController(PartService parts, NavRegistry nav,
-                               ShopContext shop) {
+    public PartsPageController(PartService parts, PartUsageService usage,
+                               NavRegistry nav, ShopContext shop) {
         this.parts = parts;
+        this.usage = usage;
         this.nav = nav;
         this.shop = shop;
     }
@@ -73,6 +75,7 @@ public class PartsPageController {
     public String detail(@PathVariable long id, Model model) {
         shell(model);
         model.addAttribute("part", parts.get(id));
+        model.addAttribute("usageLines", usage.forPart(id));
         model.addAttribute("levels", parts.priceLevels());
         model.addAttribute("vendors", parts.vendorOptions());
         model.addAttribute("partOptions", parts.partOptions());
