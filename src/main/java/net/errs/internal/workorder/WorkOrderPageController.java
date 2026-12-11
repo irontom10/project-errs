@@ -99,7 +99,9 @@ public class WorkOrderPageController implements NavMenuContributor {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("terms", view.terms());
         model.addAttribute("employees", view.employees());
-        model.addAttribute("parts", view.partSearch("", 20));
+        // partCatalog feeds the datalist picker; "parts" stays the WO's
+        // own parts lines (detail()) — the template iterates both.
+        model.addAttribute("partCatalog", view.partSearch("", 20));
         model.addAttribute("title", "Work Order " + id);
         return "internal/pages/workorder/detail";
     }
@@ -124,8 +126,19 @@ public class WorkOrderPageController implements NavMenuContributor {
     @PostMapping("/workorders/{id}/parts")
     public String addPart(@PathVariable long id,
                           @RequestParam Map<String, String> form) {
-        engines.engine().workOrders().addPart(id,
-                blankId(form.get("partId")), blankId(form.get("vendorId")),
+        // The UI picker submits a part NUMBER; resolve it to the id
+        // (uq_parts_number makes part_number globally unique) so stock
+        // parts decrement correctly. Blank partId + unresolvable number
+        // stays a non-stock description line.
+        Long partId = blankId(form.get("partId"));
+        if (partId == null) {
+            String num = form.get("partNumber");
+            if (num != null && !num.isBlank()) {
+                partId = view.resolvePartId(num.trim());
+            }
+        }
+        engines.engine().workOrders().addPart(id, partId,
+                blankId(form.get("vendorId")),
                 form.get("description"),
                 new BigDecimal(form.get("quantity")),
                 new BigDecimal(form.get("unitPrice")),

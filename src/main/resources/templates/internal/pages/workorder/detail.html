@@ -145,7 +145,7 @@
           <input class="a2k-input" name="partNumber" list="partlist"
                  placeholder="search parts"/>
           <datalist id="partlist">
-            <option th:each="p : ${parts}" th:value="${p.number}"
+            <option th:each="p : ${partCatalog}" th:value="${p.number}"
                     th:label="${p.desc}"></option>
           </datalist>
           <label class="a2k-label">Description</label>

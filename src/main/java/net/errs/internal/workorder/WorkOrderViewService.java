@@ -112,7 +112,8 @@ public class WorkOrderViewService {
                         "work order not found: " + woId);
             }
             head.put("labor", lines(conn,
-                    "SELECT line_number, description, quantity, unit_price,"
+                    "SELECT line_number, description,"
+                    + " COALESCE(actual_hours, estimated_hours), hourly_rate,"
                     + " taxable, employee_id FROM work_order_labor"
                     + " WHERE work_order_id = ? ORDER BY line_number",
                     woId));
@@ -128,7 +129,7 @@ public class WorkOrderViewService {
                     woId));
             head.put("charges", lines(conn,
                     "SELECT line_number, description, amount, taxable,"
-                    + " kind FROM work_order_charges"
+                    + " charge_kind FROM work_order_charges"
                     + " WHERE work_order_id = ? ORDER BY line_number",
                     woId));
             head.put("totals", engines.engine().workOrders()
@@ -299,6 +300,19 @@ public class WorkOrderViewService {
                     }, like, like, limit);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("part search failed", e);
+        }
+    }
+
+    /** Resolve a part number to its id (uq_parts_number: globally unique).
+     *  Returns null when the number does not exist. */
+    public Long resolvePartId(String partNumber) {
+        if (partNumber == null || partNumber.isBlank()) return null;
+        try (Connection conn = ds.getConnection()) {
+            return EngineDb.querySingle(conn,
+                    "SELECT part_id FROM parts WHERE part_number = ?",
+                    rs -> rs.getLong(1), partNumber.trim());
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("part lookup failed", e);
         }
     }
 
