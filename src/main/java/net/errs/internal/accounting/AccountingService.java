@@ -89,6 +89,14 @@ public class AccountingService {
                     rs -> rs.getString(1), customerId));
             head.put("balance", engines.engine().ar()
                     .customerBalance(conn, customerId));
+            head.put("homePhone", EngineDb.querySingle(conn,
+                    "SELECT COALESCE(phone, '') FROM customer_contacts"
+                    + " WHERE customer_id = ? AND is_primary = TRUE"
+                    + " LIMIT 1", rs -> rs.getString(1), customerId));
+            head.put("creditLimit", EngineDb.querySingle(conn,
+                    "SELECT COALESCE(credit_limit, '') FROM customers"
+                    + " WHERE customer_id = ?", rs -> rs.getString(1),
+                    customerId));
             head.put("invoices", EngineDb.queryList(conn,
                     "SELECT i.invoice_id, i.invoice_number, i.status,"
                     + " COALESCE(i.issued_on, ''), i.total_amount,"
@@ -104,6 +112,12 @@ public class AccountingService {
                         m.put("number", rs.getString(2));
                         m.put("status", rs.getString(3));
                         m.put("issued", rs.getString(4));
+                        String iss = rs.getString(4);
+                        m.put("issuedFmt", iss != null && iss.length() == 10
+                                ? java.time.LocalDate.parse(iss).format(
+                                    java.time.format.DateTimeFormatter
+                                        .ofPattern("M/d/yyyy"))
+                                : iss);
                         m.put("total", rs.getBigDecimal(5));
                         m.put("paid", rs.getBigDecimal(6));
                         m.put("due", rs.getBigDecimal(5)

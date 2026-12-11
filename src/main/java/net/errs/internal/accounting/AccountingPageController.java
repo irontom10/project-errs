@@ -100,10 +100,16 @@ public class AccountingPageController implements NavMenuContributor {
                 }
             }
         }
+        java.time.LocalDateTime paidAt = java.time.LocalDateTime.now();
+        String datePaid = form.get("datePaid");
+        if (datePaid != null && !datePaid.isBlank()) {
+            paidAt = java.time.LocalDate.parse(datePaid.trim())
+                    .atStartOfDay();
+        }
         engines.engine().ar().postPayment(customerId,
                 new java.math.BigDecimal(form.get("amount")),
                 form.getOrDefault("method", "CHECK"),
-                java.time.LocalDateTime.now(),
+                paidAt,
                 form.get("reference"), allocations);
         return "redirect:/accounting/ar/" + customerId;
     }

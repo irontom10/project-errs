@@ -1,97 +1,157 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('AR Detail')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: head('AR Customer Payments')}"></head>
 <body>
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('AR ' + ${customerId} + ' — ' + ${customerName})}"></div>
-      <div class="a2k-toolbar">
-        <span class="a2k-label">Balance:</span>
-        <span class="a2k-note" th:text="${balance}">0.00</span>
-        <a class="a2k-toolbtn"
-           th:href="@{/accounting/statement/{id}(id=${customerId})}">
-          Statement</a>
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('AR Customer Payments')}"></div>
+
+      <!-- legacy frmARCustomerPayments toolbar (vm/shots/apg10.png):
+           Apply Payments / Exit Payments, right aligned -->
+      <div class="a2k-toolbar" style="gap:2px;">
+        <span style="margin-left:auto; display:flex; gap:2px;">
+          <button type="submit" form="ar-pay" class="a2k-tbbtn">
+            <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="14" width="16" height="6" fill="#c0c0c0" stroke="#666"/><path d="M8 12 L12 4 L16 12 Z" fill="#c0c0c0" stroke="#666"/></svg>
+            <span class="cap">Apply<br> Payments</span>
+          </button>
+          <a class="a2k-tbbtn" href="/accounting/ar">
+            <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+            <span class="cap">Exit<br> Payments</span>
+          </a>
+        </span>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Invoice ID</th><th>Invoice</th><th>Status</th>
-            <th>Issued</th><th>Total</th><th>Paid</th><th>Due</th></tr></thead>
-          <tbody>
-            <tr th:each="i : ${invoices}">
-              <td class="num" th:text="${i.id}">1</td>
-              <td class="num" th:text="${i.number}">1</td>
-              <td th:text="${i.status}">issued</td>
-              <td th:text="${i.issued}">d</td>
-              <td class="num" th:text="${i.total}">0.00</td>
-              <td class="num" th:text="${i.paid}">0.00</td>
-              <td class="num" th:classappend="${i.due.signum() > 0} ? ' warn' : ''"
-                  th:text="${i.due}">0.00</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
+
+      <form id="ar-pay" method="post"
+            th:action="@{/accounting/ar/{id}/payment(id=${customerId})}">
+        <!-- legacy payment entry band -->
+        <div style="display:flex; gap:10px; align-items:flex-end;
+                    padding:4px 8px; background:var(--a2k-body);">
+          <span>
+            <label class="a2k-label">Pay Method</label><br/>
+            <select class="a2k-select" name="method" style="width:110px;">
+              <option value="CHECK">CHECK</option>
+              <option value="CASH">CASH</option>
+              <option value="CREDIT">CREDIT</option>
+            </select>
+          </span>
+          <span>
+            <label class="a2k-label">Check Number</label><br/>
+            <input class="a2k-input" style="width:110px" name="reference"/>
+          </span>
+          <span>
+            <label class="a2k-label">Date Paid</label><br/>
+            <input class="a2k-input" style="width:110px" name="datePaid"
+                   type="date"/>
+          </span>
+          <span>
+            <label class="a2k-label">Amount Paid</label><br/>
+            <input class="a2k-input" style="width:110px" name="amount"/>
+          </span>
+        </div>
+
+        <!-- open-workorder grid with Pay checkboxes -->
+        <div class="a2k-gridwrap-light" style="padding:0;">
+          <table class="a2k-grid a2k-grid-light">
+            <thead>
+              <tr><th>Pay</th><th>Work Order</th><th>AR Date</th>
+                <th>Amount</th><th>Payments</th><th>Balance</th>
+                <th>Amount</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="i : ${invoices}" th:if="${i.due.signum() > 0}">
+                <td class="a2k-center">
+                  <input type="checkbox" class="paybox"
+                         th:value="${i.id}" th:data-due="${i.due}"/>
+                </td>
+                <td class="num" th:text="${i.number}">wo</td>
+                <td th:text="${i.issuedFmt}">d</td>
+                <td class="num"
+                    th:text="'$' + ${#numbers.formatDecimal(i.total, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+                <td class="num"
+                    th:text="'$' + ${#numbers.formatDecimal(i.paid, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+                <td class="num"
+                    th:text="'$' + ${#numbers.formatDecimal(i.due, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+                <td class="num" style="background:#ffff00;"
+                    th:text="'$' + ${#numbers.formatDecimal(i.due, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(invoices)}">
+                <td colspan="7" class="a2k-center">No open AR.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- customer info band -->
+        <div style="display:flex; gap:18px; padding:6px 8px;
+                    background:var(--a2k-body); font-size:12px;">
+          <span><b>Home #</b>
+            <input class="a2k-input" style="width:110px" readonly
+                   th:value="${homePhone}"/></span>
+          <span><b>Fax Number</b>
+            <input class="a2k-input" style="width:110px" readonly
+                   title="no ERRS schema source (kb/13 delta)"/></span>
+          <span><b>Work #</b>
+            <input class="a2k-input" style="width:110px" readonly
+                   title="no ERRS schema source (kb/13 delta)"/></span>
+          <span><b>Work Ext</b>
+            <input class="a2k-input" style="width:70px" readonly
+                   title="no ERRS schema source (kb/13 delta)"/></span>
+          <span><b>Credit Limit</b>
+            <input class="a2k-input" style="width:90px" readonly
+                   th:value="${creditLimit}"/></span>
+        </div>
+
+        <!-- yellow AR grid -->
+        <div class="a2k-gridwrap" style="height:180px;">
+          <table class="a2k-grid">
+            <thead>
+              <tr><th>Workorder ID</th><th>ARDDate</th><th>Original Amt</th>
+                <th>Payments</th><th>Balance</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="i : ${invoices}">
+                <td class="num" th:text="${i.number}">wo</td>
+                <td th:text="${i.issuedFmt}">d</td>
+                <td class="num"
+                    th:text="'$' + ${#numbers.formatDecimal(i.total, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+                <td class="num"
+                    th:text="'$' + ${#numbers.formatDecimal(i.paid, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+                <td class="num" style="background:#ffff00;"
+                    th:text="'$' + ${#numbers.formatDecimal(i.due, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- customer balance bar -->
+        <div style="display:flex; justify-content:flex-end; gap:8px;
+                    align-items:center; padding:4px 8px;
+                    background:var(--a2k-body);">
+          <b>Customer Balance</b>
+          <span style="background:#ff0000; color:#fff; font-weight:bold;
+                       padding:1px 10px;"
+                th:text="'$' + ${#numbers.formatDecimal(balance, 1, 'COMMA', 2, 'POINT')}">$0.00</span>
+        </div>
+      </form>
+
+      <div class="a2k-plain">
+        <div class="a2k-maroon-band">Payment history</div>
+        <table class="a2k-grid a2k-grid-light">
           <thead><tr><th>Payment</th><th>Method</th><th>Amount</th>
             <th>Received</th><th>Reference</th></tr></thead>
           <tbody>
             <tr th:each="p : ${payments}">
               <td class="num" th:text="${p.id}">1</td>
               <td th:text="${p.method}">m</td>
-              <td class="num" th:text="${p.amount}">0.00</td>
+              <td class="num"
+                  th:text="'$' + ${#numbers.formatDecimal(p.amount, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               <td th:text="${p.received}">d</td>
               <td th:text="${p.ref}">r</td>
             </tr>
           </tbody>
         </table>
-      </div>
-      <div class="a2k-plain">
-        <div class="a2k-maroon-band">Post payment</div>
-        <form method="post"
-              th:action="@{/accounting/ar/{id}/payment(id=${customerId})}">
-          <div class="a2k-fieldrow">
-            <label class="a2k-label">Amount</label>
-            <input class="a2k-input" name="amount"/>
-            <label class="a2k-label">Method</label>
-            <select class="a2k-select" name="method">
-              <option value="CHECK">CHECK</option>
-              <option value="CASH">CASH</option>
-              <option value="CREDIT">CREDIT</option>
-            </select>
-            <label class="a2k-label">Reference</label>
-            <input class="a2k-input" name="reference"/>
-            <span></span>
-          </div>
-          <!-- legacy frmARPayMult: one payment allocated across
-               multiple invoices (repeatable invoice/amount rows) -->
-          <div class="a2k-fieldrow" style="margin-top:6px;">
-            <span class="a2k-label">Invoice allocations</span>
-            <span id="allocRows">
-              <span class="alloc-row">
-                <input class="a2k-input" style="width:110px"
-                       name="invoiceId" placeholder="invoice id"/>
-                <input class="a2k-input" style="width:100px"
-                       name="allocAmount" placeholder="alloc amount"/>
-              </span>
-            </span>
-            <button class="a2k-toolbtn" type="button"
-                    onclick="addAllocRow()">+ Add invoice</button>
-            <span></span>
-            <button class="a2k-btn" type="submit">Post payment</button>
-          </div>
-        </form>
-        <script>
-          function addAllocRow() {
-            var wrap = document.getElementById('allocRows');
-            var row = wrap.querySelector('.alloc-row').cloneNode(true);
-            row.querySelectorAll('input').forEach(function (i) {
-              i.value = '';
-            });
-            wrap.appendChild(row);
-          }
-        </script>
         <div class="a2k-maroon-band">Refund / credit</div>
         <form method="post"
               th:action="@{/accounting/ar/{id}/refund(id=${customerId})}"
@@ -108,5 +168,38 @@
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script>
+(function () {
+  // Apply Payments: allocate Amount Paid across the checked invoices
+  // in row order, capped at each invoice balance (legacy apply order).
+  var form = document.getElementById('ar-pay');
+  form.addEventListener('submit', function (ev) {
+    var boxes = form.querySelectorAll('.paybox:checked');
+    var amount = parseFloat(form.querySelector('input[name="amount"]').value);
+    if (!boxes.length || isNaN(amount) || amount <= 0) {
+      ev.preventDefault();
+      window.alert('Check at least one invoice and enter an Amount Paid.');
+      return;
+    }
+    var remaining = amount;
+    boxes.forEach(function (b) {
+      var due = parseFloat(b.getAttribute('data-due'));
+      var alloc = Math.min(remaining, due);
+      if (alloc <= 0) return;
+      remaining -= alloc;
+      var id = document.createElement('input');
+      id.type = 'hidden';
+      id.name = 'invoiceId';
+      id.value = b.value;
+      form.appendChild(id);
+      var amt = document.createElement('input');
+      amt.type = 'hidden';
+      amt.name = 'allocAmount';
+      amt.value = alloc.toFixed(2);
+      form.appendChild(amt);
+    });
+  });
+})();
+</script>
 </body>
 </html>
