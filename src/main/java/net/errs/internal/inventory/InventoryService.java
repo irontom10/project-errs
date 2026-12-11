@@ -160,6 +160,60 @@ public class InventoryService {
     }
 
     /**
+     * One row of the legacy "Receive Ordered Inventory" list
+     * (frmInventoryListOnOrder, kb/07 live-verified): parts with
+     * Stock=1 AND ReorderQuan>=1; the On Order column carries the
+     * reorder quantity. Legacy Received-column bookkeeping marker
+     * (Receive All = Received:=ReorderQuan, never moves OnHand) has
+     * no ERRS column — receipts post real movements via purchasing.
+     */
+    public record OnOrderRow(long partId, String partNumber,
+                             String description, String locationCode,
+                             BigDecimal onOrder, BigDecimal onHand,
+                             BigDecimal latestCost, BigDecimal retailA) {}
+
+    public java.util.List<OnOrderRow> onOrder() {
+        return db.inTx(conn -> {
+            Long levelA = EngineDb.querySingle(conn,
+                    "SELECT price_level_id FROM price_levels"
+                    + " WHERE shop_id = ? AND code = 'A'",
+                    rs -> rs.getLong(1), shopId);
+            return EngineDb.queryList(conn,
+                    "SELECT p.part_id, p.part_number, p.description,"
+                    + " sl.code,"
+                    + " p.reorder_quantity AS on_order,"
+                    + " (SELECT COALESCE(SUM(m.quantity_change), 0)"
+                    + "  FROM inventory_movements m WHERE m.part_id ="
+                    + "  p.part_id AND m.stock_location_id ="
+                    + "  sl.stock_location_id) AS on_hand,"
+                    + " COALESCE((SELECT m2.unit_cost FROM inventory_movements"
+                    + "  m2 WHERE m2.part_id = p.part_id AND"
+                    + "  m2.stock_location_id = sl.stock_location_id"
+                    + "  AND m2.unit_cost IS NOT NULL"
+                    + "  ORDER BY m2.occurred_at DESC, m2.movement_id DESC"
+                    + "  LIMIT 1),"
+                    + "  (SELECT vp.last_unit_cost FROM vendor_parts vp"
+                    + "   WHERE vp.part_id = p.part_id AND"
+                    + "   vp.last_unit_cost IS NOT NULL"
+                    + "   ORDER BY vp.updated_at DESC LIMIT 1))"
+                    + " AS latest_cost,"
+                    + " (SELECT pp.unit_price FROM part_prices pp"
+                    + "  WHERE pp.part_id = p.part_id AND"
+                    + "  pp.price_level_id = ?) AS retail_a"
+                    + " FROM parts p JOIN stock_locations sl"
+                    + " ON sl.shop_id = ?"
+                    + " WHERE p.stock_item = TRUE AND p.reorder_quantity"
+                    + " >= 1"
+                    + " ORDER BY p.part_number, sl.code",
+                    rs -> new OnOrderRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getString(4),
+                            rs.getBigDecimal(5), rs.getBigDecimal(6),
+                            rs.getBigDecimal(7), rs.getBigDecimal(8)),
+                    levelA, shopId);
+        });
+    }
+
+    /**
      * Read-only valuation: on hand x latest cost per part/location.
      * Latest cost = most recent movement with a cost, else the vendor
      * part's last_unit_cost. Display only; never posted.

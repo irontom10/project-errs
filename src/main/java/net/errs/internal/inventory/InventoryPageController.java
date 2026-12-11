@@ -52,6 +52,15 @@ public class InventoryPageController {
         return "internal/pages/inventory/low";
     }
 
+    /** Legacy "Receive Ordered Inventory" (frmInventoryListOnOrder):
+     *  stock parts at/over the reorder point (kb/07 live-verified). */
+    @GetMapping("/inventory/on-order")
+    public String onOrder(Model model) {
+        shell(model);
+        model.addAttribute("rows", inventory.onOrder());
+        return "internal/pages/inventory/on-order";
+    }
+
     @GetMapping("/inventory/history")
     public String history(@RequestParam(required = false) String q,
                           @RequestParam(defaultValue = "1") int page,

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Inventory')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Receive Ordered Inventory')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/inventory">Inventory List</a>
+        <a class="a2k-toolbtn" href="/inventory/low">Low Inventory</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          Stock parts at the reorder point (legacy "On Order" column =
+          reorder quantity; legacy Received bookkeeping marker has no
+          ERRS column — receipts post real movements via purchasing).
+        </span>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Part #</th><th>Part Description</th><th>Bin</th>
+                <th>On Order</th><th>On Hand</th><th>Cost</th>
+                <th>Retail</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td><a class="a2k-link" th:href="@{'/parts/' + ${r.partId}}"
+                     th:text="${r.partNumber}">P#</a></td>
+              <td th:text="${r.description}">desc</td>
+              <td th:text="${r.locationCode}">loc</td>
+              <td class="num"
+                  th:text="${r.onOrder == null ? '' :
+                            #numbers.formatDecimal(r.onOrder, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${r.onHand == null ? '' :
+                            #numbers.formatDecimal(r.onHand, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${r.latestCost == null ? '' :
+                            #numbers.formatDecimal(r.latestCost, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${r.retailA == null ? '' :
+                            #numbers.formatDecimal(r.retailA, 1, 2)}">0</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="7">No parts at the reorder point.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
