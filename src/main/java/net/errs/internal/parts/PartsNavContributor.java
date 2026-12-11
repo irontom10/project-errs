@@ -15,6 +15,7 @@ public class PartsNavContributor implements NavMenuContributor {
         return new NavMenu("Parts", List.of(
                 new NavItem("Part Search", "/parts"),
                 new NavItem("Add Part", "/parts/new"),
-                new NavItem("Part Categories", "/parts/categories")));
+                new NavItem("Part Categories", "/parts/categories"),
+                new NavItem("Parts Groups", "/parts/groups")));
     }
 }

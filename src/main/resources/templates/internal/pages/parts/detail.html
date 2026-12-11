@@ -24,6 +24,10 @@
           <span th:text="${part.description}">desc</span>
           <span class="a2k-label">Category</span>
           <span th:text="${part.categoryName ?: '(none)'}">cat</span>
+          <span class="a2k-label">Group</span>
+          <span th:text="${part.groupDescription != null
+                    ? part.groupId + ' — ' + part.groupDescription
+                    : (part.groupId ?: '(none)')}">grp</span>
           <span class="a2k-label">Stock Item</span>
           <span th:text="${part.stockItem ? 'Yes' : 'No'}">S</span>
           <span class="a2k-label">Min Quan</span>

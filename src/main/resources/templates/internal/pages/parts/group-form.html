@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Parts Group')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Group ' + ${group.groupId})}"></div>
+      <form method="post" action="/parts/groups">
+        <div style="padding:8px;">
+          <label class="a2k-label">Group ID</label>
+          <input class="a2k-input" name="groupId" style="width:120px"
+                 th:value="${group.groupId}"/>
+          <label class="a2k-label">Description</label>
+          <input class="a2k-input" name="description" style="width:240px"
+                 th:value="${group.description}"/>
+          <label><input type="checkbox" name="updateFlag"
+                        th:checked="${group.updateFlag}"/> auto-update</label>
+          <label><input type="checkbox" name="useMarkup"
+                        th:checked="${group.useMarkup}"/> use markup</label>
+        </div>
+        <div class="a2k-maroon-band a2k-h1" style="margin:0;">Markup bands</div>
+        <div style="padding:8px;">
+          <table class="a2k-grid">
+            <thead>
+              <tr><th>Band</th><th>Min</th><th>Max</th><th>Percent</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="i : ${#numbers.sequence(1, 5)}">
+                <td th:text="${i}">1</td>
+                <td><input class="a2k-input" style="width:110px"
+                       th:name="'min' + ${i}"
+                       th:value="${i == 1 ? group.min1
+                                 : i == 2 ? group.min2
+                                 : i == 3 ? group.min3
+                                 : i == 4 ? group.min4 : group.min5}"/></td>
+                <td><input class="a2k-input" style="width:110px"
+                       th:name="'max' + ${i}"
+                       th:value="${i == 1 ? group.max1
+                                 : i == 2 ? group.max2
+                                 : i == 3 ? group.max3
+                                 : i == 4 ? group.max4 : group.max5}"/></td>
+                <td><input class="a2k-input" style="width:110px"
+                       th:name="'percent' + ${i}"
+                       th:value="${i == 1 ? group.percent1
+                                 : i == 2 ? group.percent2
+                                 : i == 3 ? group.percent3
+                                 : i == 4 ? group.percent4 : group.percent5}"/></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="a2k-maroon-band a2k-h1" style="margin:0;">ABCD prices</div>
+        <div style="padding:8px; display:flex; gap:8px; align-items:center;">
+          <label class="a2k-label">B</label>
+          <input class="a2k-input" style="width:100px" name="bPrice"
+                 th:value="${group.bPrice}"/>
+          <label class="a2k-label">C</label>
+          <input class="a2k-input" style="width:100px" name="cPrice"
+                 th:value="${group.cPrice}"/>
+          <label class="a2k-label">D</label>
+          <input class="a2k-input" style="width:100px" name="dPrice"
+                 th:value="${group.dPrice}"/>
+          <button class="a2k-btn" type="submit">Save</button>
+          <a class="a2k-toolbtn" th:href="@{/parts/groups}">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

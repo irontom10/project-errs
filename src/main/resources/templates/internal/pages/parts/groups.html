@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Parts Groups')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Parts Groups')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/parts/groups"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label" for="q">Find:</label>
+          <input class="a2k-input" id="q" name="q" style="width:200px"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/parts}">Parts</a>
+      </div>
+      <div th:if="${error}" class="a2k-note" style="padding:6px;"
+           th:text="${error}">error</div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>Group</th><th>Description</th><th>Markup</th>
+              <th>%1</th><th>B</th><th>C</th><th>D</th><th>Parts</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td>
+                <a class="a2k-link"
+                   th:href="@{/parts/groups/{id}(id=${r.groupId})}"
+                   th:text="${r.groupId}">4</a>
+              </td>
+              <td th:text="${r.description}">Electrical</td>
+              <td th:text="${r.useMarkup} ? 'yes' : 'no'">yes</td>
+              <td class="num" th:text="${r.percent1}">1.25</td>
+              <td class="num" th:text="${r.bPrice}">0.05</td>
+              <td class="num" th:text="${r.cPrice}">0.1</td>
+              <td class="num" th:text="${r.dPrice}">0.15</td>
+              <td class="num" th:text="${r.partCount}">1312</td>
+              <td>
+                <form method="post"
+                      th:action="@{/parts/groups/{id}/delete(id=${r.groupId})}"
+                      onsubmit="return confirm('Delete this group?');">
+                  <button class="a2k-toolbtn" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="9">No groups.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

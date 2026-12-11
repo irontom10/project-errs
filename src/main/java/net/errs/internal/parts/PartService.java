@@ -73,7 +73,8 @@ public class PartService {
                              List<KitRow> kitComponents,
                              List<MarkupTierRow> markupTiers,
                              List<MovementRow> movements,
-                             BigDecimal onHand) {}
+                             BigDecimal onHand,
+                             String groupId, String groupDescription) {}
 
     private final EngineDb db;
     private final long shopId;
@@ -178,10 +179,13 @@ public class PartService {
                     "SELECT p.part_id, p.part_number, p.description,"
                     + " p.category_id, c.name AS category_name,"
                     + " p.stock_item, p.minimum_quantity, p.reorder_quantity,"
-                    + " p.taxable, p.active, p.notes"
+                    + " p.taxable, p.active, p.notes, p.group_id,"
+                    + " g.description AS group_description"
                     + " FROM parts p LEFT JOIN part_categories c"
-                    + " ON c.category_id = p.category_id WHERE p.part_id = ?",
-                    partId);
+                    + " ON c.category_id = p.category_id"
+                    + " LEFT JOIN part_groups g ON g.group_id = p.group_id"
+                    + " AND g.shop_id = ? WHERE p.part_id = ?",
+                    shopId, partId);
             if (p == null) {
                 throw new ErrsException.Validation(
                         "unknown part id " + partId);
@@ -245,7 +249,9 @@ public class PartService {
                     (Boolean) p.get("taxable"), (Boolean) p.get("active"),
                     (String) p.get("notes"), prices, aliases, vendors, kits,
                     tiers, movements, onHand == null ? BigDecimal.ZERO
-                            : onHand);
+                            : onHand,
+                    (String) p.get("group_id"),
+                    (String) p.get("group_description"));
         });
     }
 
