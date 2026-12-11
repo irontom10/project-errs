@@ -1,49 +1,79 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Inventory')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: head('Inventory List On Order')}"></head>
 <body>
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Receive Ordered Inventory')}"></div>
-      <div class="a2k-toolbar">
-        <a class="a2k-toolbtn" href="/inventory">Inventory List</a>
-        <a class="a2k-toolbtn" href="/inventory/low">Low Inventory</a>
-        <span class="a2k-hint-onblack" style="margin-left:auto;">
-          Stock parts at the reorder point (legacy "On Order" column =
-          reorder quantity; legacy Received bookkeeping marker has no
-          ERRS column — receipts post real movements via purchasing).
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Inventory List On Order')}"></div>
+
+      <!-- legacy frmInventoryListOnOrder toolbar (vm/shots/inv2.png) -->
+      <div class="a2k-toolbar" style="gap:2px;">
+        <button type="button" class="a2k-tbbtn" id="oo-detail"
+                title="opens the part detail of the selected row">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#ffff00" stroke="#888"/><text x="12" y="17" text-anchor="middle" font-size="14" font-weight="bold" fill="#000">?</text></svg>
+          <span class="cap">Pat<br>Detail</span>
+        </button>
+        <span class="a2k-tbbtn disabled"
+              title="on-hand is computed live from the movement
+              ledger — there is no stale stock figure to refresh
+              (kb/13 delta)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#c9c9c9" stroke="#888"/><path d="M8 12 H16 M8 16 H13" stroke="#555" stroke-width="2"/></svg>
+          <span class="cap">Update<br>Inventory</span>
         </span>
+        <span class="a2k-tbbtn disabled"
+              title="legacy Receive All is a bookkeeping marker that
+              never moves OnHand (verified); ERRS receipts post real
+              movements from the purchasing window (kb/13 delta)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="#4a7ab5"/><path d="M6 10 H18 M7 14 H17 M12 4 V20" stroke="#2a7d2a" stroke-width="2" fill="none"/><path d="M14 16 L17 19 L22 12" stroke="#2a7d2a" stroke-width="2.5" fill="none"/></svg>
+          <span class="cap">Receive<br>All</span>
+        </span>
+        <a class="a2k-tbbtn" href="/inventory"
+           style="margin-left:auto;">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+          <span class="cap">Exit</span>
+        </a>
       </div>
+
       <div class="a2k-gridwrap">
-        <table class="a2k-grid">
+        <table class="a2k-grid" id="oo-grid">
           <thead>
-            <tr><th>Part #</th><th>Part Description</th><th>Bin</th>
-                <th>On Order</th><th>On Hand</th><th>Cost</th>
-                <th>Retail</th></tr>
+            <tr>
+              <th>Part Number</th><th>Part Description</th><th>Bin</th>
+              <th>Received</th><th>On Order</th><th>On Hand</th>
+              <th>Cost</th><th>Retail</th>
+            </tr>
           </thead>
           <tbody>
-            <tr th:each="r : ${rows}">
+            <tr th:each="r : ${rows}" th:data-part="${r.partId}">
               <td><a class="a2k-link" th:href="@{'/parts/' + ${r.partId}}"
                      th:text="${r.partNumber}">P#</a></td>
               <td th:text="${r.description}">desc</td>
               <td th:text="${r.locationCode}">loc</td>
+              <td class="num" style="background:#ffff00;"
+                  th:attr="title=${'quantity received against open PO
+                  lines (legacy session marker has no ERRS column —
+                  kb/13 delta)'}"
+                  th:text="${r.received.signum() == 0 ? '0'
+                       : r.received.stripTrailingZeros().toPlainString()}">0</td>
               <td class="num"
-                  th:text="${r.onOrder == null ? '' :
-                            #numbers.formatDecimal(r.onOrder, 1, 2)}">0</td>
+                  th:text="${r.onOrder.signum() == 0 ? '0'
+                       : r.onOrder.stripTrailingZeros().toPlainString()}">0</td>
               <td class="num"
-                  th:text="${r.onHand == null ? '' :
-                            #numbers.formatDecimal(r.onHand, 1, 2)}">0</td>
+                  th:text="${r.onHand.signum() == 0 ? '0'
+                       : r.onHand.stripTrailingZeros().toPlainString()}">0</td>
               <td class="num"
                   th:text="${r.latestCost == null ? '' :
-                            #numbers.formatDecimal(r.latestCost, 1, 2)}">0</td>
+                       '$' + #numbers.formatDecimal(r.latestCost, 1,
+                       'COMMA', 2, 'POINT')}">$0.00</td>
               <td class="num"
                   th:text="${r.retailA == null ? '' :
-                            #numbers.formatDecimal(r.retailA, 1, 2)}">0</td>
+                       '$' + #numbers.formatDecimal(r.retailA, 1,
+                       'COMMA', 2, 'POINT')}">$0.00</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="7">No parts at the reorder point.</td>
+              <td colspan="8">No parts at the reorder point.</td>
             </tr>
           </tbody>
         </table>
@@ -52,5 +82,29 @@
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script>
+(function () {
+  // legacy window status bar shows the bound field name
+  var cell = document.querySelector('.a2k-statusbar .cell');
+  if (cell) cell.textContent = 'Re-Order Quantity';
+
+  var sel = null;
+  var grid = document.getElementById('oo-grid');
+  grid.addEventListener('click', function (ev) {
+    var tr = ev.target.closest('tbody tr[data-part]');
+    if (!tr || ev.target.closest('a')) return;
+    grid.querySelectorAll('tbody tr').forEach(function (r) {
+      r.classList.remove('sel');
+    });
+    tr.classList.add('sel');
+    sel = tr;
+  });
+  document.getElementById('oo-detail').addEventListener('click',
+      function () {
+    if (!sel) { window.alert('Select a row first.'); return; }
+    location.href = '/parts/' + sel.getAttribute('data-part');
+  });
+})();
+</script>
 </body>
 </html>
