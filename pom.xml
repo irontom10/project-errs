@@ -115,6 +115,13 @@
             <artifactId>jai-imageio-jpeg2000</artifactId>
             <version>1.4.0</version>
         </dependency>
+        <!-- OpenAPI 3 spec + Swagger UI; 3.0.x is the springdoc line
+             built against Spring Boot 4.0.x (3.0.3 against 4.0.5). -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>3.0.3</version>
+        </dependency>
     </dependencies>
 
     <build>

@@ -1,0 +1,137 @@
+# ERRS Deployment & Operations
+
+Spring Boot 4.0.5 (Java 21) shop-management application replacing Autos2000
+(legacy MS Access). Thymeleaf + htmx server-rendered UI, MariaDB storage,
+PDFBox PDF generation, springdoc OpenAPI 3.1.
+
+Companion docs: `CONVENTIONS.md` (module contract), `kb/08-implementation-spec.md`
+in the autos2000 repo (business rules + acceptance criteria), `kb/11`/`kb/12`
+(coverage + report matrices), `kb/03-db-schema-raw.sql` (schema source).
+
+## 1. Components
+
+| Component | Dev instance | Notes |
+|---|---|---|
+| App | `./mvnw spring-boot:run` → http://127.0.0.1:8090 | profile `dev` by default |
+| Database | docker `errs-engine-db` (mariadb:11), host port **33080** → 3306 | DB `errs_db_2`, user `errs`/`errs` |
+| OpenAPI | `/v3/api-docs` (JSON), `/swagger-ui/index.html` | snapshot: `docs/openapi.json` |
+| Reports | `/reports` (index + per category), `/api/v1/reports/{id}` | 107 families / 263 legacy names |
+
+## 2. Provisioning the database (disposable dev)
+
+```bash
+# 1. Container (anonymous volume; data does not survive volume removal)
+docker run -d --name errs-engine-db -p 33080:3306 \
+  -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=errs_db_2 \
+  -e MARIADB_USER=errs -e MARIADB_PASSWORD=errs mariadb:11
+
+# 2. Schema (1408 lines, from the autos2000 KB)
+mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < kb/03-db-schema-raw.sql
+
+# 3. HIST historical data (optional; shop 363 "HIST snap20")
+cd ~/git/autos2000
+python3 tools/import_history.py <path-to-snap20.mdb> --shop-name "HIST snap20"
+```
+
+The importer is self-verifying (per-table checksums, snapshot sha256 recorded,
+resumable via `tools/import_history.state.json`). It writes exactly ONE shop;
+NEVER point it at production. After (re)provisioning, shop 363 needs the
+`INVENTORY` account (user id 1200) re-inserted if account fixtures are reset.
+
+## 3. Configuration
+
+`src/main/resources/application.properties`:
+
+- `server.port=8090`
+- `spring.profiles.active=dev`
+- `spring.datasource.url=jdbc:mysql://127.0.0.1:33080/errs_db_2?...`
+- `errs.shop-id=363` — the shop this instance serves (HIST import shop).
+
+Override per environment with standard Spring env vars
+(`SPRING_DATASOURCE_URL`, `SPRING_PROFILES_ACTIVE`, `ERRS_SHOP_ID`, ...).
+The app serves exactly one shop per instance (`errs.shop-id`); multi-shop
+deployments run one instance per shop.
+
+## 4. Profiles & security
+
+- **`dev`** (default): everything permitted, CSRF disabled. LOCAL USE ONLY.
+- **`app`** (any other profile, e.g. `SPRING_PROFILES_ACTIVE=app`):
+  `AppSecurityConfig` — form login at `/login`, all requests authenticated
+  except `/`, `/login`, `/public/**`, `/error`, static resources.
+
+Production hardening checklist:
+
+```properties
+# disable the API console in production (springdoc warns about this too)
+springdoc.api-docs.enabled=false
+springdoc.swagger-ui.enabled=false
+```
+
+Run the packaged jar:
+
+```bash
+./mvnw package -DskipTests
+SPRING_PROFILES_ACTIVE=app \
+SPRING_DATASOURCE_URL=jdbc:mysql://<host>:3306/errs_db \
+SPRING_DATASOURCE_USERNAME=... SPRING_DATASOURCE_PASSWORD=... \
+ERRS_SHOP_ID=<shopId> \
+java -jar target/errs-*.jar
+```
+
+## 5. Tests
+
+```bash
+./mvnw -Dtest='Engine*Test' -DfailIfNoTests=false test
+```
+
+NEVER run plain `./mvnw test`: `BackendApplicationTests` contacts a remote
+shared database (`shop_db_3`) and must not run from this environment.
+Engine tests use fresh disposable shops on `errs_db_2` (random suffixes,
+`TestEnv.newEngine()`); date-boundary assertions anchor to the DB clock
+(`TestEnv.dbToday()`/`dbNow()`) because the MariaDB container runs UTC while
+the host runs local time.
+
+## 6. Backup & recovery
+
+```bash
+# Backup (logical, includes everything)
+mysqldump -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 | gzip > errs_db_2-$(date +%F).sql.gz
+
+# Restore into a fresh container/DB
+gunzip -c errs_db_2-<date>.sql.gz | \
+  mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2
+```
+
+Recovery levels:
+
+1. **Dump restore** — above; fastest, exact.
+2. **Schema + HIST re-import** — schema from `kb/03-db-schema-raw.sql`,
+   historical data via `tools/import_history.py` (checksums verify parity).
+   Post-import engine-posted state (journal entries created after import) is
+   NOT in the snapshot; re-import restores legacy data only.
+3. **Volume-level** — `docker volume` snapshot of the mariadb data volume.
+
+Recommended cadence: nightly `mysqldump` while any instance writes; the dev
+instance against HIST is read-mostly and low-risk.
+
+## 7. Reporting surface
+
+- 107 `ReportFamily` beans, 119 unique report ids historically reduced to 107
+  after dedupe; **263 legacy report names** registered (matrix `kb/12`).
+- HTML preview/print: `/reports`, `/reports/{Category}`, `/reports/{id}`.
+- JSON/CSV/PDF: `/api/v1/reports/{id}`, `/{id}/csv`, `/{id}/pdf`.
+- Family registry with legacy-name map: `GET /api/v1/reports`.
+- Validation: `EngineReportsHistValidationTest` (GL trial balance, AR balances,
+  inventory on-hand, WO totals exact vs SQL on HIST); full `Engine*Test` suite.
+
+## 8. Known limitations (documented gaps)
+
+- `customers`, `vendors`, `parts`, `assets` are global (no `shop_id`);
+  shop isolation flows through shop-scoped child tables (work_orders,
+  invoices, customer_payments, vendor_bills, vendor_payments, stock_locations).
+- Legacy `AirCond`/`DriveAxel` vehicle columns were not migrated; the
+  vehicle-targeting air/axle filters match `assets.notes` free text.
+- Purchase orders have no true `closed` status (maps to terminal `cancelled`);
+  bill tax is always 0.
+- Refunds/credits explicitly out of scope (kb/08 O7).
+- 167 legacy-imbalanced journal entries were surfaced at import, not repaired.
