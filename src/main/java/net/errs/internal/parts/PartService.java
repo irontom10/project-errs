@@ -421,6 +421,130 @@ public class PartService {
         });
     }
 
+    // ---- ABCD bulk price update (legacy frmPartsUpdateABCD) ----
+
+    private static final String[] ABCD = {"A", "B", "C", "D"};
+
+    /** One row of the legacy Parts Price Update datasheet. */
+    public record AbcdRow(long partId, String partNumber, String description,
+                          String groupDescription, String vendorName,
+                          BigDecimal lastUnitCost, long onHand,
+                          BigDecimal priceA, BigDecimal priceB,
+                          BigDecimal priceC, BigDecimal priceD) {}
+
+    /** Shop price level ids for codes A-D (validated present). */
+    private Map<String, Long> abcdLevelIds(Connection conn)
+            throws SQLException {
+        List<LevelRow> levels = EngineDb.queryList(conn,
+                "SELECT price_level_id, code, description FROM price_levels"
+                + " WHERE shop_id = ? AND code IN ('A', 'B', 'C', 'D')",
+                rs -> new LevelRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3)), shopId);
+        Map<String, Long> out = new LinkedHashMap<>();
+        for (LevelRow l : levels) {
+            out.put(l.code(), l.priceLevelId());
+        }
+        for (String code : ABCD) {
+            if (!out.containsKey(code)) {
+                throw new ErrsException.Validation(
+                        "missing price level " + code);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Datasheet for the bulk price update (legacy frmPartsUpdateABCDSub:
+     * Part ID / Vendor / Group Description / Part Description / retail
+     * prices A-D). Legacy filtered by the part's vendor (tblParts.VedorID);
+     * ERRS carries vendor references in vendor_parts, so the vendor filter
+     * matches parts referenced by that vendor. Capped at 500 rows like the
+     * list pages (legacy relied on the virtual datasheet scroll).
+     */
+    public List<AbcdRow> abcdRows(Long vendorId, String groupId) {
+        String group = groupId == null ? "" : groupId.trim();
+        long vendor = vendorId == null ? 0 : vendorId;
+        return db.inTx(conn -> {
+            Map<String, Long> levels = abcdLevelIds(conn);
+            return EngineDb.queryList(conn,
+                    "SELECT p.part_id, p.part_number, p.description,"
+                    + " COALESCE(g.description, ''), COALESCE(v.name, ''),"
+                    + " COALESCE(vp.last_unit_cost, 0),"
+                    + " " + ON_HAND_SHOP + ","
+                    + " pa.unit_price, pb.unit_price, pc.unit_price,"
+                    + " pd.unit_price"
+                    + " FROM parts p"
+                    + " LEFT JOIN part_groups g ON g.group_id = p.group_id"
+                    + " AND g.shop_id = ?"
+                    + " LEFT JOIN (SELECT part_id, MIN(vendor_id)"
+                    + " AS vendor_id, MIN(last_unit_cost) AS last_unit_cost"
+                    + " FROM vendor_parts GROUP BY part_id) vp"
+                    + " ON vp.part_id = p.part_id"
+                    + " LEFT JOIN vendors v ON v.vendor_id = vp.vendor_id"
+                    + " LEFT JOIN part_prices pa ON pa.part_id = p.part_id"
+                    + " AND pa.price_level_id = ?"
+                    + " LEFT JOIN part_prices pb ON pb.part_id = p.part_id"
+                    + " AND pb.price_level_id = ?"
+                    + " LEFT JOIN part_prices pc ON pc.part_id = p.part_id"
+                    + " AND pc.price_level_id = ?"
+                    + " LEFT JOIN part_prices pd ON pd.part_id = p.part_id"
+                    + " AND pd.price_level_id = ?"
+                    + " WHERE (? = 0 OR EXISTS (SELECT 1 FROM vendor_parts"
+                    + " vpf WHERE vpf.part_id = p.part_id"
+                    + " AND vpf.vendor_id = ?))"
+                    + " AND (? = '' OR p.group_id = ?)"
+                    + " ORDER BY p.part_id LIMIT 500",
+                    rs -> new AbcdRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getString(4),
+                            rs.getString(5), rs.getBigDecimal(6),
+                            rs.getLong(7), rs.getBigDecimal(8),
+                            rs.getBigDecimal(9), rs.getBigDecimal(10),
+                            rs.getBigDecimal(11)),
+                    shopId, shopId,
+                    levels.get("A"), levels.get("B"),
+                    levels.get("C"), levels.get("D"),
+                    vendor, vendor, group, group);
+        });
+    }
+
+    /**
+     * Run Update (legacy qryPartsUpdateABCD): apply a percent increase to
+     * the PriceA-D tiers of the selected parts. Only existing part_prices
+     * rows change; rounded HALF_UP to cents. Null percents skip a tier.
+     * Returns the number of price rows updated.
+     */
+    public int bulkPriceUpdate(List<Long> partIds, BigDecimal[] percents) {
+        if (partIds == null || partIds.isEmpty()) {
+            throw new ErrsException.Validation("no parts selected for update");
+        }
+        return db.inTx(conn -> {
+            Map<String, Long> levels = abcdLevelIds(conn);
+            StringBuilder in = new StringBuilder();
+            for (int i = 0; i < partIds.size(); i++) {
+                in.append(i > 0 ? ",?" : "?");
+            }
+            int n = 0;
+            for (int t = 0; t < ABCD.length; t++) {
+                BigDecimal pct = percents[t];
+                if (pct == null) {
+                    continue;
+                }
+                Object[] args = new Object[partIds.size() + 2];
+                args[0] = pct;
+                for (int i = 0; i < partIds.size(); i++) {
+                    args[i + 1] = partIds.get(i);
+                }
+                args[args.length - 1] = levels.get(ABCD[t]);
+                n += execUpdate(conn,
+                        "UPDATE part_prices SET unit_price ="
+                        + " ROUND(unit_price * (1 + ? / 100), 2)"
+                        + " WHERE part_id IN (" + in + ")"
+                        + " AND price_level_id = ?", args);
+            }
+            return n;
+        });
+    }
+
     // ---- aliases ----
 
     public long addAlias(long partId, String alternateNumber, String kind) {

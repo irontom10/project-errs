@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Parts Maintenance')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Parts Price Update')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/parts/price-update"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label" for="vendor">Limit List to Vendor:</label>
+          <select class="a2k-select" style="width:200px" id="vendor"
+                  name="vendor">
+            <option value="">(all)</option>
+            <option th:each="v : ${vendors}" th:value="${v.vendorId}"
+                    th:text="${v.name}"
+                    th:selected="${vendor != '' and vendor == v.vendorId}"></option>
+          </select>
+          <label class="a2k-label" for="group">Limit List to Group:</label>
+          <select class="a2k-select" style="width:160px" id="group"
+                  name="group">
+            <option value="">(all)</option>
+            <option th:each="g : ${groups}" th:value="${g.groupId}"
+                    th:text="${g.description}"
+                    th:selected="${group == g.groupId}"></option>
+          </select>
+          <button class="a2k-toolbtn" type="submit">Filter</button>
+        </form>
+      </div>
+      <div class="a2k-plain" th:if="${updated != null}">
+        <span th:text="${updated}">0</span> price rows updated.
+      </div>
+      <form method="post" action="/parts/price-update">
+        <input type="hidden" name="vendor" th:value="${vendor}"/>
+        <input type="hidden" name="group" th:value="${group}"/>
+        <div class="a2k-toolbar">
+          <span class="a2k-label">Price Level Updates:</span>
+          <label class="a2k-label" for="percentA">Price A Percent:</label>
+          <input class="a2k-input" style="width:70px" id="percentA"
+                 name="percentA"/>
+          <label class="a2k-label" for="percentB">Price B Percent:</label>
+          <input class="a2k-input" style="width:70px" id="percentB"
+                 name="percentB"/>
+          <label class="a2k-label" for="percentC">Price C Percent:</label>
+          <input class="a2k-input" style="width:70px" id="percentC"
+                 name="percentC"/>
+          <label class="a2k-label" for="percentD">Price D Percent:</label>
+          <input class="a2k-input" style="width:70px" id="percentD"
+                 name="percentD"/>
+          <button class="a2k-toolbtn" type="button"
+                  onclick="toggleParts(true)">Select All</button>
+          <button class="a2k-toolbtn" type="button"
+                  onclick="toggleParts(false)">Deselect All</button>
+          <button class="a2k-toolbtn" type="submit">Run Update</button>
+        </div>
+        <div class="a2k-gridwrap">
+          <table class="a2k-grid">
+            <thead>
+              <tr>
+                <th>Part ID</th>
+                <th>Vendor</th>
+                <th>Group</th>
+                <th>Part Description</th>
+                <th>Unit Price</th>
+                <th>Retail Price A</th>
+                <th>On Hand</th>
+                <th>Update</th>
+                <th>Retail Price B</th>
+                <th>Retail Price C</th>
+                <th>Retail Price D</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="r : ${rows}">
+                <td class="num" th:text="${r.partId}">0</td>
+                <td th:text="${r.vendorName}">v</td>
+                <td th:text="${r.groupDescription}">g</td>
+                <td th:text="${r.partNumber} + ' ' + ${r.description}">d</td>
+                <td class="num"
+                    th:text="${r.lastUnitCost == null ? '' :
+                              #numbers.formatDecimal(r.lastUnitCost, 1, 2)}">0</td>
+                <td class="num"
+                    th:text="${r.priceA == null ? '' :
+                              #numbers.formatDecimal(r.priceA, 1, 2)}">0</td>
+                <td class="num" th:text="${r.onHand}">0</td>
+                <td class="num">
+                  <input type="checkbox" name="partIds"
+                         th:value="${r.partId}"/>
+                </td>
+                <td class="num"
+                    th:text="${r.priceB == null ? '' :
+                              #numbers.formatDecimal(r.priceB, 1, 2)}">0</td>
+                <td class="num"
+                    th:text="${r.priceC == null ? '' :
+                              #numbers.formatDecimal(r.priceC, 1, 2)}">0</td>
+                <td class="num"
+                    th:text="${r.priceD == null ? '' :
+                              #numbers.formatDecimal(r.priceD, 1, 2)}">0</td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(rows)}">
+                <td colspan="11">No parts match the filter.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </form>
+      <div class="a2k-plain">
+        <span class="a2k-hint" th:text="${rows.size()}">0</span>
+        <span class="a2k-hint">rows shown (capped at 500 — narrow by
+        vendor or group)</span>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+<script>
+function toggleParts(on) {
+  var boxes = document.querySelectorAll('input[name="partIds"]');
+  for (var i = 0; i < boxes.length; i++) { boxes[i].checked = on; }
+}
+</script>
+</body>
+</html>

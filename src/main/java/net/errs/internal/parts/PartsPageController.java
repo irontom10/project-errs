@@ -25,13 +25,16 @@ public class PartsPageController {
 
     private final PartService parts;
     private final PartUsageService usage;
+    private final PartGroupService groups;
     private final NavRegistry nav;
     private final ShopContext shop;
 
     public PartsPageController(PartService parts, PartUsageService usage,
+                               PartGroupService groups,
                                NavRegistry nav, ShopContext shop) {
         this.parts = parts;
         this.usage = usage;
+        this.groups = groups;
         this.nav = nav;
         this.shop = shop;
     }
@@ -219,6 +222,57 @@ public class PartsPageController {
         } catch (NumberFormatException e) {
             throw new ErrsException.Validation("invalid number: " + v);
         }
+    }
+
+    // ---- ABCD bulk price update (legacy frmPartsUpdateABCD) ----
+
+    @GetMapping("/parts/price-update")
+    public String priceUpdate(@RequestParam(required = false) Long vendor,
+                              @RequestParam(required = false) String group,
+                              Model model) {
+        shell(model);
+        model.addAttribute("rows", parts.abcdRows(vendor, group));
+        model.addAttribute("vendors", parts.vendorOptions());
+        model.addAttribute("groups", groups.list(null));
+        model.addAttribute("vendor", vendor == null ? "" : vendor);
+        model.addAttribute("group", group == null ? "" : group);
+        model.addAttribute("title", "Parts Price Update");
+        return "internal/pages/parts/price-update";
+    }
+
+    @PostMapping("/parts/price-update")
+    public String runPriceUpdate(
+            @RequestParam Map<String, String> form,
+            @RequestParam(name = "partIds", required = false)
+                    List<Long> partIds,
+            org.springframework.web.servlet.mvc.support.RedirectAttributes ra) {
+        // legacy guards (corpus): per-tier "You must first enter a
+        // percent increase for PriceX."
+        BigDecimal[] percents = new BigDecimal[4];
+        String[] codes = {"A", "B", "C", "D"};
+        for (int i = 0; i < codes.length; i++) {
+            String s = form.get("percent" + codes[i]);
+            if (s == null || s.trim().isEmpty()) {
+                throw new ErrsException.Validation(
+                        "You must first enter a percent increase for Price"
+                        + codes[i] + ".");
+            }
+            try {
+                percents[i] = new BigDecimal(s.trim());
+            } catch (NumberFormatException e) {
+                throw new ErrsException.Validation(
+                        "percent for Price" + codes[i] + " must be numeric");
+            }
+        }
+        int n = parts.bulkPriceUpdate(partIds, percents);
+        ra.addFlashAttribute("updated", n);
+        if (form.get("vendor") != null && !form.get("vendor").isBlank()) {
+            ra.addAttribute("vendor", form.get("vendor"));
+        }
+        if (form.get("group") != null && !form.get("group").isBlank()) {
+            ra.addAttribute("group", form.get("group"));
+        }
+        return "redirect:/parts/price-update";
     }
 
     private void shell(Model model) {
