@@ -77,7 +77,8 @@ public class CannedJobsService {
                     + " l.line_kind, l.description, l.quantity,"
                     + " l.unit_price_override,"
                     + " COALESCE(p.part_number, '') AS part_number,"
-                    + " COALESCE(lc.code, '') AS labor_code"
+                    + " COALESCE(lc.code, '') AS labor_code,"
+                    + " l.part_id, l.labor_code_id"
                     + " FROM canned_job_lines l"
                     + " LEFT JOIN parts p ON p.part_id = l.part_id"
                     + " LEFT JOIN labor_codes lc"
@@ -94,6 +95,8 @@ public class CannedJobsService {
                         m.put("priceOverride", rs.getBigDecimal(6));
                         m.put("partNumber", rs.getString(7));
                         m.put("laborCode", rs.getString(8));
+                        m.put("partId", rs.getObject(9));
+                        m.put("laborCodeId", rs.getObject(10));
                         return m;
                     }, cannedJobId));
             return head;
@@ -229,6 +232,41 @@ public class CannedJobsService {
                                         line.get("priceOverride"),
                         null, null, null, null, false, false);
             }
+        }
+    }
+
+    /** Legacy frmCannedSelectQE: copy a canned job's lines onto a
+     *  quick estimate (same line mapping as copyToWorkOrder). */
+    public void copyToEstimate(long cannedJobId, long estimateId) {
+        var job = detail(cannedJobId);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> lines =
+                (List<Map<String, Object>>) job.get("lines");
+        if (lines == null || lines.isEmpty()) {
+            throw new ErrsException.Validation(
+                    "canned job has no lines");
+        }
+        for (Map<String, Object> line : lines) {
+            String kind = (String) line.get("kind");
+            Long partId = ((Number) line.get("partId")) == null
+                    ? null
+                    : ((Number) line.get("partId")).longValue();
+            Long laborCodeId =
+                    ((Number) line.get("laborCodeId")) == null
+                            ? null
+                            : ((Number) line.get("laborCodeId"))
+                                    .longValue();
+            engines.engine().estimates().addLine(estimateId,
+                    new net.errs.engine.estimate.EstimateService.Line(
+                            "labor".equals(kind) ? "labor" : "part",
+                            partId, laborCodeId,
+                            (String) line.get("description"),
+                            (java.math.BigDecimal) line.get("quantity"),
+                            line.get("priceOverride") == null
+                                    ? new java.math.BigDecimal("0")
+                                    : (java.math.BigDecimal)
+                                            line.get("priceOverride"),
+                            false));
         }
     }
 }

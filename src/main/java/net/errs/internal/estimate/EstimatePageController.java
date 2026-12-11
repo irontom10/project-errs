@@ -24,16 +24,19 @@ public class EstimatePageController implements NavMenuContributor {
     private final net.errs.internal.workorder.WorkOrderViewService wos;
     private final net.errs.internal.labor.LaborService labor;
     private final EngineHolder engines;
+    private final net.errs.internal.canned.CannedJobsService canned;
 
     public EstimatePageController(EstimateViewService view,
                                   net.errs.internal.workorder
                                           .WorkOrderViewService wos,
                                   net.errs.internal.labor.LaborService labor,
-                                  EngineHolder engines) {
+                                  EngineHolder engines,
+                                  net.errs.internal.canned.CannedJobsService canned) {
         this.view = view;
         this.wos = wos;
         this.labor = labor;
         this.engines = engines;
+        this.canned = canned;
     }
 
     @Override
@@ -105,8 +108,18 @@ public class EstimatePageController implements NavMenuContributor {
         // labor-type picker on the QE line form (engine addLine has
         // always accepted laborCodeId — the form never exposed it)
         model.addAttribute("laborCodes", labor.allCodes());
+        // legacy frmCannedSelectQE: canned job picker on the QE detail
+        model.addAttribute("cannedJobs", canned.list("", 100));
         model.addAttribute("title", "Estimate " + id);
         return "internal/pages/estimate/detail";
+    }
+
+    // legacy frmCannedSelectQE: apply a canned job to this estimate
+    @PostMapping("/estimates/{id}/canned")
+    public String applyCanned(@PathVariable long id,
+                              @RequestParam long cannedJobId) {
+        canned.copyToEstimate(cannedJobId, id);
+        return "redirect:/estimates/" + id;
     }
 
     @PostMapping("/estimates/{id}/lines")
