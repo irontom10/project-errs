@@ -200,6 +200,10 @@
               <span th:text="${customer}">c</span></div>
             <div class="row"><span class="k">Company</span>
               <span th:text="${company}">co</span></div>
+            <div class="row"><span class="k">PO #</span>
+              <span th:text="${purchase_order_reference} ?: ''">p</span></div>
+            <!-- legacy Address / city-state-zip / Pager have no ERRS
+                 customers columns (kb/13 schema-less delta) -->
           </div>
           <div id="wo-lines" data-section="parts">
             <div class="a2k-tabbar">
@@ -322,7 +326,8 @@
             <div class="row"><span class="k">Work</span></div>
             <div class="a2k-datedbox"></div>
             <div class="row"><span class="k">Required</span></div>
-            <div class="a2k-datedbox"></div>
+            <div class="a2k-datedbox"
+                 th:text="${required_at} ?: ''">r</div>
           </div>
         </div>
         <!-- right column: vehicle, problems, canned code, recs, totals -->
