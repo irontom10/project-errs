@@ -28,7 +28,8 @@ public class CustomerService {
     public record CustomerRow(long id, String kind, String company,
                               String first, String last, String since,
                               String creditLimit, boolean taxExempt,
-                              String taxRef, String notes) {}
+                              String taxRef, String notes,
+                              String internalComments) {}
 
     public List<CustomerRow> list(String q, int page, int size) {
         String like = "%" + (q == null ? "" : q.trim()) + "%";
@@ -39,7 +40,8 @@ public class CustomerService {
                     + " COALESCE(last_name, ''), COALESCE(customer_since, ''),"
                     + " COALESCE(credit_limit, ''), tax_exempt,"
                     + " COALESCE(tax_exemption_reference, ''),"
-                    + " COALESCE(notes, '') FROM customers"
+                    + " COALESCE(notes, ''), COALESCE(internal_comments, '')"
+                    + " FROM customers"
                     + " WHERE deleted_at IS NULL"
                     + " AND (company_name LIKE ? OR last_name LIKE ?"
                     + " OR first_name LIKE ?) ORDER BY customer_id DESC"
@@ -48,7 +50,8 @@ public class CustomerService {
                             rs.getString(3), rs.getString(4),
                             rs.getString(5), rs.getString(6),
                             rs.getString(7), rs.getBoolean(8),
-                            rs.getString(9), rs.getString(10)),
+                            rs.getString(9), rs.getString(10),
+                            rs.getString(11)),
                     like, like, like, size, page * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer list failed", e);
@@ -77,13 +80,15 @@ public class CustomerService {
                     + " COALESCE(last_name, ''), COALESCE(customer_since, ''),"
                     + " COALESCE(credit_limit, ''), tax_exempt,"
                     + " COALESCE(tax_exemption_reference, ''),"
-                    + " COALESCE(notes, '') FROM customers"
+                    + " COALESCE(notes, ''), COALESCE(internal_comments, '')"
+                    + " FROM customers"
                     + " WHERE customer_id = ? AND deleted_at IS NULL",
                     rs -> new CustomerRow(rs.getLong(1), rs.getString(2),
                             rs.getString(3), rs.getString(4),
                             rs.getString(5), rs.getString(6),
                             rs.getString(7), rs.getBoolean(8),
-                            rs.getString(9), rs.getString(10)), id);
+                            rs.getString(9), rs.getString(10),
+                            rs.getString(11)), id);
             if (row == null) {
                 throw new ErrsException.Validation(
                         "customer not found: " + id);
@@ -101,15 +106,17 @@ public class CustomerService {
             return EngineDb.insertReturnKey(c,
                     "INSERT INTO customers (customer_kind, company_name,"
                     + " first_name, last_name, customer_since, credit_limit,"
-                    + " tax_exempt, tax_exemption_reference, notes)"
-                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    + " tax_exempt, tax_exemption_reference, notes,"
+                    + " internal_comments)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     f.getOrDefault("customerKind", "business"),
                     blank(f.get("companyName")), blank(f.get("firstName")),
                     blank(f.get("lastName")), date(f.get("customerSince")),
                     decimal(f.get("creditLimit")),
                     Boolean.parseBoolean(f.get("taxExempt")),
                     blank(f.get("taxExemptionReference")),
-                    blank(f.get("notes")));
+                    blank(f.get("notes")),
+                    blank(f.get("internalComments")));
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer insert failed", e);
         }
@@ -123,7 +130,8 @@ public class CustomerService {
                     "UPDATE customers SET customer_kind = ?,"
                     + " company_name = ?, first_name = ?, last_name = ?,"
                     + " customer_since = ?, credit_limit = ?, tax_exempt = ?,"
-                    + " tax_exemption_reference = ?, notes = ?"
+                    + " tax_exemption_reference = ?, notes = ?,"
+                    + " internal_comments = ?"
                     + " WHERE customer_id = ?",
                     f.getOrDefault("customerKind", "business"),
                     blank(f.get("companyName")), blank(f.get("firstName")),
@@ -131,7 +139,8 @@ public class CustomerService {
                     decimal(f.get("creditLimit")),
                     Boolean.parseBoolean(f.get("taxExempt")),
                     blank(f.get("taxExemptionReference")),
-                    blank(f.get("notes")), id);
+                    blank(f.get("notes")),
+                    blank(f.get("internalComments")), id);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer update failed", e);
         }

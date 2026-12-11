@@ -51,6 +51,17 @@ python3 tools/import_reminders.py <path-to-snap20.mdb> --shop-id 363
 # Expected for the HIST snapshot: +5 plans (1 legacy type skipped: no
 # positive interval, ck_maintenance_has_interval), +11 instances, +6
 # internal notes, +22 external_record_links.
+
+# 6. Customer internal comments (migration 004 + one-off backfill)
+#    Legacy tblCustomers.InternalComments (141/805 shop rows) previously
+#    landed in customers.notes (undocumented mapping). Migration 004 adds
+#    customers.internal_comments; the backfill sets it from the MDB export
+#    (LF-normalized) and clears notes only where it still equals the legacy
+#    value (ERRS-native note edits are preserved).
+mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/customer-comments-migration-004.sql
+cd ~/git/autos2000
+python3 tools/backfill_customer_comments.py <path-to-snap20.mdb>
+# Expected: linked=596 comments-set=141; on a fresh import notes-cleared=141.
 ```
 
 The importer is self-verifying (per-table checksums, snapshot sha256 recorded,

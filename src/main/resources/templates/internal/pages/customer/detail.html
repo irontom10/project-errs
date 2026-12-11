@@ -58,6 +58,10 @@
           <label class="a2k-label">Notes</label>
           <textarea class="a2k-textarea wide"
                     name="notes" th:text="${customer.notes}"></textarea>
+          <label class="a2k-label">Internal Comments</label>
+          <textarea class="a2k-textarea wide"
+                    name="internalComments"
+                    th:text="${customer.internalComments}"></textarea>
           <span></span>
           <button class="a2k-btn" type="submit">Save</button>
         </form>
