@@ -80,6 +80,18 @@
         <span class="a2k-heading-blue" th:text="${totals.grandTotal}">0.00</span>
       </div>
 
+      <div class="a2k-plain" style="text-align:right;"
+           th:if="${invoice != null}">
+        <span class="a2k-label"> Invoice:</span>
+        <span th:text="${invoice.number}">10118</span>
+        <span class="a2k-label"> Status:</span>
+        <span th:text="${invoice.status}">paid</span>
+        <span class="a2k-label"> Invoice Total:</span>
+        <span th:text="${invoice.total}">0.00</span>
+        <span class="a2k-label"> Balance:</span>
+        <span th:text="${invoice.balance}">0.00</span>
+      </div>
+
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
           <thead><tr><th>#</th><th>Labor</th><th>Hours</th><th>Rate</th>

@@ -92,6 +92,39 @@ public class WorkOrderViewService {
                 rs.getString(7), null);
     }
 
+    /** Latest invoice + allocated payments + balance (legacy
+     *  frmWOClosedBalanceSub: closed-WO balance view). Null when the WO
+     *  has no invoice yet. */
+    public Map<String, Object> invoiceSummary(long woId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> inv = EngineDb.querySingle(conn,
+                    "SELECT i.invoice_id, i.invoice_number, i.status,"
+                    + " i.total_amount FROM invoices i"
+                    + " WHERE i.work_order_id = ?"
+                    + " ORDER BY i.invoice_id DESC LIMIT 1",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("number", rs.getString(2));
+                        m.put("status", rs.getString(3));
+                        m.put("total", rs.getBigDecimal(4));
+                        return m;
+                    }, woId);
+            if (inv == null) {
+                return null;
+            }
+            java.math.BigDecimal allocated = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(a.amount), 0) FROM"
+                    + " customer_payment_allocations a"
+                    + " WHERE a.invoice_id = ?",
+                    rs -> rs.getBigDecimal(1), inv.get("id"));
+            inv.put("balance",
+                    ((java.math.BigDecimal) inv.get("total"))
+                            .subtract(allocated));
+            return inv;
+        });
+    }
+
     public Map<String, Object> detail(long woId) {
         return engines.engine().readTx(conn -> {
             Map<String, Object> head = EngineDb.querySingle(conn,
