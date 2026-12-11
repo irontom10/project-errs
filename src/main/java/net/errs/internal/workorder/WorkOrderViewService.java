@@ -399,7 +399,8 @@ public class WorkOrderViewService {
             return EngineDb.queryList(conn,
                     "SELECT a.asset_id, COALESCE(a.unit_number, ''),"
                     + " COALESCE(a.vin, ''), COALESCE(a.manufacturer, ''),"
-                    + " COALESCE(a.model, '') FROM assets a"
+                    + " COALESCE(a.model, '')"
+                    + " , COALESCE(a.license_plate, '') FROM assets a"
                     + " JOIN asset_customer_links l"
                     + " ON l.asset_id = a.asset_id"
                     + " WHERE a.deleted_at IS NULL AND l.customer_id = ?"
@@ -412,6 +413,7 @@ public class WorkOrderViewService {
                         m.put("vin", rs.getString(3));
                         m.put("make", rs.getString(4));
                         m.put("model", rs.getString(5));
+                        m.put("license", rs.getString(6));
                         return m;
                     }, customerId);
         } catch (SQLException e) {

@@ -107,22 +107,50 @@
       <div th:if="${customerId != null}">
         <div class="a2k-maroon-band">New Work Order</div>
         <div class="a2k-plain">
-          <form method="post" action="/workorders" class="a2k-fieldrow">
+          <form method="post" action="/workorders">
             <input type="hidden" name="customerId" th:value="${customerId}"/>
+            <!-- legacy Select Vehicle dialog (vm/shots/wodetail2.png):
+                 maroon toolbar Add Vehicle + Odometer box and the
+                 Available Vehicle's yellow grid -->
+            <div class="a2k-toolbar">
+              <a class="a2k-tbbtn" href="/vehicles" title="add a vehicle">
+                <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="#4a7ab5"/><path d="M12 7 V17 M7 12 H17" stroke="#fff" stroke-width="2"/></svg>
+                <span class="cap">Add<br>Vehicle</span>
+              </a>
+              <span style="margin-left:auto; display:flex; gap:4px;
+                         align-items:center;">
+                <span class="a2k-label">Odometer</span>
+                <input class="a2k-input" style="width:90px" name="odometerIn"
+                       title="odometer at vehicle selection (legacy
+                       Select Vehicle dialog, vm/shots/odo.png)"/>
+              </span>
+            </div>
+            <div class="a2k-gridwrap">
+              <table class="a2k-grid" id="veh-grid">
+                <thead>
+                  <tr><th>Vehicles</th><th>License</th><th>Vin</th>
+                    <th>Vehicle Tag ID</th></tr>
+                </thead>
+                <tbody>
+                  <tr th:each="v : ${vehicles}" th:data-asset="${v.id}">
+                    <td th:text="${v.unit} + ' ' + ${v.make} + ' '
+                                 + ${v.model}">v</td>
+                    <td th:text="${v.license}">l</td>
+                    <td th:text="${v.vin}">v</td>
+                    <td th:text="${v.id}">id</td>
+                  </tr>
+                  <tr th:if="${#lists.isEmpty(vehicles)}">
+                    <td colspan="4" class="a2k-center">No vehicles on
+                      file.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <input type="hidden" name="assetId" id="veh-hidden"/>
+            <div class="a2k-fieldrow">
             <label class="a2k-label">WO number</label>
             <input class="a2k-input" name="woNumber"
                    th:value="${nextNumber}"/>
-            <label class="a2k-label">Vehicle</label>
-            <select class="a2k-select" name="assetId">
-              <option value="">(none)</option>
-              <option th:each="v : ${vehicles}" th:value="${v.id}"
-                      th:text="${v.unit} + ' ' + ${v.make} + ' ' + ${v.model}">
-              </option>
-            </select>
-            <label class="a2k-label">Odometer</label>
-            <input class="a2k-input" style="width:90px" name="odometerIn"
-                   title="odometer at vehicle selection (legacy Select
-                   Vehicle dialog, vm/shots/odo.png)"/>
             <label class="a2k-label">Technician</label>
             <select class="a2k-select" name="employeeId">
               <option value="">(unassigned)</option>
@@ -140,8 +168,24 @@
             <textarea class="a2k-textarea wide" name="complaint"></textarea>
             <span></span>
             <button class="a2k-btn" type="submit">Create Work Order</button>
+            </div>
           </form>
         </div>
+        <script>
+          (function () {
+            var rows = document.querySelectorAll(
+              '#veh-grid tbody tr[data-asset]');
+            var hid = document.getElementById('veh-hidden');
+            rows.forEach(function (r) {
+              r.style.cursor = 'pointer';
+              r.addEventListener('click', function () {
+                rows.forEach(function (o) { o.classList.remove('sel'); });
+                r.classList.add('sel');
+                if (hid) hid.value = r.getAttribute('data-asset');
+              });
+            });
+          })();
+        </script>
       </div>
     </div>
   </div>
