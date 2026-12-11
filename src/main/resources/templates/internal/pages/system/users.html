@@ -51,13 +51,13 @@
              th:text="'Permissions: ' + ${u.username}">Permissions</div>
         <form method="post"
               th:action="@{/system/users/{id}/permissions(id=${u.id})}"
-              class="a2k-fieldrow">
-          <label style="color:#e8e8e8;">
+              class="a2k-permrow">
+          <label>
             <input type="checkbox" name="unrestricted"
                    th:checked="${perms.get(u.id) == null}"/>
             Unrestricted (all modules — legacy Owner)
           </label>
-          <span th:each="m : ${modules}" style="color:#e8e8e8; white-space:nowrap;">
+          <span th:each="m : ${modules}" style="white-space:nowrap;">
             <input type="checkbox" name="modules" th:value="${m}"
                    th:checked="${perms.get(u.id) != null and perms.get(u.id).contains(m)}"/>
             <span th:text="${m}">m</span>

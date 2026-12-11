@@ -24,8 +24,8 @@
         <a class="a2k-toolbtn" th:href="@{/api/v1/reports/{id}/csv(id=${reportId})}">CSV Export</a>
       </div>
       
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
+      <div class="a2k-gridwrap-light">
+        <table class="a2k-grid a2k-grid-light">
           <thead>
             <tr>
               <th th:each="col : ${result.metadata.columns}" th:text="${col.label}">Col</th>
