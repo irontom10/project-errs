@@ -219,10 +219,12 @@ public class CannedJobsService {
                                         line.get("priceOverride"),
                         false, null, null, false);
             } else {
+                // WO copy keeps description-only lines (no catalog
+                // partId): legacy canned copy does not drive the
+                // on-hand policy; inventory movement happens at
+                // pick/issue time (kb/06).
                 engines.engine().workOrders().addPart(woId,
-                        line.get("partId") == null ? null
-                                : Long.valueOf(
-                                        String.valueOf(line.get("partId"))),
+                        null,
                         null,
                         (String) line.get("description"),
                         (java.math.BigDecimal) line.get("quantity"),
