@@ -23,13 +23,16 @@ public class WorkOrderPageController implements NavMenuContributor {
     private final WorkOrderViewService view;
     private final EngineHolder engines;
     private final net.errs.common.web.ShopContext shop;
+    private final net.errs.internal.canned.CannedJobsService canned;
 
     public WorkOrderPageController(WorkOrderViewService view,
                                    EngineHolder engines,
-                                   net.errs.common.web.ShopContext shop) {
+                                   net.errs.common.web.ShopContext shop,
+                                   net.errs.internal.canned.CannedJobsService canned) {
         this.view = view;
         this.engines = engines;
         this.shop = shop;
+        this.canned = canned;
     }
 
     @Override
@@ -180,12 +183,22 @@ public class WorkOrderPageController implements NavMenuContributor {
         // partCatalog feeds the datalist picker; "parts" stays the WO's
         // own parts lines (detail()) — the template iterates both.
         model.addAttribute("partCatalog", view.partSearch("", 20));
+        // legacy frmCannedSearchWO: per-WO canned job apply
+        model.addAttribute("cannedJobs", canned.list("", 100));
         Object cid = model.asMap().get("customerId");
         model.addAttribute("vehicles", cid == null
                 ? List.<Map<String, Object>>of()
                 : view.vehiclesOf(((Number) cid).longValue()));
         model.addAttribute("title", "Work Order " + id);
         return "internal/pages/workorder/detail";
+    }
+
+    // legacy frmCannedSearchWO: apply a canned job to this WO
+    @PostMapping("/workorders/{id}/canned")
+    public String applyCanned(@PathVariable long id,
+                              @RequestParam long cannedJobId) {
+        canned.copyToWorkOrder(cannedJobId, id);
+        return "redirect:/workorders/" + id;
     }
 
     @GetMapping("/workorders/{id}/parts")
