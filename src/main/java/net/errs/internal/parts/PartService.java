@@ -136,6 +136,131 @@ public class PartService {
         });
     }
 
+    /** One legacy frmPartsSearch result row (vm/shots/partadded.png):
+     * datasheet columns plus the detail-panel fields. */
+    public record SearchRow(long partId, String partNumber,
+            String description, String group, String vendor,
+            BigDecimal retailA, BigDecimal retailB, BigDecimal retailC,
+            BigDecimal retailD, BigDecimal unitCost, BigDecimal hazard,
+            BigDecimal fet, BigDecimal coreDep, String sku,
+            String alternateNumber, String alternateSku, String tireSize,
+            BigDecimal onHand, BigDecimal onOrder, BigDecimal minQty) {}
+
+    /** Legacy Part Search field set. Empty/missing guards are disabled;
+     * beginsWith switches the Part Number field to a prefix match.
+     * Year/Make/Model have no ERRS schema source (kb/13 delta) and are
+     * ignored here. */
+    public List<SearchRow> search(Map<String, String> f,
+                                  boolean beginsWith) {
+        List<LevelRow> levels = priceLevels();
+        long a = levelId(levels, "A"), b = levelId(levels, "B"),
+             c = levelId(levels, "C"), d = levelId(levels, "D");
+        String q = pat(f.get("q"), false);
+        String pn = pat(f.get("partNumber"), beginsWith);
+        String an = pat(f.get("alternateNumber"), false);
+        String sku = pat(f.get("partSku"), false);
+        String as = pat(f.get("alternateSku"), false);
+        String de = pat(f.get("description"), false);
+        String ts = pat(f.get("tireSize"), false);
+        String gr = f.get("groupId") == null ? "" : f.get("groupId").trim();
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT p.part_id, p.part_number, p.description,"
+                + " COALESCE(g.description, ''),"
+                + " COALESCE((SELECT v.name FROM vendor_parts vp"
+                + " JOIN vendors v ON v.vendor_id = vp.vendor_id"
+                + " WHERE vp.part_id = p.part_id LIMIT 1), ''),"
+                + " COALESCE((SELECT pp.unit_price FROM part_prices pp"
+                + " WHERE pp.part_id = p.part_id"
+                + " AND pp.price_level_id = " + a + "), 0),"
+                + " COALESCE((SELECT pp.unit_price FROM part_prices pp"
+                + " WHERE pp.part_id = p.part_id"
+                + " AND pp.price_level_id = " + b + "), 0),"
+                + " COALESCE((SELECT pp.unit_price FROM part_prices pp"
+                + " WHERE pp.part_id = p.part_id"
+                + " AND pp.price_level_id = " + c + "), 0),"
+                + " COALESCE((SELECT pp.unit_price FROM part_prices pp"
+                + " WHERE pp.part_id = p.part_id"
+                + " AND pp.price_level_id = " + d + "), 0),"
+                + " COALESCE((SELECT vp.last_unit_cost FROM vendor_parts vp"
+                + " WHERE vp.part_id = p.part_id LIMIT 1), 0),"
+                + " p.hazardous_charge, p.federal_excise_tax,"
+                + " p.core_charge, COALESCE(p.sku, ''),"
+                + " COALESCE((SELECT al.alternate_number FROM part_aliases"
+                + " al WHERE al.part_id = p.part_id"
+                + " AND al.alias_kind = 'alternate' LIMIT 1), ''),"
+                + " COALESCE((SELECT al.alternate_number FROM part_aliases"
+                + " al WHERE al.part_id = p.part_id"
+                + " AND al.alias_kind = 'sku' LIMIT 1), ''),"
+                + " COALESCE(p.tire_size, ''),"
+                + " (SELECT COALESCE(SUM(m.quantity_change), 0)"
+                + " FROM inventory_movements m"
+                + " JOIN stock_locations sl"
+                + " ON sl.stock_location_id = m.stock_location_id"
+                + " WHERE m.part_id = p.part_id AND sl.shop_id = ?),"
+                + " (SELECT COALESCE(SUM(l.quantity_ordered), 0)"
+                + " FROM purchase_order_lines l"
+                + " JOIN purchase_orders po"
+                + " ON po.purchase_order_id = l.purchase_order_id"
+                + " WHERE l.part_id = p.part_id"
+                + " AND po.status = 'ordered'),"
+                + " p.minimum_quantity"
+                + " FROM parts p"
+                + " LEFT JOIN part_groups g ON g.group_id = p.group_id"
+                + " AND g.shop_id = ?"
+                + " WHERE (? = '' OR p.part_number LIKE ?"
+                + " OR p.description LIKE ?)"
+                + " AND (? = '' OR p.part_number LIKE ?)"
+                + " AND (? = '' OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alias_kind = 'alternate'"
+                + " AND al.alternate_number LIKE ?))"
+                + " AND (? = '' OR p.sku LIKE ?)"
+                + " AND (? = '' OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alias_kind = 'sku'"
+                + " AND al.alternate_number LIKE ?))"
+                + " AND (? = '' OR p.description LIKE ?)"
+                + " AND (? = '' OR p.tire_size LIKE ?)"
+                + " AND (? = '' OR p.group_id = ?)"
+                + " ORDER BY p.part_number LIMIT 500",
+                rs -> new SearchRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getBigDecimal(6),
+                        rs.getBigDecimal(7), rs.getBigDecimal(8),
+                        rs.getBigDecimal(9), rs.getBigDecimal(10),
+                        rs.getBigDecimal(11), rs.getBigDecimal(12),
+                        rs.getBigDecimal(13), rs.getString(14),
+                        rs.getString(15), rs.getString(16),
+                        rs.getString(17), rs.getBigDecimal(18),
+                        rs.getBigDecimal(19), rs.getBigDecimal(20)),
+                shopId, shopId,
+                q, q, q,
+                pn, pn,
+                an, an,
+                sku, sku,
+                as, as,
+                de, de,
+                ts, ts,
+                gr, gr));
+    }
+
+    private static long levelId(List<LevelRow> levels, String code) {
+        for (LevelRow lv : levels) {
+            if (lv.code().equals(code)) {
+                return lv.priceLevelId();
+            }
+        }
+        return 0;
+    }
+
+    private static String pat(String v, boolean prefix) {
+        String t = v == null ? "" : v.trim();
+        if (t.isEmpty()) {
+            return "";
+        }
+        return prefix ? t + "%" : "%" + t + "%";
+    }
+
     private static final String ON_HAND_SHOP =
             "(SELECT COALESCE(SUM(m.quantity_change), 0)"
             + " FROM inventory_movements m JOIN stock_locations sl"

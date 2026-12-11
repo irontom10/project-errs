@@ -39,15 +39,19 @@ public class PartsPageController {
         this.shop = shop;
     }
 
+    /** Legacy Part Search window (vm/shots/partsearch.png): the field
+     * grid filters server-side; q remains as a generic fallback used by
+     * the E2E suites. */
     @GetMapping("/parts")
-    public String list(@RequestParam(required = false) String q,
-                       @RequestParam(defaultValue = "1") int page,
-                       @RequestParam(defaultValue = "50") int size,
+    public String list(@RequestParam java.util.Map<String, String> form,
                        Model model) {
         shell(model);
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("page", parts.list(q, page, size));
+        boolean beginsWith = "on".equals(form.get("beginsWith"));
+        model.addAttribute("rows", parts.search(form, beginsWith));
+        model.addAttribute("groups", groups.list(""));
         model.addAttribute("levels", parts.priceLevels());
+        model.addAttribute("form", form);
+        model.addAttribute("beginsWith", beginsWith);
         return "internal/pages/parts/list";
     }
 
