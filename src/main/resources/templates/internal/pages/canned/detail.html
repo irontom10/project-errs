@@ -16,6 +16,14 @@
         <span th:text="${manufacturer}">m</span>
         <span class="a2k-label">Model:</span>
         <span th:text="${model}">mo</span>
+        <!-- legacy frmCannedListSubDelete: soft-delete this job -->
+        <form method="post" action="/canned/delete"
+              style="display:inline; margin-left:auto;">
+          <input type="hidden" name="cannedJobId" th:value="${id}"/>
+          <button class="a2k-toolbtn" type="submit"
+                  onclick="return confirm('Delete this canned job?');">
+            Delete</button>
+        </form>
       </div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">

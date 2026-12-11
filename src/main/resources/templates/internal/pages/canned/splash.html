@@ -33,9 +33,20 @@
           <a class="a2k-mainmenu-item" href="/canned/new">Add Canned Job</a>
           <a class="a2k-mainmenu-item" href="/canned/list">Find a Canned Job</a>
           <a class="a2k-mainmenu-item" href="/canned/list">Canned Job List</a>
-          <span class="a2k-mainmenu-item disabled"
-                title="legacy delete-a-canned-job surface has no ERRS
-                counterpart (kb/13 delta)">Delete a Canned Job</span>
+          <!-- legacy frmCannedListDelete: soft-delete picker -->
+          <form method="post" action="/canned/delete"
+                style="display:flex; gap:4px; align-items:center;">
+            <select class="a2k-select" style="width:180px"
+                    name="cannedJobId" required>
+              <option value="">(canned job)</option>
+              <option th:each="j : ${jobs}" th:value="${j.id}"
+                      th:text="${j.code} + ' ' + ${j.name}">cj</option>
+            </select>
+            <button class="a2k-mainmenu-item" type="submit"
+                    style="border:0; background:none; color:inherit;
+                           font:inherit; cursor:pointer;">
+              Delete a Canned Job</button>
+          </form>
           <div style="margin-top:70px;">
             <a class="a2k-mainmenu-item" href="/">Return to Main Menu</a>
             <a class="a2k-mainmenu-item" href="/workorders">Return to Work Orders Menu</a>

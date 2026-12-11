@@ -44,6 +44,8 @@ public class CannedJobsPageController implements NavMenuContributor {
                         ? "dev" : String.valueOf(
                                 session.getAttribute("errs.user")));
         model.addAttribute("shopPhone", shop.phone());
+        // legacy frmCannedListDelete: pick a job to soft-delete
+        model.addAttribute("jobs", canned.list("", 200));
         model.addAttribute("title", "Canned Jobs Maintenance");
         return "internal/pages/canned/splash";
     }
@@ -82,6 +84,13 @@ public class CannedJobsPageController implements NavMenuContributor {
                           @RequestParam Map<String, String> form) {
         canned.addLine(id, form);
         return "redirect:/canned/" + id;
+    }
+
+    // legacy frmCannedListDelete / frmCannedListSubDelete: soft-delete
+    @PostMapping("/canned/delete")
+    public String delete(@RequestParam long cannedJobId) {
+        canned.deactivate(cannedJobId);
+        return "redirect:/canned";
     }
 
     @PostMapping("/canned/{id}/copy-to-wo")

@@ -118,6 +118,18 @@ public class CannedJobsService {
         });
     }
 
+    /** Legacy frmCannedListDelete: soft-delete a canned job
+     *  (schema's active flag; list()/pickers filter active=TRUE). */
+    public void deactivate(long cannedJobId) {
+        try (Connection conn = ds.getConnection()) {
+            EngineDb.exec(conn, "UPDATE canned_jobs SET active = FALSE"
+                    + " WHERE canned_job_id = ?", cannedJobId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant(
+                    "canned deactivate failed", e);
+        }
+    }
+
     /** Create or update canned job. */
     public long saveCannedJob(Map<String, String> form) {
         String name = form.get("name");
