@@ -255,6 +255,65 @@ html, body {
   border: 1px outset var(--a2k-chrome-light);
   color: var(--a2k-black);
 }
+/* frmWODetail tab bars (Work Order Parts / Parts Search / ...) */
+.a2k-tabbar { display: flex; gap: 2px; background: var(--a2k-body); }
+.a2k-tab {
+  background: var(--a2k-chrome);
+  border: 1px outset var(--a2k-chrome-light);
+  border-bottom: 0;
+  font: inherit;
+  font-size: 11px;
+  color: var(--a2k-black);
+  padding: 2px 8px;
+  cursor: default;
+  text-decoration: none;
+}
+.a2k-tab.open { background: var(--a2k-white); font-weight: bold; }
+.a2k-tab.off { color: #808080; }
+/* two-pair panel row (Trans | Lic, Engine | VIN, ...) */
+.a2k-panelbox .row4 {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 2px 0;
+  font-size: 12px;
+}
+.a2k-panelbox .row4 .k { font-weight: bold; min-width: 52px; }
+.a2k-statuscombo {
+  background: var(--a2k-sheet-sel);
+  color: var(--a2k-white);
+  font-weight: bold;
+  text-align: center;
+  padding: 2px;
+  border: 1px inset var(--a2k-chrome-dark);
+}
+.a2k-datedbox {
+  background: var(--a2k-sheet-sel);
+  color: var(--a2k-white);
+  text-align: center;
+  padding: 1px;
+  border: 1px inset var(--a2k-chrome-dark);
+  margin: 2px 0;
+  min-height: 14px;
+}
+.a2k-problbox {
+  min-height: 60px;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+/* frmWODetail totals table (green Grand Total cell) */
+.a2k-totals {
+  border-collapse: collapse;
+  width: 100%;
+  background: var(--a2k-white);
+  border: 1px solid var(--a2k-black);
+  font-size: 12px;
+}
+.a2k-totals td {
+  border: 1px solid var(--a2k-chrome-dark);
+  padding: 1px 6px;
+}
+.a2k-totals .grand { background: #00e000; font-weight: bold; }
 .a2k-heading-navy { color: var(--a2k-navy); font-weight: bold; }
 
 .a2k-link { color: var(--a2k-white); text-decoration: underline; cursor: pointer; background: none; border: 0; font: inherit; padding: 0; }
