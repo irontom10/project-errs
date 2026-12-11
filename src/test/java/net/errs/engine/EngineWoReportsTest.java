@@ -473,9 +473,10 @@ class EngineWoReportsTest {
         var byWriter = roTotals.execute(filters(Map.of(
                 "writerId", String.valueOf(emp1Id))));
         assertEquals(2, byWriter.totalCount(), "WO1 + WO2");
-        // date range in the future excludes everything
+        // date range in the future excludes everything (DB-relative:
+        // fixtures use DB NOW(), so the boundary must be DB-relative too)
         var future = new ReportService.ReportParams(
-                LocalDate.now().plusDays(1), null, Map.of(), 0, 100,
+                TestEnv.dbToday().plusDays(1), null, Map.of(), 0, 100,
                 "", "asc");
         assertEquals(0, roTotals.execute(future).totalCount());
     }

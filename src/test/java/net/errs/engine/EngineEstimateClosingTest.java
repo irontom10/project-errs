@@ -94,10 +94,10 @@ class EngineEstimateClosingTest {
         Completion comp = engine.workOrders().complete(wo, true, "CREDIT",
                 "13");
         engine.ar().postPayment(h.customerId(), d("200.00"), "CHECK",
-                java.time.LocalDateTime.now(), "DC-RCT",
+                TestEnv.dbNow(), "DC-RCT",
                 List.of(new net.errs.engine.ar.ArService.Allocation(
                         comp.invoiceId(), d("200.00"))));
-        LocalDate today = LocalDate.now();
+        LocalDate today = TestEnv.dbToday();
         DaySummary s = engine.closing().summarize(today);
         assertEquals(1, s.woCompletedCount());
         assertEquals(0, d("200.00").compareTo(s.woCompletedTotal()));

@@ -296,9 +296,10 @@ class EngineInventoryReportsTest {
     void partHistorySingleRoAndPagination() {
         var r = run(partHistory, Map.of());
         rows(5, r, "part-history");
-        // date-range filter keeps only the two NOW movements.
+        // date-range filter keeps only the two NOW movements (DB-relative:
+        // fixtures use DB NOW(), boundary must be DB-relative too).
         var dated = partHistory.execute(new ReportService.ReportParams(
-                LocalDate.now().minusDays(1), LocalDate.now(),
+                TestEnv.dbToday().minusDays(1), TestEnv.dbToday(),
                 Map.of(), 0, 100, "", "asc"));
         rows(2, dated, "part-history dated");
 

@@ -43,6 +43,42 @@ public final class TestEnv {
         return new DriverManagerDataSource(URL, USER, PASS);
     }
 
+    /**
+     * Server-side current date. Fixtures and engine timestamps use DB
+     * {@code NOW()}; deriving "today" from the DB (not the JVM clock)
+     * keeps date-sensitive tests correct even when the DB container's
+     * timezone differs from the host (e.g. UTC container vs EST host).
+     */
+    public static java.time.LocalDate dbToday() {
+        try (Connection c = dataSource().getConnection();
+             PreparedStatement ps = c.prepareStatement("SELECT CURDATE()");
+             ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                return rs.getDate(1).toLocalDate();
+            }
+            throw new IllegalStateException("CURDATE() returned no row");
+        } catch (Exception e) {
+            throw new IllegalStateException("dbToday() failed", e);
+        }
+    }
+
+    /**
+     * Server-side current timestamp (matches {@code NOW()}-based fixtures
+     * and engine timestamps regardless of JVM/server timezone skew).
+     */
+    public static java.time.LocalDateTime dbNow() {
+        try (Connection c = dataSource().getConnection();
+             PreparedStatement ps = c.prepareStatement("SELECT NOW()");
+             ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                return rs.getTimestamp(1).toLocalDateTime();
+            }
+            throw new IllegalStateException("NOW() returned no row");
+        } catch (Exception e) {
+            throw new IllegalStateException("dbNow() failed", e);
+        }
+    }
+
     public static Env newEnv() {
         return newEnv(NegativePolicy.ALLOW, TaxPolicy.ON_GROSS);
     }
