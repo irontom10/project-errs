@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('AP Sublets')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('AP Sublets')}"></div>
+      <div class="a2k-toolbar">
+        <!-- legacy frmAPWO* chain: WO/sublet transactions from the AP
+             side; find by WO number, description or vendor -->
+        <form method="get" action="/ap/sublets"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Find:</label>
+          <input class="a2k-input" style="width:180px" name="q"
+                 th:value="${q}" placeholder="WO #, description, vendor"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/ap}">AP Detail</a>
+        <span class="a2k-hint"
+              th:text="'page ' + (${page} + 1) + ' of ' + ${pages}">page 1</span>
+        <a class="a2k-toolbtn" th:if="${page > 0}"
+           th:href="@{/ap/sublets(q=${q},page=${page - 1})}">&lt; Prev</a>
+        <a class="a2k-toolbtn" th:if="${page + 1 < pages}"
+           th:href="@{/ap/sublets(q=${q},page=${page + 1})}">Next &gt;</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>Sublet ID</th><th>WO #</th><th>Received</th>
+              <th>Line</th><th>Vendor</th><th>Description</th>
+              <th>Cost</th><th>Sale</th><th>Taxable</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td class="num" th:text="${r.id}">1</td>
+              <td class="num">
+                <a class="a2k-link"
+                   th:href="@{/workorders/{id}(id=${r.workOrderId})}"
+                   th:text="${r.woNumber}">0</a>
+              </td>
+              <td th:text="${r.received}">date</td>
+              <td class="num" th:text="${r.lineNumber}">1</td>
+              <td th:text="${r.vendor}">vendor</td>
+              <td th:text="${r.description}">desc</td>
+              <td class="num" th:text="${r.cost}">0.00</td>
+              <td class="num" th:text="${r.salePrice}">0.00</td>
+              <td th:text="${r.taxable} ? 'Y' : 'N'">N</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="9" class="a2k-center">No sublet lines.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

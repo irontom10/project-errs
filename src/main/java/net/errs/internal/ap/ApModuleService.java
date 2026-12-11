@@ -272,6 +272,68 @@ public class ApModuleService {
         }
     }
 
+    /**
+     * AP-side WO sublet lines (legacy frmAPWO* chain: sublet payables
+     * from the AP perspective). Shop-scoped via the parent work order;
+     * vendor left-joined — legacy tolerated unresolved/missing vendor
+     * refs on sublets.
+     */
+    public List<Map<String, Object>> sublets(String q, int page,
+                                             int size) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c,
+                    "SELECT ws.sublet_id, ws.work_order_id,"
+                    + " w.work_order_number, COALESCE(w.received_at, ''),"
+                    + " ws.line_number, COALESCE(v.name, ''),"
+                    + " ws.description, ws.cost, ws.sale_price,"
+                    + " ws.taxable"
+                    + " FROM work_order_sublets ws"
+                    + " JOIN work_orders w ON w.work_order_id ="
+                    + " ws.work_order_id"
+                    + " LEFT JOIN vendors v ON v.vendor_id = ws.vendor_id"
+                    + " WHERE w.shop_id = ? AND w.deleted_at IS NULL"
+                    + " AND (w.work_order_number LIKE ?"
+                    + " OR ws.description LIKE ? OR v.name LIKE ?)"
+                    + " ORDER BY ws.sublet_id"
+                    + " LIMIT ? OFFSET ?",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("workOrderId", rs.getLong(2));
+                        m.put("woNumber", rs.getString(3));
+                        m.put("received", rs.getString(4));
+                        m.put("lineNumber", rs.getInt(5));
+                        m.put("vendor", rs.getString(6));
+                        m.put("description", rs.getString(7));
+                        m.put("cost", rs.getBigDecimal(8));
+                        m.put("salePrice", rs.getBigDecimal(9));
+                        m.put("taxable", rs.getBoolean(10));
+                        return m;
+                    }, shopId(), like, like, like, size, page * size);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("AP sublet list failed", e);
+        }
+    }
+
+    public long countSublets(String q) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM work_order_sublets ws"
+                    + " JOIN work_orders w ON w.work_order_id ="
+                    + " ws.work_order_id"
+                    + " LEFT JOIN vendors v ON v.vendor_id = ws.vendor_id"
+                    + " WHERE w.shop_id = ? AND w.deleted_at IS NULL"
+                    + " AND (w.work_order_number LIKE ?"
+                    + " OR ws.description LIKE ? OR v.name LIKE ?)",
+                    rs -> rs.getLong(1), shopId(), like, like, like);
+            return n == null ? 0 : n;
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("AP sublet count failed", e);
+        }
+    }
+
     /** Unpaid bills of a vendor with remaining balance (payment form). */
     public List<Map<String, Object>> openBills(long vendorId) {
         vendors.requireExists(vendorId);

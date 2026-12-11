@@ -130,6 +130,22 @@ public class ApPageController {
         return "internal/pages/ap/payments";
     }
 
+    @GetMapping("/ap/sublets")
+    public String sublets(@RequestParam(required = false) String q,
+                          @RequestParam(defaultValue = "0") int page,
+                          Model model) {
+        int size = 25;
+        model.addAttribute("rows", ap.sublets(q, page, size));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("page", page);
+        long total = ap.countSublets(q);
+        model.addAttribute("pages", (total + size - 1) / size);
+        model.addAttribute("title", "AP Sublets");
+        model.addAttribute("userId", "dev");
+        model.addAttribute("shopName", "ERRS");
+        return "internal/pages/ap/sublets";
+    }
+
     @GetMapping("/ap/payments/new")
     public String payForm(@RequestParam(required = false) Long vendorId,
                           Model model) {
