@@ -99,6 +99,21 @@ public class CannedJobsService {
                         m.put("laborCodeId", rs.getObject(10));
                         return m;
                     }, cannedJobId));
+            // legacy frmCannedTotals: total band = sum of
+            // qty * unit_price_override (the only price source the
+            // canned schema carries)
+            java.math.BigDecimal total = java.math.BigDecimal.ZERO;
+            for (Map<String, Object> l : (List<Map<String, Object>>)
+                    head.get("lines")) {
+                java.math.BigDecimal q =
+                        (java.math.BigDecimal) l.get("quantity");
+                java.math.BigDecimal p =
+                        (java.math.BigDecimal) l.get("priceOverride");
+                if (q != null && p != null) {
+                    total = total.add(q.multiply(p));
+                }
+            }
+            head.put("total", total);
             return head;
         });
     }

@@ -37,6 +37,12 @@
           </tbody>
         </table>
       </div>
+      <!-- legacy frmCannedTotals -->
+      <div class="a2k-plain" style="text-align:right;">
+        <span class="a2k-label">TOTAL:</span>
+        <span class="a2k-heading-blue"
+              th:text="${#numbers.formatDecimal(total, 1, 2)}">0.00</span>
+      </div>
       <div class="a2k-plain">
         <div class="a2k-maroon-band">Add line</div>
         <form method="post" th:action="@{/canned/{id}/lines(id=${id})}"
