@@ -125,7 +125,14 @@ public class AccountingPageController implements NavMenuContributor {
 
     @GetMapping("/accounting/aging")
     public String aging(Model model) {
-        model.addAttribute("rows", accounting.aging());
+        List<Map<String, Object>> rows = accounting.aging();
+        int total = rows.size();
+        // legacy aging is a printed report; the ERRS view is bounded so
+        // the page stays renderable (full data via ar-aging reports)
+        if (total > 500) rows = rows.subList(0, 500);
+        model.addAttribute("rows", rows);
+        model.addAttribute("truncated", total > 500);
+        model.addAttribute("totalRows", total);
         model.addAttribute("title", "AR Aging");
         return "internal/pages/accounting/aging";
     }

@@ -28,6 +28,11 @@
           </tbody>
         </table>
       </div>
+      <div th:if="${truncated}" class="a2k-hint-onblack"
+           style="padding:4px 8px;">
+        Showing first 500 of <span th:text="${totalRows}">0</span> open
+        charges — full aging via the ar-aging reports.
+      </div>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
