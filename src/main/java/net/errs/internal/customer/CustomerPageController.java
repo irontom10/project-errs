@@ -75,6 +75,13 @@ public class CustomerPageController implements NavMenuContributor {
         model.addAttribute("balance", readBalance(id));
         model.addAttribute("workOrders", workOrders(id));
         model.addAttribute("payments", payments(id));
+        // legacy dropdown values (tblCustomerTypes / tblSourceofCustomer);
+        // ERRS has no catalog manager — documented delta, kb/13.
+        model.addAttribute("customerTypes", List.of(
+                "Charge Account", "Commercial", "Retail", "Wholesale"));
+        model.addAttribute("customerSources", List.of(
+                "Newspaper Flyer", "Catalog", "Magazine", "Referral",
+                "Walk-In"));
         model.addAttribute("title", "Customer " + id);
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");

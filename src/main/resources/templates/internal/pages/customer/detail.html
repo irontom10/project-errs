@@ -62,6 +62,22 @@
           <textarea class="a2k-textarea wide"
                     name="internalComments"
                     th:text="${customer.internalComments}"></textarea>
+          <label class="a2k-label">Customer Type</label>
+          <select class="a2k-select" name="customerType">
+            <option value=""
+                    th:selected="${customer.customerType == ''}">(none)</option>
+            <option th:each="t : ${customerTypes}" th:value="${t}"
+                    th:text="${t}"
+                    th:selected="${customer.customerType == t}">Retail</option>
+          </select>
+          <label class="a2k-label">Source</label>
+          <select class="a2k-select" name="customerSource">
+            <option value=""
+                    th:selected="${customer.customerSource == ''}">(none)</option>
+            <option th:each="s : ${customerSources}" th:value="${s}"
+                    th:text="${s}"
+                    th:selected="${customer.customerSource == s}">Catalog</option>
+          </select>
           <span></span>
           <button class="a2k-btn" type="submit">Save</button>
         </form>

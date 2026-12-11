@@ -10,22 +10,16 @@ import org.springframework.stereotype.Component;
  * Customer Source report: legacy rptCustSource.
  * Customers grouped by source (referral, ad, etc.).
  *
- * <p>Schema gap (live audit fix): the legacy grouping key
+ * <p>Schema mapping (resolved): the legacy grouping key
  * tblCustomers.SourceID (fk tblSourceofCustomer.SourceOfCustomer —
  * the "Customer Source" dropdown maintained by frmCustomerSource)
- * has NO migrated column — the previous SQL referenced a nonexistent
- * {@code c.customer_source} ("Unknown column in SELECT"). No source
- * data exists anywhere in errs_db_2 (customers.notes is free-text
- * operational notes, verified against HIST), so there is nothing to
- * match it against (the VehicleTargetingReport assets.notes pattern
- * does not apply — notes carry no source values). The closest
- * faithful equivalent implemented here: group by the only migrated
- * customer classification attribute, {@code customers.customer_kind}
- * ('person'/'business'), so the family returns the legacy report
- * shape (source breakdown with counts and spend) instead of failing.
- * If a source column is migrated later, this is the column to
- * re-point. Documented gap — see also cust-type, which maps the
- * legacy TypeID the same way.
+ * migrated via customer-source-type-migration-006 to
+ * {@code customers.customer_source} (HIST backfill: 1 of 596 linked
+ * customers carries a source — "Catalog"; legacy SourceID 0/empty means
+ * unset and is excluded from the grouping, matching rptCustSource
+ * semantics). Earlier revisions grouped by customer_kind as a
+ * placeholder while the column was missing. See also cust-type, which
+ * maps the legacy TypeID the same way.
  *
  * <p>totalSpent is the customer's issued/paid invoice total for the
  * running shop (invoices.shop_id; scalar subquery per customer — no
@@ -99,11 +93,11 @@ public class CustomerSourceReport implements ReportFamily {
         }
 
         String baseQuery = """
-                SELECT t.customerKind AS source,
+                SELECT t.customerSource AS source,
                        COUNT(*) AS customerCount,
                        COALESCE(SUM(t.totalSpent), 0) AS totalSpent
                 FROM (
-                    SELECT c.customer_kind AS customerKind,
+                    SELECT c.customer_source AS customerSource,
                            (SELECT COALESCE(SUM(i.total_amount), 0)
                               FROM invoices i
                              WHERE i.customer_id = c.customer_id
@@ -111,9 +105,11 @@ public class CustomerSourceReport implements ReportFamily {
                                AND i.status IN ('issued', 'paid'))
                                AS totalSpent
                     FROM customers c
-                    WHERE c.deleted_at IS NULL""" + extra + """
+                    WHERE c.deleted_at IS NULL
+                      AND c.customer_source IS NOT NULL
+                      AND c.customer_source <> ''""" + extra + """
                 ) t
-                GROUP BY t.customerKind
+                GROUP BY t.customerSource
                 ORDER BY customerCount DESC, source
                 """;
 

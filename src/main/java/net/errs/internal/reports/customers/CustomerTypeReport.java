@@ -10,15 +10,16 @@ import org.springframework.stereotype.Component;
  * Customer Type report: legacy rptCustType.
  * Customers grouped by type (retail, commercial, etc.).
  *
- * <p>Schema mapping (live audit fix): the legacy tblCustomers.TypeID
- * (fk tblCustomerTypes.TypeDesc, a free-text type list) has NO
- * migrated column — the previous SQL referenced a nonexistent
- * {@code c.customer_type} ("Unknown column in SELECT"). The migrated
- * classification attribute is {@code customers.customer_kind}
- * ('person'/'business', CHECK-constrained; the same attribute the
- * profit-cust-list family maps to its commercial audience). This
- * family now groups by customer_kind; if a richer type list is
- * migrated later, this is the column to re-point.
+ * <p>Schema mapping (resolved): the legacy tblCustomers.TypeID
+ * (fk tblCustomerTypes.TypeDesc — the "Customer Type" dropdown
+ * maintained by frmCustomerTypes) migrated via
+ * customer-source-type-migration-006 to {@code customers.customer_type}
+ * (HIST backfill: all 596 linked customers carry a type — Retail 587,
+ * Charge Account 7, Commercial 1, Wholesale 1). This family groups by
+ * the real type; earlier revisions grouped by customer_kind
+ * ('person'/'business') as a placeholder while the column was missing.
+ * profit-cust-list keeps its customer_kind commercial-audience mapping
+ * (different semantic).
  *
  * <p>totalSpent is the customer's issued/paid invoice total for the
  * running shop (invoices.shop_id; scalar subquery per customer — no
@@ -92,11 +93,11 @@ public class CustomerTypeReport implements ReportFamily {
         }
 
         String baseQuery = """
-                SELECT t.customerKind AS customerType,
+                SELECT t.customerType AS customerType,
                        COUNT(*) AS customerCount,
                        COALESCE(SUM(t.totalSpent), 0) AS totalSpent
                 FROM (
-                    SELECT c.customer_kind AS customerKind,
+                    SELECT c.customer_type AS customerType,
                            (SELECT COALESCE(SUM(i.total_amount), 0)
                               FROM invoices i
                              WHERE i.customer_id = c.customer_id
@@ -104,9 +105,11 @@ public class CustomerTypeReport implements ReportFamily {
                                AND i.status IN ('issued', 'paid'))
                                AS totalSpent
                     FROM customers c
-                    WHERE c.deleted_at IS NULL""" + extra + """
+                    WHERE c.deleted_at IS NULL
+                      AND c.customer_type IS NOT NULL
+                      AND c.customer_type <> ''""" + extra + """
                 ) t
-                GROUP BY t.customerKind
+                GROUP BY t.customerType
                 ORDER BY customerCount DESC, customerType
                 """;
 

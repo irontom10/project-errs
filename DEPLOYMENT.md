@@ -71,6 +71,14 @@ cd ~/git/autos2000
 python3 tools/import_zipcodes.py <path-to-snap20.mdb> --shop-id 363
 # Expected: +141 zip_codes, +141 external_record_links (5 empty legacy
 # rows skipped, 0 duplicate zips).
+
+# 8. Customer type/source (migration 006 + backfill)
+#    Legacy tblCustomers.TypeID/SourceID -> customers.customer_type/
+#    customer_source (cust-type/cust-source report grouping).
+mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/customer-source-type-migration-006.sql
+cd ~/git/autos2000
+python3 tools/backfill_customer_source_type.py <path-to-snap20.mdb>
+# Expected: linked=596 type-set=596 source-set=1 (Catalog).
 ```
 
 The importer is self-verifying (per-table checksums, snapshot sha256 recorded,
