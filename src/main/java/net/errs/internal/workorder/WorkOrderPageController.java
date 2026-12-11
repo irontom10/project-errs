@@ -22,11 +22,14 @@ public class WorkOrderPageController implements NavMenuContributor {
 
     private final WorkOrderViewService view;
     private final EngineHolder engines;
+    private final net.errs.common.web.ShopContext shop;
 
     public WorkOrderPageController(WorkOrderViewService view,
-                                   EngineHolder engines) {
+                                   EngineHolder engines,
+                                   net.errs.common.web.ShopContext shop) {
         this.view = view;
         this.engines = engines;
+        this.shop = shop;
     }
 
     @Override
@@ -47,6 +50,22 @@ public class WorkOrderPageController implements NavMenuContributor {
                 new NavItem("View Appointments", "/appointments"),
                 new NavItem("Add Appointment", "/appointments"),
                 new NavItem("Over the Counter Sales", "/workorders/new")));
+    }
+
+    /** Legacy Work Orders/Estimates menu opens the module splash
+     *  (vm/shots/wosubmenu.png); the open-ticket grid lives at
+     *  /workorders. */
+    @GetMapping("/workorders/splash")
+    public String splash(Model model,
+                         jakarta.servlet.http.HttpSession session) {
+        model.addAttribute("shopName", shop.shopName());
+        model.addAttribute("userId",
+                session.getAttribute("errs.user") == null
+                        ? "dev" : String.valueOf(
+                                session.getAttribute("errs.user")));
+        model.addAttribute("shopPhone", shop.phone());
+        model.addAttribute("title", "Work Orders / Estimates");
+        return "internal/pages/workorder/splash";
     }
 
     @GetMapping("/workorders")
