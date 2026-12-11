@@ -13,6 +13,16 @@
           <label class="a2k-label" for="q">Search:</label>
           <input class="a2k-input" style="width:220px;" id="q" name="q"
                  th:value="${q}" placeholder="code or title"/>
+          <label class="a2k-label" for="track">Track:</label>
+          <select class="a2k-select" id="track" name="track"
+                  style="width:200px;"
+                  onchange="this.form.submit()">
+            <option value="">(all)</option>
+            <option th:each="t : ${tracks}" th:value="${t.trackId}"
+                    th:text="${t.description} + ' [' + ${t.trackId} + ']'"
+                    th:selected="${t.trackId == track}">SUPERVISORY [10]
+            </option>
+          </select>
           <button class="a2k-toolbtn" type="submit">Find Labor Type</button>
         </form>
         <a class="a2k-toolbtn" href="/labor/prices">Labor Prices</a>
@@ -26,8 +36,8 @@
         <table class="a2k-grid">
           <thead>
             <tr><th>Labor Type ID</th><th>Code</th><th>Title</th>
-                <th>Description</th><th>Default Hours</th><th>Taxable</th>
-                <th>Active</th><th>Edit</th></tr>
+                <th>Description</th><th>Track</th><th>Default Hours</th>
+                <th>Taxable</th><th>Active</th><th>Edit</th></tr>
           </thead>
           <tbody>
             <tr th:each="c : ${rows.items}">
@@ -35,6 +45,9 @@
               <td th:text="${c.code}">code</td>
               <td th:text="${c.title}">title</td>
               <td th:text="${c.description ?: ''}">d</td>
+              <td th:text="${c.trackDescription != null
+                           ? c.trackDescription + ' [' + c.trackId + ']'
+                           : (c.trackId ?: '')}">t</td>
               <td class="num"
                   th:text="${c.defaultHours == null ? '' :
                             #numbers.formatDecimal(c.defaultHours, 1, 3)}">0</td>
@@ -43,7 +56,7 @@
               <td><a class="a2k-link" th:href="@{'/labor/' + ${c.laborCodeId}}">Edit</a></td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows.items)}">
-              <td colspan="8">No labor types.</td>
+              <td colspan="9">No labor types.</td>
             </tr>
           </tbody>
         </table>

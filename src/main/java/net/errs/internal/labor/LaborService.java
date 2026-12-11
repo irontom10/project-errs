@@ -30,7 +30,20 @@ public class LaborService {
 
     public record CodeRow(long laborCodeId, String code, String title,
                           String description, BigDecimal defaultHours,
-                          boolean taxable, boolean active) {}
+                          boolean taxable, boolean active,
+                          String trackId, String trackDescription) {}
+
+    /** Labor track type option (legacy tblLaborTrackTypes, cboLaborTrackTypes). */
+    public record TrackRow(String trackId, String description) {}
+
+    /** Track types for the list filter select (shop-scoped). */
+    public java.util.List<TrackRow> tracks() {
+        return db.inTx(conn -> net.errs.engine.EngineDb.queryList(conn,
+                "SELECT track_id, description FROM labor_track_types"
+                + " WHERE shop_id = ? ORDER BY description, track_id",
+                rs -> new TrackRow(rs.getString(1), rs.getString(2)),
+                shopId));
+    }
 
     public record PriceRow(long laborCodeId, String code, String title,
                            long priceLevelId, String levelCode,
@@ -54,8 +67,9 @@ public class LaborService {
 
     // ---- labor codes ----
 
-    public Page<CodeRow> codes(String q, int page, int size) {
+    public Page<CodeRow> codes(String q, String track, int page, int size) {
         String query = q == null ? "" : q.trim();
+        String trk = track == null ? "" : track.trim();
         int p = Math.max(1, page);
         int s = Math.min(500, Math.max(1, size));
         return db.inTx(conn -> {
@@ -63,21 +77,30 @@ public class LaborService {
                     "SELECT COUNT(*) FROM labor_codes lc WHERE ("
                     + " ? = '' OR lc.code = ?"
                     + " OR lc.code LIKE CONCAT(?, '%')"
-                    + " OR lc.title LIKE CONCAT('%', ?, '%'))",
-                    rs -> rs.getLong(1), query, query, query, query);
+                    + " OR lc.title LIKE CONCAT('%', ?, '%'))"
+                    + " AND (? = '' OR lc.track_id = ?)",
+                    rs -> rs.getLong(1), query, query, query, query,
+                    trk, trk);
             return new Page<>(net.errs.engine.EngineDb.queryList(conn,
                     "SELECT lc.labor_code_id, lc.code, lc.title,"
                     + " lc.description, lc.default_hours, lc.taxable,"
-                    + " lc.active FROM labor_codes lc WHERE ("
+                    + " lc.active, lc.track_id, t.description"
+                    + " FROM labor_codes lc"
+                    + " LEFT JOIN labor_track_types t"
+                    + " ON t.track_id = lc.track_id AND t.shop_id = ?"
+                    + " WHERE ("
                     + " ? = '' OR lc.code = ?"
                     + " OR lc.code LIKE CONCAT(?, '%')"
                     + " OR lc.title LIKE CONCAT('%', ?, '%'))"
+                    + " AND (? = '' OR lc.track_id = ?)"
                     + " ORDER BY lc.code LIMIT ? OFFSET ?",
                     rs -> new CodeRow(rs.getLong(1), rs.getString(2),
                             rs.getString(3), rs.getString(4),
                             rs.getBigDecimal(5), rs.getBoolean(6),
-                            rs.getBoolean(7)),
-                    query, query, query, query, s, (p - 1) * s),
+                            rs.getBoolean(7), rs.getString(8),
+                            rs.getString(9)),
+                    shopId, query, query, query, query,
+                    trk, trk, s, (p - 1) * s),
                     total == null ? 0 : total, p, s);
         });
     }
@@ -85,12 +108,16 @@ public class LaborService {
     public CodeRow code(long id) {
         return db.inTx(conn -> net.errs.engine.EngineDb.querySingle(conn,
                 "SELECT lc.labor_code_id, lc.code, lc.title, lc.description,"
-                + " lc.default_hours, lc.taxable, lc.active FROM labor_codes lc"
+                + " lc.default_hours, lc.taxable, lc.active, lc.track_id,"
+                + " t.description FROM labor_codes lc"
+                + " LEFT JOIN labor_track_types t"
+                + " ON t.track_id = lc.track_id AND t.shop_id = ?"
                 + " WHERE lc.labor_code_id = ?",
                 rs -> new CodeRow(rs.getLong(1), rs.getString(2),
                         rs.getString(3), rs.getString(4),
                         rs.getBigDecimal(5), rs.getBoolean(6),
-                        rs.getBoolean(7)), id));
+                        rs.getBoolean(7), rs.getString(8),
+                        rs.getString(9)), shopId, id));
     }
 
     public record CodeRequest(String code, String title, String description,
@@ -263,7 +290,7 @@ public class LaborService {
                 rs -> new CodeRow(rs.getLong(1), rs.getString(2),
                         rs.getString(3), rs.getString(4),
                         rs.getBigDecimal(5), rs.getBoolean(6),
-                        rs.getBoolean(7))));
+                        rs.getBoolean(7), null, null)));
     }
 
 }

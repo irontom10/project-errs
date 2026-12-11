@@ -33,9 +33,10 @@ public class LaborApiController {
     @GetMapping("/codes")
     public LaborService.Page<LaborService.CodeRow> codes(
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String track,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "50") int size) {
-        return labor.codes(q, page, size);
+        return labor.codes(q, track, page, size);
     }
 
     @PostMapping("/codes")
