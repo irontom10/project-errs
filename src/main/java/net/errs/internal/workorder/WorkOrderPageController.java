@@ -278,6 +278,50 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "redirect:/workorders/" + id;
     }
 
+    // legacy frmPayments WO dialog (vm/shots/pay1.png): Payments
+    // window scoped to the WO's invoices
+    @GetMapping("/workorders/{id}/payment")
+    public String paymentPage(@PathVariable long id, Model model) {
+        model.addAttribute("woId", id);
+        model.addAttribute("invoice", view.invoiceSummary(id));
+        model.addAttribute("woNumber", view.detail(id).get("number"));
+        model.addAttribute("title", "Payments");
+        return "internal/pages/workorder/payment";
+    }
+
+    @PostMapping("/workorders/{id}/payment")
+    public String postPayment(@PathVariable long id,
+                              @RequestParam Map<String, String> form) {
+        Map<String, Object> inv = view.invoiceSummary(id);
+        if (inv == null) {
+            throw new ErrsException.Validation(
+                    "WO has no invoice to pay");
+        }
+        String ref = form.get("checkNumber");
+        if (ref == null || ref.isBlank()) {
+            throw new ErrsException.Validation(
+                    "check/reference number required");
+        }
+        java.time.LocalDateTime receivedAt =
+                java.time.LocalDateTime.now();
+        String d = form.get("paymentDate");
+        if (d != null && !d.isBlank()) {
+            receivedAt = java.time.LocalDate.parse(d.trim())
+                    .atStartOfDay();
+        }
+        long customerId = ((Number) view.detail(id)
+                .get("customerId")).longValue();
+        BigDecimal amount = new BigDecimal(
+                form.get("payment1").replaceAll("[\\$,]", ""));
+        engines.engine().ar().postPayment(customerId,
+                amount,
+                form.getOrDefault("payment1Method", "Check"),
+                receivedAt, ref.trim(),
+                List.of(new net.errs.engine.ar.ArService.Allocation(
+                        ((Number) inv.get("id")).longValue(), amount)));
+        return "redirect:/workorders/" + id;
+    }
+
     // legacy frmWOProblem: complaint edit (tblWorkorders.Complaint)
     @PostMapping("/workorders/{id}/complaint")
     public String complaint(@PathVariable long id,
