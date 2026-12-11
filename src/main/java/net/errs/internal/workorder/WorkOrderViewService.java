@@ -160,6 +160,13 @@ public class WorkOrderViewService {
         });
     }
 
+    /** Odometer in/out for the WO detail Mileage row. */
+    public Map<String, Object> odometers(long woId) {
+        return engines.engine().readTx(conn -> EngineDb.queryRow(conn,
+                "SELECT odometer_in, odometer_out FROM work_orders"
+                + " WHERE work_order_id = ?", woId));
+    }
+
     /** Legacy frmWOClosedPayments: payments allocated against the
      *  WO's invoices (customer_payment_allocations -> invoices). */
     public List<Map<String, Object>> woPayments(long woId) {

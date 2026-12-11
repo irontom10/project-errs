@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Check Mileage')}"></head>
+<body>
+  <div class="a2k-desktop">
+    <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+    <div style="padding:8px;">
+      <!-- legacy Check Mileage prompt (vm/shots/mileprompt.png):
+           entered odometer below the previous reading -->
+      <div class="a2k-window" style="width:480px;">
+        <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Check Mileage')}"></div>
+        <div class="a2k-plain" style="padding:14px;">
+          <div style="display:flex; gap:10px; align-items:flex-start;">
+            <div style="width:34px; height:34px; border-radius:50%;
+                        background:#cc0000; color:#fff; flex:none;
+                        display:flex; align-items:center;
+                        justify-content:center; font-weight:bold;">&#10005;</div>
+            <div>
+              <p style="margin:0 0 12px 0;">
+                <span th:text="'The odometer reading you entered was '
+                     + ${odo} + ' and the previous reading was ' + ${prev}
+                     + ' would you like to continue.'">msg</span>
+              </p>
+              <div style="display:flex; gap:8px; justify-content:center;">
+                <form method="post" action="/workorders">
+                  <input type="hidden" name="confirmMileage" value="true"/>
+                  <input type="hidden" th:each="e : ${form}"
+                         th:name="${e.key}" th:value="${e.value}"/>
+                  <button class="a2k-btn" type="submit"
+                          style="width:70px">Yes</button>
+                </form>
+                <a class="a2k-btn"
+                   th:href="@{/workorders/new(customerId=${form.get('customerId')})}"
+                   style="width:70px; text-align:center;">No</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

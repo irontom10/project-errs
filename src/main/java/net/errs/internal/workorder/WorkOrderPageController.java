@@ -7,6 +7,7 @@ import net.errs.common.engine.EngineHolder;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
+import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -100,19 +101,44 @@ public class WorkOrderPageController implements NavMenuContributor {
     }
 
     @PostMapping("/workorders")
-    public String create(@RequestParam Map<String, String> form) {
+    public String create(@RequestParam Map<String, String> form,
+                         Model model) {
+        Long assetId = form.get("assetId") == null
+                || form.get("assetId").isBlank()
+                ? null : Long.parseLong(form.get("assetId"));
+        Long odometerIn = form.get("odometerIn") == null
+                || form.get("odometerIn").isBlank()
+                ? null : Long.parseLong(form.get("odometerIn"));
+        // legacy Check Mileage prompt (vm/shots/mileprompt.png): an
+        // entered odometer below the asset's previous reading asks
+        // for confirmation before the WO is created.
+        if (assetId != null && odometerIn != null
+                && !"true".equals(form.get("confirmMileage"))) {
+            Long prev = engines.engine().readTx(conn -> EngineDb.querySingle(
+                    conn, "SELECT MAX(odometer_out) FROM work_orders"
+                    + " WHERE asset_id = ? AND odometer_out IS NOT NULL",
+                    rs -> rs.getObject(1) == null
+                            ? null : rs.getLong(1),
+                    assetId));
+            if (prev != null && odometerIn < prev) {
+                model.addAttribute("form", form);
+                model.addAttribute("prev", prev);
+                model.addAttribute("odo", odometerIn);
+                model.addAttribute("title", "Check Mileage");
+                return "internal/pages/workorder/mileconfirm";
+            }
+        }
         long id = engines.engine().workOrders().createWo(
                 form.getOrDefault("woNumber", view.nextWoNumber()),
                 Long.parseLong(form.get("customerId")),
-                form.get("assetId") == null || form.get("assetId").isBlank()
-                        ? null : Long.parseLong(form.get("assetId")),
+                assetId,
                 form.get("employeeId") == null
                         || form.get("employeeId").isBlank()
                         ? null : Long.parseLong(form.get("employeeId")),
                 form.get("taxRate") == null || form.get("taxRate").isBlank()
                         ? null : new BigDecimal(form.get("taxRate")),
                 Boolean.parseBoolean(form.get("taxExempt")),
-                form.get("complaint"), null);
+                form.get("complaint"), null, odometerIn);
         return "redirect:/workorders/" + id;
     }
 
@@ -121,6 +147,11 @@ public class WorkOrderPageController implements NavMenuContributor {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("invoice", view.invoiceSummary(id));
         model.addAttribute("woPayments", view.woPayments(id));
+        Map<String, Object> odo = view.odometers(id);
+        model.addAttribute("odometerIn",
+                odo == null ? null : odo.get("odometer_in"));
+        model.addAttribute("odometerOut",
+                odo == null ? null : odo.get("odometer_out"));
         model.addAttribute("terms", view.terms());
         model.addAttribute("employees", view.employees());
         // partCatalog feeds the datalist picker; "parts" stays the WO's

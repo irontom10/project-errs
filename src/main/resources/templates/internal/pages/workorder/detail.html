@@ -340,7 +340,8 @@
               <span th:text="${engine}">e</span>
               <span class="k">VIN</span>
               <span th:text="${vin}">v</span></div>
-            <div class="row4"><span class="k">Mileage</span><span></span>
+            <div class="row4"><span class="k">Mileage</span>
+              <span th:text="${odometerIn != null ? odometerIn : ''}"></span>
               <span class="k">Color</span>
               <span th:text="${color}">c</span></div>
             <div class="row4"><span class="k">Dry Axle</span><span></span>

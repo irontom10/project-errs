@@ -76,6 +76,16 @@ public final class WorkOrderService {
                          Long employeeId, BigDecimal taxRate,
                          boolean taxExempt, String complaint,
                          LocalDateTime receivedAt) {
+        return createWo(woNumber, customerId, assetId, employeeId,
+                taxRate, taxExempt, complaint, receivedAt, null);
+    }
+
+    /** With odometer capture (legacy Select Vehicle dialog Odometer
+     *  field, vm/shots/odo.png / mileprompt.png): odometer_in. */
+    public long createWo(String woNumber, long customerId, Long assetId,
+                         Long employeeId, BigDecimal taxRate,
+                         boolean taxExempt, String complaint,
+                         LocalDateTime receivedAt, Long odometerIn) {
         if (woNumber == null || woNumber.isBlank()) {
             throw new ErrsException.Validation("work order number required");
         }
@@ -94,12 +104,14 @@ public final class WorkOrderService {
             long id = EngineDb.insertReturnKey(conn,
                     "INSERT INTO work_orders (work_order_number, shop_id,"
                     + " customer_id, asset_id, assigned_employee_id, status,"
-                    + " sales_tax_rate, tax_exempt, complaint, received_at)"
-                    + " VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
+                    + " sales_tax_rate, tax_exempt, complaint, received_at,"
+                    + " odometer_in) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?,"
+                    + " ?, ?)",
                     woNumber, shopId, customerId, assetId, employeeId,
                     taxRate == null ? BigDecimal.ZERO : taxRate,
                     taxExempt, complaint,
-                    receivedAt == null ? null : java.sql.Timestamp.valueOf(receivedAt));
+                    receivedAt == null ? null : java.sql.Timestamp.valueOf(receivedAt),
+                    odometerIn);
             EngineDb.exec(conn,
                     "INSERT INTO audit_events (entity_type, entity_id, action,"
                     + " origin, after_data) VALUES ('work_order', ?, 'insert',"
