@@ -24,15 +24,18 @@ public class WorkOrderPageController implements NavMenuContributor {
     private final EngineHolder engines;
     private final net.errs.common.web.ShopContext shop;
     private final net.errs.internal.canned.CannedJobsService canned;
+    private final net.errs.internal.employees.EmployeesService employees;
 
     public WorkOrderPageController(WorkOrderViewService view,
                                    EngineHolder engines,
                                    net.errs.common.web.ShopContext shop,
-                                   net.errs.internal.canned.CannedJobsService canned) {
+                                   net.errs.internal.canned.CannedJobsService canned,
+                                   net.errs.internal.employees.EmployeesService employees) {
         this.view = view;
         this.engines = engines;
         this.shop = shop;
         this.canned = canned;
+        this.employees = employees;
     }
 
     @Override
@@ -191,6 +194,17 @@ public class WorkOrderPageController implements NavMenuContributor {
                 : view.vehiclesOf(((Number) cid).longValue()));
         model.addAttribute("title", "Work Order " + id);
         return "internal/pages/workorder/detail";
+    }
+
+    // legacy frmEmpClockInOutWO: punch an employee in/out against
+    // this work order from the WO detail
+    @PostMapping("/workorders/{id}/punch")
+    public String punch(@PathVariable long id,
+                        @RequestParam Map<String, String> form) {
+        employees.punch(
+                Long.parseLong(form.get("employeeId").trim()),
+                form.getOrDefault("kind", "in"), id);
+        return "redirect:/workorders/" + id;
     }
 
     // legacy frmCannedSearchWO: apply a canned job to this WO

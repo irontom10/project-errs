@@ -155,6 +155,21 @@
           </select>
           <button class="a2k-toolbtn" type="submit">Assign</button>
         </form>
+        <!-- legacy frmEmpClockInOutWO: WO-side punch clock -->
+        <form method="post" th:action="@{/workorders/{id}/punch(id=${id})}"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Clock:</label>
+          <select class="a2k-select" style="width:150px"
+                  name="employeeId" required>
+            <option th:each="e : ${employees}" th:value="${e.id}"
+                    th:text="${e.name}"></option>
+          </select>
+          <select class="a2k-select" style="width:90px" name="kind">
+            <option value="in">Punch in</option>
+            <option value="out">Punch out</option>
+          </select>
+          <button class="a2k-toolbtn" type="submit">Clock</button>
+        </form>
         <form method="post" th:action="@{/workorders/{id}/complete(id=${id})}"
               th:if="${status == 'open' or status == 'in_progress' or status == 'waiting'}"
               style="display:flex; gap:4px; align-items:center;">
