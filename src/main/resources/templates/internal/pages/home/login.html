@@ -13,6 +13,8 @@
           Invalid user name or password.</p>
         <p th:if="${param.logout}" style="color:#2c3e50;">
           You have been signed out.</p>
+        <p th:if="${param.setup}" style="color:#2c3e50;">
+          Account created. Sign in with it below.</p>
         <form method="post" th:action="@{/login}" class="a2k-fieldrow">
           <label class="a2k-label">User name</label>
           <input class="a2k-input" name="username" autofocus="autofocus"/>

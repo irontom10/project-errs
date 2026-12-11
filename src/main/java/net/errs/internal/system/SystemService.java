@@ -9,19 +9,42 @@ import javax.sql.DataSource;
 import net.errs.common.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 /** System/admin read-write views: shop settings, user management.
- *  Mutations go through plain EngineDb (no engine service for these). */
+ *  Mutations go through plain EngineDb (no engine service for these).
+ *  User accounts are shop-scoped (shop_users.shop_id = served shop) and
+ *  passwords are BCrypt-hashed (legacy tblSecUsers stored plaintext —
+ *  see DEPLOYMENT.md §4). */
 @Service
 public class SystemService {
 
     private final DataSource ds;
     private final EngineHolder engines;
+    private final PasswordEncoder encoder;
 
-    public SystemService(DataSource ds, EngineHolder engines) {
+    public SystemService(DataSource ds, EngineHolder engines,
+                         PasswordEncoder encoder) {
         this.ds = ds;
         this.engines = engines;
+        this.encoder = encoder;
+    }
+
+    /** True while no active account of the served shop has credentials
+     *  set (first-run bootstrap window; see SetupController). */
+    public boolean setupOpen() {
+        try (Connection conn = ds.getConnection()) {
+            var row = EngineDb.queryRow(conn,
+                    "SELECT user_id FROM shop_users"
+                    + " WHERE active = TRUE AND shop_id = ?"
+                    + " AND password_hash IS NOT NULL AND password_hash <> ''"
+                    + " LIMIT 1",
+                    engines.engine().config().shopId());
+            return row == null;
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("setup check failed", e);
+        }
     }
 
     /** Shop settings for the current shop. */
@@ -65,15 +88,18 @@ public class SystemService {
         }
     }
 
-    /** List all users (shop_users). */
+    /** List all users of the served shop (shop_users). */
     public List<Map<String, Object>> users() {
         return engines.engine().readTx(conn -> EngineDb.queryList(conn,
                 "SELECT u.user_id, u.username, u.active,"
                 + " u.created_at,"
+                + " (u.password_hash IS NOT NULL AND u.password_hash <> '')"
+                + " AS has_password,"
                 + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
                 + " COALESCE(e.last_name, ''))) AS employee_name"
                 + " FROM shop_users u LEFT JOIN employees e"
                 + " ON e.employee_id = u.employee_id"
+                + " WHERE u.shop_id = ?"
                 + " ORDER BY u.username",
                 rs -> {
                     Map<String, Object> m = new LinkedHashMap<>();
@@ -81,12 +107,13 @@ public class SystemService {
                     m.put("username", rs.getString(2));
                     m.put("active", rs.getBoolean(3));
                     m.put("created", rs.getString(4));
-                    m.put("employeeName", rs.getString(5));
+                    m.put("hasPassword", rs.getBoolean(5));
+                    m.put("employeeName", rs.getString(6));
                     return m;
-                }));
+                }, engines.engine().config().shopId()));
     }
 
-    /** Create a user. */
+    /** Create a user for the served shop (BCrypt-hashed password). */
     public long createUser(String username, String password,
                            Long employeeId) {
         if (username == null || username.isBlank()) {
@@ -98,8 +125,10 @@ public class SystemService {
         try (Connection conn = ds.getConnection()) {
             return EngineDb.insertReturnKey(conn,
                     "INSERT INTO shop_users (username, password_hash,"
-                    + " employee_id, active) VALUES (?, ?, ?, TRUE)",
-                    username.trim(), password, employeeId);
+                    + " employee_id, active, shop_id)"
+                    + " VALUES (?, ?, ?, TRUE, ?)",
+                    username.trim(), encoder.encode(password), employeeId,
+                    engines.engine().config().shopId());
         } catch (SQLException e) {
             if (e.getErrorCode() == 1062) {
                 throw new ErrsException.Duplicate(
@@ -109,13 +138,37 @@ public class SystemService {
         }
     }
 
-    /** Update a user (active flag, employee link). */
+    /** Set/reset a user's password (BCrypt). Shop-scoped. */
+    public void resetPassword(long userId, String password) {
+        if (password == null || password.isBlank()) {
+            throw new ErrsException.Validation("password required");
+        }
+        try (Connection conn = ds.getConnection()) {
+            var row = EngineDb.queryRow(conn,
+                    "SELECT user_id FROM shop_users"
+                    + " WHERE user_id = ? AND shop_id = ?",
+                    userId, engines.engine().config().shopId());
+            if (row == null) {
+                throw new ErrsException.NotFound("user not found: " + userId);
+            }
+            EngineDb.exec(conn,
+                    "UPDATE shop_users SET password_hash = ?"
+                    + " WHERE user_id = ? AND shop_id = ?",
+                    encoder.encode(password), userId,
+                    engines.engine().config().shopId());
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("password reset failed", e);
+        }
+    }
+
+    /** Update a user (active flag, employee link). Shop-scoped. */
     public void updateUser(long userId, boolean active, Long employeeId) {
         try (Connection conn = ds.getConnection()) {
             EngineDb.exec(conn,
                     "UPDATE shop_users SET active = ?, employee_id = ?"
-                    + " WHERE user_id = ?",
-                    active, employeeId, userId);
+                    + " WHERE user_id = ? AND shop_id = ?",
+                    active, employeeId, userId,
+                    engines.engine().config().shopId());
         } catch (SQLException e) {
             throw new ErrsException.Invariant("user update failed", e);
         }

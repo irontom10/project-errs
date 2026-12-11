@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('First-Time Setup')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div style="display:flex; justify-content:center; padding:60px 0;">
+    <div class="a2k-window" style="min-width:420px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('First-Time Setup')}"></div>
+      <div class="a2k-plain">
+        <p>Create the first user account for this shop. This screen is
+           available only until an account with credentials exists.</p>
+        <p th:if="${param.error}" style="color:#c0392b;">
+          Passwords did not match.</p>
+        <form method="post" th:action="@{/setup}" class="a2k-fieldrow">
+          <label class="a2k-label">User name</label>
+          <input class="a2k-input" name="username" autofocus="autofocus"/>
+          <label class="a2k-label">Password</label>
+          <input class="a2k-input" type="password" name="password"/>
+          <label class="a2k-label">Confirm password</label>
+          <input class="a2k-input" type="password" name="confirm"/>
+          <label class="a2k-label">Employee (optional)</label>
+          <select class="a2k-select" name="employeeId">
+            <option value="">(none)</option>
+            <option th:each="e : ${employees}" th:value="${e.id}"
+                    th:text="${e.name}"></option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Create account</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

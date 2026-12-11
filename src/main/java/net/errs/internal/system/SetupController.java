@@ -1,0 +1,56 @@
+package net.errs.internal.system;
+
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/**
+ * First-run account bootstrap (legacy has no equivalent: the installed
+ * app shipped with seeded tblSecUsers credentials). ERRS imports no
+ * credentials, so a fresh shop database has no account that can log in.
+ *
+ * <p>/setup is open ONLY while no active account of the served shop has
+ * credentials set; creating the first account closes it permanently
+ * (except when every account is later deactivated). The created account
+ * is scoped to the served shop (errs.shop-id) like all /system/users
+ * accounts.</p>
+ */
+@Controller
+public class SetupController {
+
+    private final SystemService system;
+
+    public SetupController(SystemService system) {
+        this.system = system;
+    }
+
+    @GetMapping("/setup")
+    public String setup(Model model) {
+        if (!system.setupOpen()) {
+            return "redirect:/login";
+        }
+        model.addAttribute("employees", system.employees());
+        model.addAttribute("title", "First-Time Setup");
+        return "internal/pages/system/setup";
+    }
+
+    @PostMapping("/setup")
+    public String createFirstUser(@RequestParam Map<String, String> form) {
+        if (!system.setupOpen()) {
+            return "redirect:/login";
+        }
+        String password = form.get("password");
+        String confirm = form.get("confirm");
+        if (password == null || !password.equals(confirm)) {
+            return "redirect:/setup?error=confirm";
+        }
+        system.createUser(form.get("username"), password,
+                form.get("employeeId") == null || form.get("employeeId").isBlank()
+                        ? null : Long.parseLong(form.get("employeeId")));
+        return "redirect:/login?setup=done";
+    }
+}

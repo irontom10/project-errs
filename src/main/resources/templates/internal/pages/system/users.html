@@ -10,13 +10,15 @@
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
           <thead><tr><th>User ID</th><th>Username</th><th>Employee</th>
-            <th>Active</th><th>Created</th><th>Actions</th></tr></thead>
+            <th>Active</th><th>Credentials</th><th>Created</th>
+            <th>Actions</th></tr></thead>
           <tbody>
             <tr th:each="u : ${users}">
               <td class="num" th:text="${u.id}">1</td>
               <td th:text="${u.username}">u</td>
               <td th:text="${u.employeeName}">e</td>
               <td th:text="${u.active} ? 'Y' : 'N'">Y</td>
+              <td th:text="${u.hasPassword} ? 'set' : 'NOT SET'">set</td>
               <td th:text="${u.created}">d</td>
               <td>
                 <form method="post" th:action="@{/system/users/{id}(id=${u.id})}"
@@ -30,10 +32,38 @@
                   </select>
                   <button class="a2k-toolbtn" type="submit">Update</button>
                 </form>
+                <form method="post"
+                      th:action="@{/system/users/{id}/password(id=${u.id})}"
+                      style="display:inline;">
+                  <input class="a2k-input" style="width:110px" type="password"
+                         name="password" placeholder="new password"
+                         required="required"/>
+                  <button class="a2k-toolbtn" type="submit"
+                          title="Set / reset password">Password</button>
+                </form>
               </td>
             </tr>
           </tbody>
         </table>
+      </div>
+      <div class="a2k-plain" th:each="u : ${users}">
+        <div class="a2k-maroon-band"
+             th:text="'Permissions: ' + ${u.username}">Permissions</div>
+        <form method="post"
+              th:action="@{/system/users/{id}/permissions(id=${u.id})}"
+              class="a2k-fieldrow">
+          <label style="color:#e8e8e8;">
+            <input type="checkbox" name="unrestricted"
+                   th:checked="${perms.get(u.id) == null}"/>
+            Unrestricted (all modules — legacy Owner)
+          </label>
+          <span th:each="m : ${modules}" style="color:#e8e8e8; white-space:nowrap;">
+            <input type="checkbox" name="modules" th:value="${m}"
+                   th:checked="${perms.get(u.id) != null and perms.get(u.id).contains(m)}"/>
+            <span th:text="${m}">m</span>
+          </span>
+          <button class="a2k-btn" type="submit">Save permissions</button>
+        </form>
       </div>
       <div class="a2k-plain">
         <div class="a2k-maroon-band">Add user</div>

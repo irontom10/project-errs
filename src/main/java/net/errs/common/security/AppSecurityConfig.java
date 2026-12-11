@@ -19,6 +19,7 @@ public class AppSecurityConfig {
                         .requestMatchers(
                                 "/",
                                 "/login",
+                                "/setup",
                                 "/public/**",
                                 "/error",
                                 "/favicon.ico"

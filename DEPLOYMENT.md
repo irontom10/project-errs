@@ -31,6 +31,15 @@ mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < kb/03-db-schema-raw.sql
 # 3. HIST historical data (optional; shop 363 "HIST snap20")
 cd ~/git/autos2000
 python3 tools/import_history.py <path-to-snap20.mdb> --shop-name "HIST snap20"
+
+# 4. Auth migrations (user permissions + account shop scoping)
+cd ~/git/project-errs
+mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/auth-migration-001.sql
+mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/auth-migration-002.sql
+# Backfill shop_id for accounts created before migration 002 (the importer
+# stamps it for new imports). For the HIST shop-363 import:
+#   UPDATE shop_users SET shop_id = 363 WHERE shop_id IS NULL;
+# Accounts with NULL shop_id cannot log in anywhere until assigned.
 ```
 
 The importer is self-verifying (per-table checksums, snapshot sha256 recorded,
@@ -58,24 +67,54 @@ deployments run one instance per shop.
 - **`app`** (any other profile, e.g. `SPRING_PROFILES_ACTIVE=app`):
   `AppSecurityConfig` — form login at `/login` (rendered by
   `LoginController`), all requests authenticated except `/`, `/login`,
-  `/public/**`, `/error`, static resources. Logout via `GET /logout`
-  (the File → Exit menu item).
+  `/setup`, `/public/**`, `/error`, static resources. Logout via
+  `GET /logout` (the File → Exit menu item).
 
-Credentials come from Spring Boot's built-in in-memory user
-(`UserDetailsServiceAutoConfiguration`); there is no application-defined
-user store. Set them via environment:
+Authentication is database-backed (`DbUserDetailsService` + `shop_users`),
+replacing the former Boot in-memory user. Legacy parity and model:
 
-```bash
-SPRING_SECURITY_USER_NAME=<admin-user>
-SPRING_SECURITY_USER_PASSWORD=<strong-password>
-```
+- **Accounts**: `shop_users` (username globally unique, BCrypt
+  `password_hash`, `active`, `employee_id`, `shop_id`). Legacy equivalent:
+  `tblSecUsers` (SecUser + `SecPassoword`, plaintext — ERRS hashes with
+  BCrypt; a deliberate security improvement, legacy plaintext credentials
+  are NOT imported).
+- **Shop isolation**: every account belongs to one shop
+  (`shop_users.shop_id`, migration `auth-migration-002.sql`); login is
+  only valid against an instance whose `errs.shop-id` matches. Accounts
+  with NULL shop_id cannot log in until assigned (importer stamps the
+  imported shop; existing deployments backfill per §2/deploy notes).
+- **First-run bootstrap**: `/setup` is open only while no active account
+  of the served shop has credentials set (`SetupController`); it creates
+  the first admin (shop-scoped) and closes permanently once any account
+  has credentials. Legacy shipped seeded credentials; ERRS imports none,
+  so an administrator must set passwords for imported technician accounts
+  via `/system/users` → Password.
+- **Permissions** (legacy `tblSec` parity, module granularity):
+  `shop_user_permissions` (migration `auth-migration-001.sql`). No rows
+  = unrestricted (legacy Owner semantics); rows = allowed flag per module
+  (first route segment), enforced by `PermissionInterceptor` (403).
+  Legacy stored Access per user × menu-head × item (117 rows/user);
+  ERRS menus are flat, so the head/item subdivision has no counterpart.
+- **Administration**: `/system/users` — create (BCrypt-hashed),
+  activate/deactivate, employee link, password set/reset, per-user module
+  permissions. All mutations are shop-scoped.
+- **Attribution**: legacy attributes transactions via the WO's
+  `EmployeeID` (no user column exists in `tblWorkorders`); ERRS keeps
+  `assigned_employee_id` on transactions and links accounts to employees
+  (`shop_users.employee_id`), matching the legacy model.
+- **Session**: Spring Security sessions; logout invalidates; failed logins
+  are uniform (no account-existence disclosure) and WARN-logged with the
+  specific reason for administrators.
 
-Verified (2026-12-10, two instances, shops 363 + 2 against `errs_db_2`):
-unauthenticated `/api/**` and pages → 302 `/login`; wrong password →
-`/login?error`; correct credentials → session cookie, authenticated API
-200; logout invalidates the session. Shop isolation: the same report on
-two instances returned 0 overlapping customers; a work order of shop A
-requested on shop B's instance → 404 (`ErrsException.NotFound`).
+Verified (2026-12-10, app-profile instances on shops 363 + 2 against
+`errs_db_2`, 20-check curl suite + wrong-shop suite): unauthenticated
+protected pages → 302 `/login`; wrong password → `/login?error`;
+`/setup` creates first admin and closes; BCrypt login per account;
+password reset; restricted user gets 403 on denied modules and 200 on
+allowed ones; deactivated account denied at login; wrong-shop account
+denied ("account not for shop N" logged); logout invalidates session.
+Data-layer shop isolation (two instances): 0 overlapping customers;
+cross-shop work order → 404.
 
 Production hardening checklist:
 
@@ -153,7 +192,9 @@ instance against HIST is read-mostly and low-risk.
   bill tax is always 0.
 - Refunds/credits explicitly out of scope (kb/08 O7).
 - 167 legacy-imbalanced journal entries were surfaced at import, not repaired.
-- Authentication is the single Boot in-memory user (`spring.security.user.*`
-  env vars). The `shop_users` table + `/system/users` page manage user
-  records (employee linking, active flag) but login does not consult them;
-  multi-user authentication needs an external user store.
+- Authentication is database-backed (`shop_users`, BCrypt, shop-scoped —
+  DEPLOYMENT.md §4). Imported legacy technician accounts have no
+  credentials until an administrator sets them via `/system/users`;
+  legacy plaintext passwords (`tblSecUsers`) are deliberately not
+  imported. Permissions are module-granular (legacy `tblSec` is
+  menu-head/item-granular); the difference is documented in §4.

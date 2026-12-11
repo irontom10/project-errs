@@ -1,10 +1,12 @@
 package net.errs.internal.system;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
+import net.errs.common.security.UserPermissions;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,9 +19,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class SystemPageController implements NavMenuContributor {
 
     private final SystemService system;
+    private final UserPermissions permissions;
 
-    public SystemPageController(SystemService system) {
+    public SystemPageController(SystemService system,
+                                UserPermissions permissions) {
         this.system = system;
+        this.permissions = permissions;
     }
 
     @Override
@@ -50,8 +55,16 @@ public class SystemPageController implements NavMenuContributor {
 
     @GetMapping("/system/users")
     public String users(Model model) {
-        model.addAttribute("users", system.users());
+        List<Map<String, Object>> users = system.users();
+        Map<Long, java.util.Set<String>> perms = new LinkedHashMap<>();
+        for (Map<String, Object> u : users) {
+            perms.put(((Number) u.get("id")).longValue(),
+                    permissions.allowedModules(((Number) u.get("id")).longValue()));
+        }
+        model.addAttribute("users", users);
         model.addAttribute("employees", system.employees());
+        model.addAttribute("modules", permissions.modules());
+        model.addAttribute("perms", perms);
         model.addAttribute("title", "User Management");
         return "internal/pages/system/users";
     }
@@ -71,6 +84,33 @@ public class SystemPageController implements NavMenuContributor {
                 Boolean.parseBoolean(form.get("active")),
                 form.get("employeeId") == null || form.get("employeeId").isBlank()
                         ? null : Long.parseLong(form.get("employeeId")));
+        return "redirect:/system/users";
+    }
+
+    @PostMapping("/system/users/{id}/password")
+    public String resetPassword(@PathVariable long id,
+                                @RequestParam Map<String, String> form) {
+        system.resetPassword(id, form.get("password"));
+        return "redirect:/system/users";
+    }
+
+    /** Replace the user's module permission rows. The "unrestricted"
+     *  checkbox clears all rows (legacy Owner semantics); otherwise the
+     *  checked module keys are stored as allowed. */
+    @PostMapping("/system/users/{id}/permissions")
+    public String updatePermissions(
+            @PathVariable long id,
+            @RequestParam(name = "modules", required = false)
+                    List<String> modules,
+            @RequestParam(name = "unrestricted", required = false)
+                    String unrestricted) {
+        List<String> all = permissions.modules();
+        if (unrestricted != null) {
+            permissions.clearPermissions(id);
+        } else {
+            permissions.setPermissions(id, all,
+                    modules == null ? List.of() : modules);
+        }
         return "redirect:/system/users";
     }
 }
