@@ -296,9 +296,18 @@ class EngineInventoryReportsTest {
     void partHistorySingleRoAndPagination() {
         var r = run(partHistory, Map.of());
         rows(5, r, "part-history");
-        // date-range filter keeps only the two NOW movements.
+        // date-range filter keeps only the two NOW movements. Anchor on
+        // the DB server date: fixtures stamp NOW() server-side and the
+        // JVM clock may drift from the DB server.
+        LocalDate dbToday;
+        try (Connection c = ds.getConnection()) {
+            dbToday = EngineDb.querySingle(c, "SELECT CURDATE()",
+                    rs -> ((java.sql.Date) rs.getObject(1)).toLocalDate());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
         var dated = partHistory.execute(new ReportService.ReportParams(
-                LocalDate.now().minusDays(1), LocalDate.now(),
+                dbToday.minusDays(1), dbToday,
                 Map.of(), 0, 100, "", "asc"));
         rows(2, dated, "part-history dated");
 

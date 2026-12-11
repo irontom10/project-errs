@@ -34,6 +34,24 @@ class EngineEstimateClosingTest {
 
     private static BigDecimal d(String v) { return new BigDecimal(v); }
 
+    /**
+     * DB server clock. Engine rows are stamped server-side
+     * (CURDATE()/NOW()); the JVM clock/timezone may drift from the DB
+     * server, so day-anchored assertions must use the server date.
+     */
+    private record DbClock(LocalDate today, java.time.LocalDateTime now) {}
+
+    private DbClock dbClock() {
+        try (java.sql.Connection c = TestEnv.dataSource().getConnection()) {
+            return EngineDb.querySingle(c, "SELECT CURDATE(), NOW()",
+                    rs -> new DbClock(
+                            ((java.sql.Date) rs.getObject(1)).toLocalDate(),
+                            rs.getTimestamp(2).toLocalDateTime()));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @Test
     void conversionCreatesLinkedWoWithStockDecrement() {
         long est = engine.estimates().createEstimate("EST-1", h.customerId(),
@@ -93,11 +111,12 @@ class EngineEstimateClosingTest {
                 null, false);
         Completion comp = engine.workOrders().complete(wo, true, "CREDIT",
                 "13");
+        DbClock clock = dbClock();
         engine.ar().postPayment(h.customerId(), d("200.00"), "CHECK",
-                java.time.LocalDateTime.now(), "DC-RCT",
+                clock.now(), "DC-RCT",
                 List.of(new net.errs.engine.ar.ArService.Allocation(
                         comp.invoiceId(), d("200.00"))));
-        LocalDate today = LocalDate.now();
+        LocalDate today = clock.today();
         DaySummary s = engine.closing().summarize(today);
         assertEquals(1, s.woCompletedCount());
         assertEquals(0, d("200.00").compareTo(s.woCompletedTotal()));
