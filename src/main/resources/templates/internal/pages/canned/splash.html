@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Canned Jobs Maintenance')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="display:flex; justify-content:center; padding:36px 0;">
+    <!-- legacy Canned Jobs Maintenance splash (vm/shots/menu2.png) -->
+    <div class="a2k-window" style="min-width:640px;">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Canned Jobs Maintenance')}"></div>
+      <div class="a2k-maroon-band a2k-h1" style="margin:0;">
+        Canned Jobs Maintenance</div>
+      <div class="a2k-panel"
+           style="display:grid; grid-template-columns:320px 250px; gap:16px;
+                  min-height:330px;">
+        <div>
+          <div style="font-size:15px; font-weight:bold; color:#fff;"
+               th:text="${shopName}">Shop</div>
+          <div style="color:#fff; font-size:13px;">
+            User ID # <span th:text="${userId}">693</span>
+          </div>
+          <div style="margin-top:70px; text-align:center;">
+            <div style="font-size:36px; font-weight:bold; color:#e8a33d;
+                        letter-spacing:2px;">ERRS</div>
+            <div style="color:#fff; font-size:12px;">
+              Complete Shop Management Solution
+            </div>
+          </div>
+          <div class="a2k-center" style="color:#fff; margin-top:46px;"
+               th:text="${shopPhone} ?: ''">phone</div>
+        </div>
+        <div>
+          <a class="a2k-mainmenu-item" href="/canned/new">Add Canned Job</a>
+          <a class="a2k-mainmenu-item" href="/canned/list">Find a Canned Job</a>
+          <a class="a2k-mainmenu-item" href="/canned/list">Canned Job List</a>
+          <span class="a2k-mainmenu-item disabled"
+                title="legacy delete-a-canned-job surface has no ERRS
+                counterpart (kb/13 delta)">Delete a Canned Job</span>
+          <div style="margin-top:70px;">
+            <a class="a2k-mainmenu-item" href="/">Return to Main Menu</a>
+            <a class="a2k-mainmenu-item" href="/workorders">Return to Work Orders Menu</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

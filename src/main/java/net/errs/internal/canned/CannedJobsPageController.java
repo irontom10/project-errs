@@ -18,18 +18,37 @@ public class CannedJobsPageController implements NavMenuContributor {
 
     private final CannedJobsService canned;
 
-    public CannedJobsPageController(CannedJobsService canned) {
+    private final net.errs.common.web.ShopContext shop;
+
+    public CannedJobsPageController(CannedJobsService canned,
+            net.errs.common.web.ShopContext shop) {
         this.canned = canned;
+        this.shop = shop;
     }
 
     @Override
     public NavMenu menu() {
         return new NavMenu("Canned Jobs", List.of(
                 new NavItem("Canned Jobs Maintenance", "/canned"),
+                new NavItem("Canned Job List", "/canned/list"),
                 new NavItem("New Canned Job", "/canned/new")));
     }
 
+    /** Legacy Canned Jobs menu opens the maintenance splash
+     * (vm/shots/menu2.png); the datasheet list lives at /canned/list. */
     @GetMapping("/canned")
+    public String splash(Model model, jakarta.servlet.http.HttpSession session) {
+        model.addAttribute("shopName", shop.shopName());
+        model.addAttribute("userId",
+                session.getAttribute("errs.user") == null
+                        ? "dev" : String.valueOf(
+                                session.getAttribute("errs.user")));
+        model.addAttribute("shopPhone", shop.phone());
+        model.addAttribute("title", "Canned Jobs Maintenance");
+        return "internal/pages/canned/splash";
+    }
+
+    @GetMapping("/canned/list")
     public String list(@RequestParam(required = false) String q,
                        Model model) {
         model.addAttribute("rows", canned.list(q, 200));
@@ -47,7 +66,7 @@ public class CannedJobsPageController implements NavMenuContributor {
     @PostMapping("/canned")
     public String save(@RequestParam Map<String, String> form) {
         canned.saveCannedJob(form);
-        return "redirect:/canned";
+        return "redirect:/canned/list";
     }
 
     @GetMapping("/canned/{id}")

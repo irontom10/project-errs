@@ -333,6 +333,11 @@ html, body {
   text-align: left;
 }
 .a2k-mainmenu-item:hover { color: var(--a2k-yellow); }
+.a2k-mainmenu-item.disabled,
+.a2k-mainmenu-item.disabled:hover {
+  color: #8f97a8;
+  cursor: default;
+}
 
 /* ---- controls -------------------------------------------------- */
 
