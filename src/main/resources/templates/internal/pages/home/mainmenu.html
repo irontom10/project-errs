@@ -9,7 +9,8 @@
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('ERRS Main Menu')}"></div>
       <div class="a2k-maroon-band a2k-h1" style="margin:0;">ERRS Main Menu</div>
       <div class="a2k-panel"
-           style="display:grid; grid-template-columns:320px 250px; gap:16px;">
+           style="display:grid; grid-template-columns:320px 250px; gap:16px;
+                  min-height:330px;">
         <div>
           <div style="font-size:15px; font-weight:bold; color:#fff;"
                th:text="${shopName}">Shop</div>
@@ -19,7 +20,7 @@
           <div style="margin-top:70px; text-align:center;">
             <div style="font-size:36px; font-weight:bold; color:#e8a33d;
                         letter-spacing:2px;">ERRS</div>
-            <div style="color:#e8a33d; font-size:12px;">
+            <div style="color:#fff; font-size:12px;">
               Complete Shop Management Solution
             </div>
           </div>

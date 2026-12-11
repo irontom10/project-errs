@@ -6,15 +6,25 @@
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Find Customer for New Work Order')}"></div>
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Search')}"></div>
 
-      <div class="a2k-toolbar">
+      <!-- legacy Customer Search maroon toolbar band: Add Customer
+           left, Cancel right (icon buttons in the legacy app) -->
+      <div class="a2k-toolbar" style="justify-content:space-between;">
+        <a class="a2k-toolbtn" href="/customers">Add Customer</a>
+        <a class="a2k-toolbtn" href="/workorders">Cancel</a>
+      </div>
+
+      <div class="a2k-plain">
+        <div class="a2k-heading-blue" style="font-size:15px; margin:2px 0 6px;">
+          Find Customer for New Work Order
+        </div>
         <form method="get" action="/workorders/new"
               style="display:flex; gap:4px; align-items:center;">
           <label class="a2k-label">Find (name/company):</label>
           <input class="a2k-input" style="width:200px" name="q"
                  th:value="${q}"/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
+          <button class="a2k-btn" type="submit">Search</button>
         </form>
       </div>
 

@@ -5,7 +5,7 @@
    oversized whitespace. Font and control metrics follow the legacy app. */
 
 :root {
-  --a2k-desktop: #a2a2ae;
+  --a2k-desktop: #9099ae;
   --a2k-chrome: #c0c0c0;
   --a2k-chrome-dark: #808080;
   --a2k-chrome-light: #dfdfdf;
@@ -18,7 +18,15 @@
   --a2k-sheet: #ffff00;
   --a2k-sheet-sel: #0000ff;
   --a2k-titlepanel: #f0f0f0;
-  --a2k-grid-line: #444444;
+  --a2k-grid-line: #000000;
+  /* sampled from legacy VM captures (vm/shots): MDI client #9099ae,
+     active title bar #b0c8e2, inactive #cfddea, menu bar #a8c5f6,
+     dialog body #f0f0f0, maroon #800000, sheet #ffff00 */
+  --a2k-titlebar: #b0c8e2;
+  --a2k-titlebar-inactive: #cfddea;
+  --a2k-menubar: #a8c5f6;
+  --a2k-body: #f0f0f0;
+  --a2k-close: #cc0000;
 }
 
 * { box-sizing: border-box; }
@@ -38,14 +46,14 @@ html, body {
 .a2k-desktop { min-height: 100vh; display: flex; flex-direction: column; }
 
 .a2k-window {
-  background: var(--a2k-chrome);
+  background: var(--a2k-body);
   border: 2px outset var(--a2k-chrome-light);
   box-shadow: 1px 1px 0 var(--a2k-chrome-dark);
 }
 
 .a2k-titlebar {
-  background: var(--a2k-maroon);
-  color: var(--a2k-white);
+  background: var(--a2k-titlebar);
+  color: var(--a2k-black);
   font-weight: bold;
   font-size: 12px;
   padding: 2px 6px;
@@ -54,10 +62,23 @@ html, body {
   align-items: center;
   user-select: none;
 }
+/* inactive-window variant (form window behind a modal dialog) */
+.a2k-titlebar.inactive { background: var(--a2k-titlebar-inactive); }
+
+/* small form icon at the left of the title bar (legacy window glyph) */
+.a2k-titleicon {
+  display: inline-block;
+  width: 14px;
+  height: 11px;
+  background: var(--a2k-white);
+  border: 1px solid var(--a2k-chrome-dark);
+  border-top: 3px solid var(--a2k-titlebar);
+  vertical-align: -2px;
+}
 
 .a2k-titlebar .a2k-titlebtns { display: flex; gap: 2px; }
 .a2k-titlebar button {
-  background: var(--a2k-chrome);
+  background: #dcdcdc;
   border: 1px outset var(--a2k-chrome-light);
   color: var(--a2k-black);
   font-size: 10px;
@@ -65,25 +86,36 @@ html, body {
   padding: 0 4px;
   cursor: default;
 }
+/* legacy close button: red square, white X */
+.a2k-titlebar button.close {
+  background: var(--a2k-close);
+  color: var(--a2k-white);
+}
 
 .a2k-menubar {
-  background: var(--a2k-chrome);
+  background: var(--a2k-menubar);
   display: flex;
   border-bottom: 1px solid var(--a2k-chrome-dark);
   position: relative;
   z-index: 40;
 }
 
-.a2k-menubar > button {
+/* legacy menu bar: flat periwinkle strip, plain black items, dotted
+   separator left of File (vm/shots/a2klaunch.png) */
+.a2k-menubar > div:first-child {
+  border-left: 2px dotted var(--a2k-chrome-dark);
+}
+
+.a2k-menubar button {
   background: transparent;
   border: 0;
   font: inherit;
   color: var(--a2k-black);
-  padding: 3px 12px;
+  padding: 2px 10px;
   cursor: default;
 }
-.a2k-menubar > button:hover,
-.a2k-menubar > button.open { background: var(--a2k-navy); color: var(--a2k-white); }
+.a2k-menubar button:hover,
+.a2k-menubar button.open { background: var(--a2k-navy); color: var(--a2k-white); }
 
 .a2k-dropdown {
   position: absolute;
@@ -110,7 +142,7 @@ html, body {
 
 .a2k-statusbar {
   margin-top: auto;
-  background: var(--a2k-chrome);
+  background: var(--a2k-body);
   border-top: 1px solid var(--a2k-chrome-light);
   padding: 2px 8px;
   display: flex;
@@ -119,15 +151,17 @@ html, body {
 .a2k-statusbar .cell {
   border: 1px inset var(--a2k-chrome-dark);
   padding: 1px 8px;
-  background: var(--a2k-chrome);
+  background: var(--a2k-body);
 }
 .a2k-statusbar .cell.grow { flex: 1; }
+.a2k-statusbar .grow { flex: 1; }
+.a2k-statusbar .cell.blank { min-width: 26px; padding: 1px 4px; }
 
 /* ---- panels, text, links -------------------------------------- */
 
 .a2k-panel { background: var(--a2k-black); color: var(--a2k-white); padding: 8px; }
 .a2k-panel-black-text { color: var(--a2k-white); }
-.a2k-plain { background: var(--a2k-chrome); color: var(--a2k-black); padding: 6px; }
+.a2k-plain { background: var(--a2k-body); color: var(--a2k-black); padding: 6px; }
 
 .a2k-h1 {
   font-family: "Times New Roman", serif;
@@ -195,7 +229,8 @@ html, body {
 .a2k-textarea { width: 360px; height: 48px; resize: vertical; }
 .a2k-input[readonly] { background: #e8e8e8; }
 
-.a2k-label { color: var(--a2k-navy); font-weight: bold; }
+/* legacy form labels: black, normal weight (vm/shots/custsearch.png) */
+.a2k-label { color: var(--a2k-black); }
 .a2k-label-plain { color: var(--a2k-black); }
 
 .a2k-fieldrow {
@@ -283,8 +318,8 @@ html, body {
   display: flex;
   justify-content: space-between;
 }
-.a2k-dialog-body { background: var(--a2k-chrome); padding: 10px; }
-.a2k-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 10px; background: var(--a2k-chrome); }
+.a2k-dialog-body { background: var(--a2k-body); padding: 10px; }
+.a2k-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 10px; background: var(--a2k-body); }
 
 /* ---- misc ---------------------------------------------------------- */
 
