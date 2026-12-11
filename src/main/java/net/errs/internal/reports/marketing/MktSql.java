@@ -106,6 +106,36 @@ final class MktSql {
         return "SELECT COUNT(*) FROM (" + baseQuery + ") report_count";
     }
 
+    /**
+     * Primary-contact and primary-address JOIN fragments (aliases
+     * {@code cc} / {@code ca}), selecting exactly one row per customer
+     * so the joins never fan out.
+     *
+     * <p>Schema facts (errs_db_2 DESCRIBE): {@code is_primary} exists
+     * ONLY on {@code customer_contacts}; {@code customer_addresses}
+     * has NO primary flag (live audit: "Unknown column
+     * 'ca.is_primary' in 'ON'"). The faithful equivalents: the
+     * contact marked primary wins, else the oldest contact; the
+     * billing address wins, else the oldest address
+     * ({@code address_kind} is 'billing'/'service' — mailing lists
+     * want the billing address of record). Deterministic ties keep
+     * row counts exact.
+     */
+    static String primaryContactAddressJoins() {
+        return """
+                 LEFT JOIN customer_contacts cc ON cc.contact_id = (
+                     SELECT p.contact_id FROM customer_contacts p
+                      WHERE p.customer_id = c.customer_id
+                      ORDER BY p.is_primary DESC, p.contact_id ASC
+                      LIMIT 1)
+                 LEFT JOIN customer_addresses ca ON ca.address_id = (
+                     SELECT p.address_id FROM customer_addresses p
+                      WHERE p.customer_id = c.customer_id
+                      ORDER BY (p.address_kind = 'billing') DESC,
+                            p.address_id ASC
+                      LIMIT 1)""";
+    }
+
     /** Composed customer display name (NULL-safe), SQL expression. */
     static String customerNameExpr(String alias) {
         return "TRIM(CONCAT(COALESCE(" + alias + ".company_name, ''), ' ',"

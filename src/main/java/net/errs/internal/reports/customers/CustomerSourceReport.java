@@ -1,5 +1,6 @@
 package net.errs.internal.reports.customers;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.errs.internal.reports.ReportFamily;
 import net.errs.internal.reports.ReportService;
@@ -8,6 +9,34 @@ import org.springframework.stereotype.Component;
 /**
  * Customer Source report: legacy rptCustSource.
  * Customers grouped by source (referral, ad, etc.).
+ *
+ * <p>Schema gap (live audit fix): the legacy grouping key
+ * tblCustomers.SourceID (fk tblSourceofCustomer.SourceOfCustomer —
+ * the "Customer Source" dropdown maintained by frmCustomerSource)
+ * has NO migrated column — the previous SQL referenced a nonexistent
+ * {@code c.customer_source} ("Unknown column in SELECT"). No source
+ * data exists anywhere in errs_db_2 (customers.notes is free-text
+ * operational notes, verified against HIST), so there is nothing to
+ * match it against (the VehicleTargetingReport assets.notes pattern
+ * does not apply — notes carry no source values). The closest
+ * faithful equivalent implemented here: group by the only migrated
+ * customer classification attribute, {@code customers.customer_kind}
+ * ('person'/'business'), so the family returns the legacy report
+ * shape (source breakdown with counts and spend) instead of failing.
+ * If a source column is migrated later, this is the column to
+ * re-point. Documented gap — see also cust-type, which maps the
+ * legacy TypeID the same way.
+ *
+ * <p>totalSpent is the customer's issued/paid invoice total for the
+ * running shop (invoices.shop_id; scalar subquery per customer — no
+ * work-order x invoice fan-out, see ArCustomerListReport for the
+ * canonical pattern). customers is a global table (no shop_id —
+ * verified against errs_db_2), so the grouping itself spans all
+ * customers; the spend figures are shop-scoped.
+ *
+ * <p>{@code q} filter: numeric matches customer_id, otherwise a
+ * company/first/last name LIKE search. Base and count queries share
+ * one parameter list via the count-of-derived-table convention.
  */
 @Component
 public class CustomerSourceReport implements ReportFamily {
@@ -45,28 +74,60 @@ public class CustomerSourceReport implements ReportFamily {
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
+
+        long shopId = reports.engines().engine().config().shopId();
+
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        StringBuilder extra = new StringBuilder();
+        Object q = params.filters().get("q");
+        String qs = q == null ? null : q.toString().trim();
+        if (qs != null && !qs.isEmpty()) {
+            Long customerId = tryLong(qs);
+            if (customerId != null) {
+                args.add(customerId);
+                extra.append(" AND c.customer_id = ?");
+            } else {
+                String like = "%" + qs + "%";
+                args.add(like);
+                args.add(like);
+                args.add(like);
+                extra.append(" AND (COALESCE(c.company_name, '') LIKE ?"
+                        + " OR COALESCE(c.first_name, '') LIKE ?"
+                        + " OR COALESCE(c.last_name, '') LIKE ?)");
+            }
+        }
+
         String baseQuery = """
-                SELECT COALESCE(c.customer_source, 'Unknown') AS source,
+                SELECT t.customerKind AS source,
                        COUNT(*) AS customerCount,
-                       COALESCE(SUM(i.total_amount), 0) AS totalSpent
-                FROM customers c
-                LEFT JOIN work_orders w ON w.customer_id = c.customer_id
-                LEFT JOIN invoices i ON i.work_order_id = w.work_order_id
-                    AND i.status IN ('issued', 'paid')
-                WHERE c.deleted_at IS NULL
-                GROUP BY c.customer_source
-                ORDER BY customerCount DESC
+                       COALESCE(SUM(t.totalSpent), 0) AS totalSpent
+                FROM (
+                    SELECT c.customer_kind AS customerKind,
+                           (SELECT COALESCE(SUM(i.total_amount), 0)
+                              FROM invoices i
+                             WHERE i.customer_id = c.customer_id
+                               AND i.shop_id = ?
+                               AND i.status IN ('issued', 'paid'))
+                               AS totalSpent
+                    FROM customers c
+                    WHERE c.deleted_at IS NULL""" + extra + """
+                ) t
+                GROUP BY t.customerKind
+                ORDER BY customerCount DESC, source
                 """;
-        
-        String countQuery = """
-                SELECT COUNT(DISTINCT COALESCE(c.customer_source, 'Unknown'))
-                FROM customers c
-                WHERE c.deleted_at IS NULL
-                """;
-        
-        return reports.executeReport(baseQuery, countQuery, List.of(), 
-                params, columns());
+
+        return reports.executeReport(baseQuery,
+                "SELECT COUNT(*) FROM (" + baseQuery + ") report_count",
+                args, params, columns());
+    }
+
+    private static Long tryLong(String s) {
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     @Override
