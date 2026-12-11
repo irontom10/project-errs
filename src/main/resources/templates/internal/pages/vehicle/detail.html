@@ -92,6 +92,17 @@
           <span></span>
           <button class="a2k-btn" type="submit">Add link</button>
         </form>
+        <!-- legacy frmVehicleTransfer -->
+        <form method="post"
+              th:action="@{/vehicles/{id}/transfer(id=${vehicle.id})}"
+              class="a2k-fieldrow">
+          <label class="a2k-label">Transfer to customer</label>
+          <input class="a2k-input" name="customerId"/>
+          <label class="a2k-label">Transfer date</label>
+          <input class="a2k-input" name="from" placeholder="YYYY-MM-DD"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Transfer Vehicle</button>
+        </form>
       </div>
 
       <div class="a2k-gridwrap">

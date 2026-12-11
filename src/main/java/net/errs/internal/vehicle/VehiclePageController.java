@@ -89,6 +89,16 @@ public class VehiclePageController {
         return "redirect:/vehicles/" + id;
     }
 
+    // legacy frmVehicleTransfer: end valid links + open owner link
+    @PostMapping("/vehicles/{id}/transfer")
+    public String transfer(@PathVariable long id,
+                           @RequestParam Map<String, String> form) {
+        vehicles.transfer(id,
+                Long.parseLong(form.get("customerId").trim()),
+                form.get("from"));
+        return "redirect:/vehicles/" + id;
+    }
+
     @PostMapping("/vehicles/{id}/links/{linkId}/end")
     public String endLink(@PathVariable long id, @PathVariable long linkId,
                           @RequestParam String until) {

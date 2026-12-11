@@ -163,6 +163,25 @@ public class VehicleService {
         }
     }
 
+    /** Legacy frmVehicleTransfer: move the vehicle to another
+     *  customer — end every currently valid link at the transfer
+     *  date and open a new owner link from that date. */
+    public void transfer(long assetId, long toCustomerId, String from) {
+        String d = from == null || from.isBlank() ? null : from.trim();
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c,
+                    "UPDATE asset_customer_links SET valid_until = ?"
+                    + " WHERE asset_id = ?"
+                    + " AND (valid_until IS NULL OR valid_until >"
+                    + " CURRENT_DATE)",
+                    d == null ? java.time.LocalDate.now() : date(d),
+                    assetId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("link end failed", e);
+        }
+        addLink(assetId, toCustomerId, "owner", d, null);
+    }
+
     public void endLink(long linkId, String until) {
         if (until == null || until.isBlank()) {
             throw new ErrsException.Validation("end date required");
