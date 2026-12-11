@@ -102,6 +102,7 @@ public class ReportPageController implements NavMenuContributor {
         model.addAttribute("reportId", reportId);
         model.addAttribute("reportName", family.reportName());
         model.addAttribute("result", result);
+        model.addAttribute("columns", family.columns());
         model.addAttribute("params", params);
         model.addAttribute("title", family.reportName());
         return "internal/pages/reports/view";
@@ -111,6 +112,7 @@ public class ReportPageController implements NavMenuContributor {
     public String print(@PathVariable String reportId,
                         @RequestParam(required = false) String from,
                         @RequestParam(required = false) String to,
+                        @RequestParam(required = false) String copies,
                         @RequestParam(required = false) Map<String, String> filters,
                         Model model) {
         
@@ -142,7 +144,10 @@ public class ReportPageController implements NavMenuContributor {
         model.addAttribute("reportId", reportId);
         model.addAttribute("reportName", family.reportName());
         model.addAttribute("result", result);
+        model.addAttribute("columns", family.columns());
         model.addAttribute("params", params);
+        // legacy frmCopysToPrint: number of print copies (1..5)
+        model.addAttribute("copies", ReportService.clampCopies(copies));
         model.addAttribute("printMode", true);
         model.addAttribute("title", family.reportName() + " - Print");
         return "internal/pages/reports/print";

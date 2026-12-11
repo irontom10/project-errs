@@ -1,40 +1,60 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head(${reportName} - Print)}"></head>
+<head th:replace="~{internal/layout/a2kbase :: head(${reportName} + ' - Print')}"></head>
 <body>
 <div class="a2k-print">
   <div style="padding:16px;">
-    <h1 th:text="${reportName}">Report</h1>
-    <div th:if="${params.from or params.to}">
-      <span th:if="${params.from}">From: <span th:text="${params.from}"></span></span>
-      <span th:if="${params.to}">To: <span th:text="${params.to}"></span></span>
+    <!-- legacy frmCopysToPrint: copies control (1..5, persists across
+         reprints; from/to carried like the interactive view's Run form) -->
+    <form method="get"
+          th:action="@{/reports/print/{id}(id=${reportId})}"
+          style="margin-bottom:12px; display:flex; gap:4px; align-items:center;">
+      <input type="hidden" name="from" th:if="${params.from != null}"
+             th:value="${params.from}"/>
+      <input type="hidden" name="to" th:if="${params.to != null}"
+             th:value="${params.to}"/>
+      <label class="a2k-label" for="copies">Copies:</label>
+      <input class="a2k-input" style="width:60px" id="copies" name="copies"
+             type="number" min="1" max="5" th:value="${copies}"/>
+      <button class="a2k-toolbtn" type="submit">Set</button>
+    </form>
+
+    <!-- N copies: each re-renders the same result in the same order;
+         every copy except the last starts a new printed page -->
+    <div th:each="c : ${#numbers.sequence(1, copies)}"
+         th:style="${c < copies} ? 'page-break-after:always;' : ''">
+      <h1 th:text="${reportName}">Report</h1>
+      <div th:if="${params.from != null or params.to != null}">
+        <span th:if="${params.from != null}">From: <span th:text="${params.from}"></span></span>
+        <span th:if="${params.to != null}">To: <span th:text="${params.to}"></span></span>
+      </div>
+
+      <table style="width:100%; border-collapse:collapse; margin-top:16px;">
+        <thead>
+          <tr style="border-bottom:2px solid #000;">
+            <th th:each="col : ${columns}"
+                style="text-align:left; padding:4px;"
+                th:text="${col.label}">Col</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr th:each="row : ${result.rows}" style="border-bottom:1px solid #ccc;">
+            <td th:each="col : ${columns}"
+                style="padding:4px;"
+                th:text="${row[col.key]}">Val</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr style="font-weight:bold; border-top:2px solid #000;">
+            <td colspan="2" style="text-align:right;">TOTALS:</td>
+            <td th:each="col : ${columns}"
+                th:if="${col.showInTotal}"
+                th:text="${result.totals[col.key]}">0.00</td>
+          </tr>
+        </tfoot>
+      </table>
     </div>
-    
-    <table style="width:100%; border-collapse:collapse; margin-top:16px;">
-      <thead>
-        <tr style="border-bottom:2px solid #000;">
-          <th th:each="col : ${result.metadata.columns}" 
-              style="text-align:left; padding:4px;" 
-              th:text="${col.label}">Col</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr th:each="row : ${result.rows}" style="border-bottom:1px solid #ccc;">
-          <td th:each="col : ${result.metadata.columns}" 
-              style="padding:4px;"
-              th:text="${row[col.key]}">Val</td>
-        </tr>
-      </tbody>
-      <tfoot>
-        <tr style="font-weight:bold; border-top:2px solid #000;">
-          <td colspan="2" style="text-align:right;">TOTALS:</td>
-          <td th:each="col : ${result.metadata.columns}"
-              th:if="${col.showInTotal}"
-              th:text="${result.totals[col.key]}">0.00</td>
-        </tr>
-      </tfoot>
-    </table>
-    
+
     <div style="margin-top:16px;">
       <button class="a2k-btn" type="button" onclick="window.print()">Print</button>
       <button class="a2k-btn" type="button" onclick="history.back()">Back</button>

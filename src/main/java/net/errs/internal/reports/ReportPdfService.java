@@ -39,7 +39,7 @@ public class ReportPdfService {
             new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
 
     /**
-     * Render the result to PDF bytes.
+     * Render the result to PDF bytes (single copy).
      *
      * @param reportName display title
      * @param paramsLine parameter/date-range line shown under the title
@@ -50,6 +50,24 @@ public class ReportPdfService {
     public byte[] render(String reportName, String paramsLine,
                          ReportService.ReportResult result,
                          List<ReportService.Column> columns) {
+        return render(reportName, paramsLine, result, columns, 1);
+    }
+
+    /**
+     * Render the result to PDF bytes with N copies (legacy
+     * frmCopysToPrint). Each copy re-renders the SAME result in the
+     * same order — one execute() call, N render passes — and starts on
+     * a fresh page, matching the browser print path (N report blocks
+     * with page breaks). Copies beyond the first get a new PDF page;
+     * within a copy the existing pagination (header repeat on page
+     * breaks) is unchanged.
+     *
+     * @param copies number of copies (caller clamps via
+     *               {@link ReportService#clampCopies}); &lt;1 treated as 1
+     */
+    public byte[] render(String reportName, String paramsLine,
+                         ReportService.ReportResult result,
+                         List<ReportService.Column> columns, int copies) {
         try (PDDocument doc = new PDDocument()) {
             boolean landscape = columns.size() > 6;
             PDRectangle page = landscape
@@ -82,20 +100,30 @@ public class ReportPdfService {
 
             PageState state = new PageState(doc, page, headers, keys, money,
                     widths, tableWidth);
-            state.writeTitle(reportName, paramsLine);
-
-            for (Map<String, Object> row : result.rows()) {
-                if (state.y < MARGIN + ROW_HEIGHT) {
-                    state.newPage();
+            int n = Math.max(1, copies);
+            for (int copy = 0; copy < n; copy++) {
+                if (copy > 0) {
+                    // copy boundary: fresh page, title again (no header
+                    // repeat until writeTitle draws it)
+                    state.cs.close();
+                    state.cs = state.openPage();
+                    state.y = page.getHeight() - MARGIN;
                 }
-                state.writeRow(row);
-            }
+                state.writeTitle(reportName, paramsLine);
 
-            if (result.totals() != null && !result.totals().isEmpty()) {
-                if (state.y < MARGIN + 2 * ROW_HEIGHT) {
-                    state.newPage();
+                for (Map<String, Object> row : result.rows()) {
+                    if (state.y < MARGIN + ROW_HEIGHT) {
+                        state.newPage();
+                    }
+                    state.writeRow(row);
                 }
-                state.writeTotals(result.totals(), keys, money);
+
+                if (result.totals() != null && !result.totals().isEmpty()) {
+                    if (state.y < MARGIN + 2 * ROW_HEIGHT) {
+                        state.newPage();
+                    }
+                    state.writeTotals(result.totals(), keys, money);
+                }
             }
 
             state.close();

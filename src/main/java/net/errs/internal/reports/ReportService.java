@@ -29,6 +29,21 @@ public class ReportService {
         return engines;
     }
 
+    /**
+     * Legacy frmCopysToPrint copies count: 1..5; invalid/blank -> 1
+     * (the legacy dialog defaulted to a single copy). Shared by the
+     * print page controller and the PDF endpoint so both output paths
+     * apply identical bounds.
+     */
+    public static int clampCopies(String raw) {
+        try {
+            return Math.min(5, Math.max(1, Integer.parseInt(
+                    raw == null ? "1" : raw.trim())));
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
     /** Report parameter bundle: date range, filters, pagination. */
     public record ReportParams(
             LocalDate from,

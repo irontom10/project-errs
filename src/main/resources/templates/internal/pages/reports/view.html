@@ -28,23 +28,23 @@
         <table class="a2k-grid a2k-grid-light">
           <thead>
             <tr>
-              <th th:each="col : ${result.metadata.columns}" th:text="${col.label}">Col</th>
+              <th th:each="col : ${columns}" th:text="${col.label}">Col</th>
             </tr>
           </thead>
           <tbody>
             <tr th:each="row : ${result.rows}">
-              <td th:each="col : ${result.metadata.columns}"
+              <td th:each="col : ${columns}"
                   th:text="${row[col.key]}">Val</td>
             </tr>
             <tr th:if="${#lists.isEmpty(result.rows)}">
-              <td th:colspan="${#lists.size(result.metadata.columns)}" 
+              <td th:colspan="${#lists.size(columns)}"
                   class="a2k-center">No data.</td>
             </tr>
           </tbody>
           <tfoot>
             <tr>
               <td colspan="2" style="text-align:right; font-weight:bold;">TOTALS:</td>
-              <td th:each="col : ${result.metadata.columns}"
+              <td th:each="col : ${columns}"
                   th:if="${col.showInTotal}"
                   th:text="${result.totals[col.key]}">0.00</td>
             </tr>

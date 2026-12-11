@@ -168,6 +168,7 @@ public class ReportApiController {
             @PathVariable String reportId,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
+            @RequestParam(required = false) String copies,
             @RequestParam(required = false) Map<String, String> filters) {
 
         ReportFamily family = families.get(reportId);
@@ -211,7 +212,7 @@ public class ReportApiController {
         }
 
         byte[] bytes = pdf.render(family.reportName(), meta.toString(),
-                result, family.columns());
+                result, family.columns(), ReportService.clampCopies(copies));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + reportId + ".pdf\"")
