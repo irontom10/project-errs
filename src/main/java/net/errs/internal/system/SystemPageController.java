@@ -37,6 +37,7 @@ public class SystemPageController implements NavMenuContributor {
                 new NavItem("User Management", "/system/users"),
                 new NavItem("Zip Codes", "/system/zip-codes"),
                 new NavItem("Vehicle Catalog", "/system/vehicle-catalog"),
+                new NavItem("Internal Reminders", "/reminders/internal"),
                 new NavItem("Return to Main Menu", "/"),
                 new NavItem("Logout", "/logout")));
     }

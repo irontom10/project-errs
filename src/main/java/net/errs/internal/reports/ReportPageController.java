@@ -41,7 +41,8 @@ public class ReportPageController implements NavMenuContributor {
                 new NavItem("Inventory", "/reports/Parts-Inventory"),
                 new NavItem("Repair Order", "/reports/WO"),
                 new NavItem("Daily Closing", "/reports/daily-closing"),
-                new NavItem("Profit Producer", "/reports/Marketing")));
+                new NavItem("Profit Producer", "/reports/Marketing"),
+                new NavItem("Reminders", "/reminders")));
     }
 
     /** Legacy frmDailyClosingTotals dialog: Between dates + the
