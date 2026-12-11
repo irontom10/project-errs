@@ -8,43 +8,92 @@
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Search')}"></div>
 
-      <!-- legacy Customer Search maroon toolbar band: Add Customer
-           left, Cancel right (icon buttons in the legacy app) -->
+      <!-- legacy Customer Search dialog (vm/shots/custresults.png):
+           Add Customer left, Continue + Cancel right; heading +
+           Search button row; two-column field grid; Name / Company
+           Name / Phone Number datasheet. Tag Number has no ERRS
+           schema column — omitted (kb/13 delta). -->
       <div class="a2k-toolbar" style="justify-content:space-between;">
-        <a class="a2k-toolbtn" href="/customers">Add Customer</a>
-        <a class="a2k-toolbtn" href="/workorders">Cancel</a>
+        <a class="a2k-tbbtn" href="/customers">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="#4a7ab5"/><circle cx="12" cy="9" r="3" fill="#fff"/><path d="M6 18 q6 -7 12 0 Z" fill="#fff"/></svg>
+          <span class="cap">Add<br>Customer</span>
+        </a>
+        <span style="display:flex; gap:14px;">
+          <button type="button" class="a2k-tbbtn" id="cs-continue">
+            <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="8" r="4" fill="#fff" stroke="#888"/><path d="M4 20 q8 -10 16 0 Z" fill="#fff" stroke="#888"/></svg>
+            <span class="cap">Continue</span>
+          </button>
+          <a class="a2k-tbbtn" href="/workorders">
+            <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+            <span class="cap">Cancel</span>
+          </a>
+        </span>
       </div>
 
       <div class="a2k-plain">
-        <div class="a2k-heading-blue" style="font-size:15px; margin:2px 0 6px;">
-          Find Customer for New Work Order
+        <div style="display:flex; justify-content:space-between;
+                    align-items:center; margin:2px 0 6px;">
+          <div class="a2k-heading-blue" style="font-size:15px;">
+            Find Customer for New Work Order
+          </div>
+          <button class="a2k-btn" type="submit" form="cs-form">Search</button>
         </div>
-        <form method="get" action="/workorders/new"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label">Find (name/company):</label>
-          <input class="a2k-input" style="width:200px" name="q"
-                 th:value="${q}"/>
-          <button class="a2k-btn" type="submit">Search</button>
+        <form method="get" action="/workorders/new" id="cs-form"
+              class="a2k-fieldrow"
+              style="grid-template-columns:110px 240px 110px 240px;">
+          <label class="a2k-label">Last Name</label>
+          <input class="a2k-input" name="lastName" th:value="${lastName}"/>
+          <label class="a2k-label">Phone Number</label>
+          <input class="a2k-input" name="phone" th:value="${phone}"/>
+          <label class="a2k-label">Company Name</label>
+          <input class="a2k-input" name="company" th:value="${company}"/>
+          <label class="a2k-label"></label><span></span>
+          <label class="a2k-label">License Number</label>
+          <input class="a2k-input" name="license" th:value="${license}"/>
+          <label class="a2k-label">Vin Number</label>
+          <input class="a2k-input" name="vin" th:value="${vin}"/>
+          <label class="a2k-label">Vehicle Make</label>
+          <select class="a2k-select" name="make">
+            <option value="">(any)</option>
+            <option th:each="m : ${makes}" th:value="${m}"
+                    th:text="${m}"
+                    th:selected="${make == m}"></option>
+          </select>
+          <label class="a2k-label">Vehicle Model</label>
+          <select class="a2k-select" name="model">
+            <option value="">(any)</option>
+            <option th:each="m : ${models}" th:value="${m}"
+                    th:text="${m}"
+                    th:selected="${model == m}"></option>
+          </select>
         </form>
       </div>
 
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
-          <thead><tr><th>Select</th><th>Company</th><th>Name</th>
-            <th>Phone</th></tr></thead>
+          <thead><tr><th>Name</th><th>Company Name</th>
+            <th>Phone Number</th></tr></thead>
           <tbody>
-            <tr th:each="c : ${customers}">
-              <td>
-                <a class="a2k-link"
-                   th:href="@{/workorders/new(customerId=${c.id})}">
-                   Choose</a></td>
-              <td th:text="${c.company}">co</td>
+            <tr th:each="c : ${customers}"
+                th:data-customer="${c.id}">
               <td th:text="${c.first} + ' ' + ${c.last}">n</td>
+              <td th:text="${c.company}">co</td>
               <td th:text="${c.phone}">p</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <script>
+        (function () {
+          var go = document.getElementById('cs-continue');
+          if (go) go.addEventListener('click', function () {
+            var r = document.querySelector(
+              '.a2k-grid tbody tr.sel');
+            if (r) location.href = '/workorders/new?customerId='
+              + r.getAttribute('data-customer');
+          });
+        })();
+      </script>
 
       <div th:if="${customerId != null}">
         <div class="a2k-maroon-band">New Work Order</div>

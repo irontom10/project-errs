@@ -76,15 +76,23 @@ public class WorkOrderPageController implements NavMenuContributor {
     }
 
     @GetMapping("/workorders/new")
-    public String wizard(@RequestParam(required = false) String q,
-                         @RequestParam(required = false) Long customerId,
+    public String wizard(@RequestParam Map<String, String> params,
                          Model model) {
+        String customerId = params.get("customerId");
         model.addAttribute("nextNumber", view.nextWoNumber());
-        model.addAttribute("customers", view.customerSearch(q, 50));
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("customerId", customerId);
-        if (customerId != null) {
-            model.addAttribute("vehicles", view.vehiclesOf(customerId));
+        model.addAttribute("customers", view.customerSearch(params, 50));
+        for (String k : new String[]{"q", "lastName", "company", "phone",
+                "license", "vin", "make", "model"}) {
+            model.addAttribute(k, params.get(k) == null ? "" : params.get(k));
+        }
+        model.addAttribute("makes", view.assetMakes());
+        model.addAttribute("models", view.assetModels());
+        model.addAttribute("customerId",
+                customerId == null || customerId.isBlank()
+                        ? null : Long.parseLong(customerId));
+        if (customerId != null && !customerId.isBlank()) {
+            model.addAttribute("vehicles",
+                    view.vehiclesOf(Long.parseLong(customerId)));
         }
         model.addAttribute("employees", view.employees());
         model.addAttribute("title", "New Work Order");

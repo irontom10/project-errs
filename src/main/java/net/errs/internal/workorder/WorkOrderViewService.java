@@ -352,18 +352,55 @@ public class WorkOrderViewService {
 
     /** Customer/vehicle pickers for the new-WO wizard. */
     public List<Map<String, Object>> customerSearch(String q, int limit) {
-        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        Map<String, String> f = new java.util.LinkedHashMap<>();
+        f.put("q", q);
+        return customerSearch(f, limit);
+    }
+
+    /** Legacy Customer Search dialog fields (vm/shots/custresults.png):
+     *  Last Name / Company Name / Phone Number / License Number /
+     *  Vin Number / Vehicle Make / Vehicle Model (+ generic q). */
+    public List<Map<String, Object>> customerSearch(
+            Map<String, String> f, int limit) {
+        String like = like(f.get("q"));
+        String last = like(f.get("lastName"));
+        String company = like(f.get("company"));
+        String phone = like(f.get("phone"));
+        String license = like(f.get("license"));
+        String vin = like(f.get("vin"));
+        String make = like(f.get("make"));
+        String model = like(f.get("model"));
+        final String vehExists =
+                " EXISTS (SELECT 1 FROM assets a"
+                + " JOIN asset_customer_links l ON l.asset_id = a.asset_id"
+                + " WHERE l.customer_id = c.customer_id"
+                + " AND a.deleted_at IS NULL"
+                + " AND (l.valid_until IS NULL OR l.valid_until >"
+                + " CURRENT_DATE) AND ";
         try (Connection conn = ds.getConnection()) {
             return EngineDb.queryList(conn,
-                    "SELECT customer_id, COALESCE(company_name, ''),"
+                    "SELECT c.customer_id, COALESCE(company_name, ''),"
                     + " COALESCE(first_name, ''), COALESCE(last_name, ''),"
                     + " COALESCE((SELECT phone FROM customer_contacts"
                     + " WHERE customer_id = c.customer_id"
                     + " AND is_primary = TRUE LIMIT 1), '') FROM customers c"
-                    + " WHERE c.deleted_at IS NULL AND"
-                    + " (c.company_name LIKE ? OR c.last_name LIKE ?"
-                    + " OR c.first_name LIKE ?) ORDER BY c.customer_id DESC"
-                    + " LIMIT ?",
+                    + " WHERE c.deleted_at IS NULL"
+                    + " AND (? = '' OR c.company_name LIKE ?"
+                    + " OR c.last_name LIKE ? OR c.first_name LIKE ?)"
+                    + " AND (? = '' OR c.last_name LIKE ?)"
+                    + " AND (? = '' OR c.company_name LIKE ?)"
+                    + " AND (? = '' OR EXISTS (SELECT 1 FROM customer_contacts p"
+                    + " WHERE p.customer_id = c.customer_id"
+                    + " AND p.phone LIKE ?))"
+                    + " AND (? = '' OR " + vehExists
+                    + " a.license_plate LIKE ?))"
+                    + " AND (? = '' OR " + vehExists
+                    + " a.vin LIKE ?))"
+                    + " AND (? = '' OR " + vehExists
+                    + " a.manufacturer LIKE ?))"
+                    + " AND (? = '' OR " + vehExists
+                    + " a.model LIKE ?))"
+                    + " ORDER BY c.customer_id DESC LIMIT ?",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong(1));
@@ -372,10 +409,46 @@ public class WorkOrderViewService {
                         m.put("last", rs.getString(4));
                         m.put("phone", rs.getString(5));
                         return m;
-                    }, like, like, like, limit);
+                    },
+                    like, like, like, like,
+                    last, last,
+                    company, company,
+                    phone, phone,
+                    license, license,
+                    vin, vin,
+                    make, make,
+                    model, model,
+                    limit);
         } catch (SQLException e) {
-            throw new ErrsException.Invariant("customer search failed", e);
+            throw new ErrsException.Invariant(
+                    "customer search failed: " + e.getMessage(), e);
         }
+    }
+
+    /** Vehicle Make / Vehicle Model combo sources for the search
+     *  dialog (legacy dropdowns). */
+    public List<String> assetMakes() {
+        return assetDistinct("manufacturer");
+    }
+
+    public List<String> assetModels() {
+        return assetDistinct("model");
+    }
+
+    private List<String> assetDistinct(String column) {
+        try (Connection conn = ds.getConnection()) {
+            return EngineDb.queryList(conn,
+                    "SELECT DISTINCT " + column + " FROM assets"
+                    + " WHERE deleted_at IS NULL AND " + column + " <> ''"
+                    + " ORDER BY " + column,
+                    rs -> rs.getString(1));
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("asset distinct failed", e);
+        }
+    }
+
+    private static String like(String v) {
+        return "%" + (v == null ? "" : v.trim()) + "%";
     }
 
     public List<Map<String, Object>> partSearch(String q, int limit) {
