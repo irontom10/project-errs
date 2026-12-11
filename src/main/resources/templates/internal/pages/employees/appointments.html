@@ -13,6 +13,19 @@
           <label class="a2k-label">Find customer:</label>
           <input class="a2k-input" style="width:220px" name="q"
                  th:value="${q}"/>
+          <!-- legacy frmAppEmpSch schedule filters (Label2 Employee,
+               Label0 Appointment Date) -->
+          <label class="a2k-label">Employee:</label>
+          <select class="a2k-select" style="width:160px" name="employeeId">
+            <option value="">(all)</option>
+            <option th:each="e : ${employees}" th:value="${e.id}"
+                    th:text="${e.name}"
+                    th:selected="${employeeId != null
+                                  and employeeId == e.id}">emp</option>
+          </select>
+          <label class="a2k-label">Appointment Date:</label>
+          <input class="a2k-input" style="width:130px" name="apDate"
+                 type="date" th:value="${apDate}"/>
           <button class="a2k-toolbtn" type="submit">Search</button>
         </form>
         <!-- legacy frmApptAddNewCust: customer create reachable from the

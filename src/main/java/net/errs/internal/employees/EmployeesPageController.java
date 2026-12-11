@@ -74,12 +74,18 @@ public class EmployeesPageController implements NavMenuContributor {
     @GetMapping("/appointments")
     public String appointments(@RequestParam(required = false) String q,
                                @RequestParam(required = false)
+                               Long employeeId,
+                               @RequestParam(required = false) String apDate,
+                               @RequestParam(required = false)
                                Long customerId,
                                Model model) {
-        model.addAttribute("rows", employees.listAppointments(q, 200));
+        model.addAttribute("rows",
+                employees.listAppointments(q, employeeId, apDate, 200));
         model.addAttribute("employees", employees.list("", 100));
         model.addAttribute("customers", employees.customerSearch(q, 50));
         model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("employeeId", employeeId);
+        model.addAttribute("apDate", apDate == null ? "" : apDate);
         model.addAttribute("customerId", customerId);
         if (customerId != null) {
             model.addAttribute("vehicles", wo.vehiclesOf(customerId));

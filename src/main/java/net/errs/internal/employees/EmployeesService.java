@@ -322,9 +322,19 @@ public class EmployeesService {
         }
     }
 
-    /** Shop-scoped appointment list (customer + employee names). */
-    public List<Map<String, Object>> listAppointments(String q, int limit) {
+    /**
+     * Shop-scoped appointment list (customer + employee names).
+     * Optional employee filter + appointment-date filter implement the
+     * legacy frmAppEmpSch employee schedule view (qryAppointmentEmpSch:
+     * Appointment Date + Employee filters, TechTime column).
+     */
+    public List<Map<String, Object>> listAppointments(String q,
+                                                      Long employeeId,
+                                                      String apDate,
+                                                      int limit) {
         String like = "%" + (q == null ? "" : q.trim()) + "%";
+        long ef = employeeId == null ? 0L : employeeId;
+        String ds = apDate == null ? "" : apDate.trim();
         return engines.engine().readTx(conn -> EngineDb.queryList(conn,
                 "SELECT a.appointment_id, a.starts_at,"
                 + " a.expected_minutes, a.status,"
@@ -343,6 +353,8 @@ public class EmployeesService {
                 + " ON e.employee_id = a.assigned_employee_id"
                 + " LEFT JOIN assets v ON v.asset_id = a.asset_id"
                 + " WHERE a.shop_id = ?"
+                + " AND (? = 0 OR a.assigned_employee_id = ?)"
+                + " AND (? = '' OR DATE(a.starts_at) = ?)"
                 + " AND (? = '' OR c.company_name LIKE ?"
                 + " OR c.first_name LIKE ? OR c.last_name LIKE ?)"
                 + " ORDER BY a.starts_at DESC LIMIT ?",
@@ -358,6 +370,7 @@ public class EmployeesService {
                     m.put("vehicle", rs.getString(8));
                     return m;
                 }, engines.engine().config().shopId(),
+                ef, ef, ds, ds,
                 like, like, like, like, limit));
     }
 
