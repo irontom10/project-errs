@@ -148,10 +148,14 @@ public class WorkOrderPageController implements NavMenuContributor {
         model.addAttribute("invoice", view.invoiceSummary(id));
         model.addAttribute("woPayments", view.woPayments(id));
         Map<String, Object> odo = view.odometers(id);
-        model.addAttribute("odometerIn",
-                odo == null ? null : odo.get("odometer_in"));
-        model.addAttribute("odometerOut",
-                odo == null ? null : odo.get("odometer_out"));
+        if (odo != null) {
+            odo.forEach((k, v) -> model.addAttribute(k, v));
+            Object te = odo.get("tax_exempt");
+            model.addAttribute("tax_exempt",
+                    te instanceof Boolean ? te
+                            : te != null
+                            && ((Number) te).intValue() != 0);
+        }
         model.addAttribute("terms", view.terms());
         model.addAttribute("employees", view.employees());
         // partCatalog feeds the datalist picker; "parts" stays the WO's
@@ -262,6 +266,15 @@ public class WorkOrderPageController implements NavMenuContributor {
                                   @RequestParam Map<String, String> form) {
         engines.engine().workOrders().updateRecommendations(id,
                 form.get("recommendations"));
+        return "redirect:/workorders/" + id;
+    }
+
+    // legacy frmWorkordersEdit (Edit Current Workorder, tax1.png):
+    // schema-backed field subset of the dialog
+    @PostMapping("/workorders/{id}/edit")
+    public String edit(@PathVariable long id,
+                       @RequestParam Map<String, String> form) {
+        engines.engine().workOrders().updateWoEdit(id, form);
         return "redirect:/workorders/" + id;
     }
 

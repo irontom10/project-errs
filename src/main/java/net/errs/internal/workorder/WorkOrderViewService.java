@@ -160,11 +160,17 @@ public class WorkOrderViewService {
         });
     }
 
-    /** Odometer in/out for the WO detail Mileage row. */
+    /** Odometer in/out + frmWorkordersEdit field subset for the WO
+     *  detail (Mileage row + Edit Current Workorder panel). */
     public Map<String, Object> odometers(long woId) {
         return engines.engine().readTx(conn -> EngineDb.queryRow(conn,
-                "SELECT odometer_in, odometer_out FROM work_orders"
-                + " WHERE work_order_id = ?", woId));
+                "SELECT odometer_in, odometer_out, sales_tax_rate,"
+                + " tax_exempt,"
+                + " DATE_FORMAT(received_at, '%Y-%m-%d') AS received_at,"
+                + " DATE_FORMAT(required_at, '%Y-%m-%d') AS required_at,"
+                + " DATE_FORMAT(completed_at, '%Y-%m-%d') AS completed_at,"
+                + " purchase_order_reference"
+                + " FROM work_orders WHERE work_order_id = ?", woId));
     }
 
     /** Legacy frmWOClosedPayments: payments allocated against the

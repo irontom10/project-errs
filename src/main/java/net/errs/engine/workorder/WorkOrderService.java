@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.errs.engine.AccountMap;
 import net.errs.engine.EngineDb;
 import net.errs.engine.EngineDb.RowMapper;
@@ -559,6 +560,58 @@ public final class WorkOrderService {
                     woId, shopId);
             return null;
         });
+    }
+
+    /** Legacy frmWorkordersEdit (Edit Current Workorder,
+     *  vm/shots/tax1.png): the schema-backed field subset of the
+     *  dialog — sales tax rate, tax exempt, received/required/
+     *  finished dates, mileage in/out, PO reference. Legacy fields
+     *  without an ERRS column (alt customer, service writer, second
+     *  tax rates, labor discount, warranty, do-not-print) render
+     *  disabled with a kb/13 delta tooltip. */
+    public void updateWoEdit(long woId, Map<String, String> form) {
+        BigDecimal rate;
+        String v = form.get("salesTaxRate");
+        if (v == null || v.isBlank()) {
+            rate = BigDecimal.ZERO;
+        } else {
+            rate = new BigDecimal(v.trim());
+        }
+        if (rate.signum() < 0) {
+            throw new ErrsException.Validation(
+                    "sales tax rate must be >= 0");
+        }
+        db.inTx(conn -> {
+            lockWo(conn, woId);
+            EngineDb.exec(conn,
+                    "UPDATE work_orders SET sales_tax_rate = ?,"
+                    + " tax_exempt = ?, odometer_in = ?, odometer_out = ?,"
+                    + " received_at = ?, required_at = ?, completed_at = ?,"
+                    + " purchase_order_reference = ?"
+                    + " WHERE work_order_id = ? AND shop_id = ?",
+                    rate,
+                    Boolean.parseBoolean(form.getOrDefault("taxExempt",
+                            "false")),
+                    blankLong(form.get("odometerIn")),
+                    blankLong(form.get("odometerOut")),
+                    blankDate(form.get("receivedAt")),
+                    blankDate(form.get("requiredAt")),
+                    blankDate(form.get("completedAt")),
+                    form.get("poNumber") == null
+                            || form.get("poNumber").isBlank()
+                            ? null : form.get("poNumber").trim(),
+                    woId, shopId);
+            return null;
+        });
+    }
+
+    private static Long blankLong(String s) {
+        return s == null || s.isBlank() ? null : Long.parseLong(s.trim());
+    }
+
+    private static java.sql.Date blankDate(String s) {
+        return s == null || s.isBlank() ? null
+                : java.sql.Date.valueOf(s.trim());
     }
 
     /** Legacy frmWOProblem: complaint (Vehicle Problems) edit —

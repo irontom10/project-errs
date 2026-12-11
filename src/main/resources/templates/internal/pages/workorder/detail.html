@@ -341,7 +341,7 @@
               <span class="k">VIN</span>
               <span th:text="${vin}">v</span></div>
             <div class="row4"><span class="k">Mileage</span>
-              <span th:text="${odometerIn != null ? odometerIn : ''}"></span>
+              <span th:text="${odometer_in != null ? odometer_in : ''}"></span>
               <span class="k">Color</span>
               <span th:text="${color}">c</span></div>
             <div class="row4"><span class="k">Dry Axle</span><span></span>
@@ -388,6 +388,58 @@
               <input class="a2k-input" style="width:260px"
                      name="recommendations" th:value="${recommendations}"/>
               <button class="a2k-btn" type="submit">Save</button>
+            </form>
+          </div>
+          <!-- legacy frmWorkordersEdit (Edit Current Workorder,
+               vm/shots/tax1.png): schema-backed field subset -->
+          <div class="a2k-panelbox">
+            <span class="t">Edit Current Workorder</span>
+            <form method="post"
+                  th:action="@{/workorders/{id}/edit(id=${id})}"
+                  class="a2k-fieldrow"
+                  style="grid-template-columns:110px 130px 110px 130px;">
+              <label class="a2k-label">Sales Tax Rate</label>
+              <input class="a2k-input" name="salesTaxRate"
+                     th:value="${sales_tax_rate}"/>
+              <label class="a2k-label">Tax Exempt</label>
+              <select class="a2k-select" name="taxExempt">
+                <option value="false"
+                        th:selected="${!tax_exempt}">No</option>
+                <option value="true"
+                        th:selected="${tax_exempt}">Yes</option>
+              </select>
+              <label class="a2k-label">Date Received</label>
+              <input class="a2k-input" name="receivedAt"
+                     th:value="${received_at}"/>
+              <label class="a2k-label">Date Required</label>
+              <input class="a2k-input" name="requiredAt"
+                     th:value="${required_at}"/>
+              <label class="a2k-label">Date Finished</label>
+              <input class="a2k-input" name="completedAt"
+                     th:value="${completed_at}"/>
+              <label class="a2k-label">Mileage</label>
+              <input class="a2k-input" name="odometerIn"
+                     th:value="${odometer_in}"/>
+              <label class="a2k-label">Mileage Out</label>
+              <input class="a2k-input" name="odometerOut"
+                     th:value="${odometer_out}"/>
+              <label class="a2k-label">PO Number</label>
+              <input class="a2k-input" name="poNumber"
+                     th:value="${purchase_order_reference}"/>
+              <span class="cap"
+                    title="legacy fields without an ERRS column render
+                    disabled (kb/13 delta): Alt Customer, Service
+                    Writer, Sales Tax Rate 2, Labor Tax Rate / 2,
+                    Labor Discount, Discount Amt, Warranty WO,
+                    Do Not Print"></span>
+              <button class="a2k-btn" type="submit">Update</button>
+              <span class="a2k-tbbtn disabled"
+                    title="Set New Reminder requires a maintenance
+                    plan picker not present in the legacy shot
+                    (kb/13 delta)">
+                <svg viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="3" width="14" height="18" fill="#fff" stroke="#888"/><g stroke="#444"><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></g></svg>
+                <span class="cap">Set New<br>Reminder</span>
+              </span>
             </form>
           </div>
           <table class="a2k-totals">
