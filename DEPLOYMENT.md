@@ -79,6 +79,16 @@ mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/cust
 cd ~/git/autos2000
 python3 tools/backfill_customer_source_type.py <path-to-snap20.mdb>
 # Expected: linked=596 type-set=596 source-set=1 (Catalog).
+
+# 9. Vehicle dropdown catalogs (migration 007 + import)
+#    Legacy tblMakes/tblModels/tblEngines/tblVehicleTrans ->
+#    vehicle_makes/models/engines/transmissions (shop-scoped reference
+#    data; System -> Vehicle Catalog manager).
+mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/vehicle-catalog-migration-007.sql
+cd ~/git/autos2000
+python3 tools/import_vehicle_catalog.py <path-to-snap20.mdb> --shop-id 363
+# Expected: +228 makes, +490 models (576 legacy rows, case-insensitive
+# dedup), +145 engines (146), +29 transmissions, +892 links.
 ```
 
 The importer is self-verifying (per-table checksums, snapshot sha256 recorded,

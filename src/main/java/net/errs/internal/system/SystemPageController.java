@@ -32,7 +32,8 @@ public class SystemPageController implements NavMenuContributor {
         return new NavMenu("System", List.of(
                 new NavItem("Shop Settings", "/system/settings"),
                 new NavItem("User Management", "/system/users"),
-                new NavItem("Zip Codes", "/system/zip-codes")));
+                new NavItem("Zip Codes", "/system/zip-codes"),
+                new NavItem("Vehicle Catalog", "/system/vehicle-catalog")));
     }
 
     @GetMapping("/system")

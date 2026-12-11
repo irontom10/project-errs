@@ -1,0 +1,204 @@
+package net.errs.internal.vehicle;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import net.errs.common.web.ShopContext;
+import net.errs.engine.EngineDb;
+import net.errs.engine.ErrsException;
+import org.springframework.stereotype.Service;
+
+/**
+ * Vehicle dropdown catalogs (legacy tblMakes / tblModels / tblEngines /
+ * tblVehicleTrans, maintained under System -> System Utilities -> Edit
+ * Drop Down Lists: frmMakeList, frmVehicleAddModelToList, frmVehicleEngSub,
+ * frmVehicleTransSub). Migration 007; tools/import_vehicle_catalog.py
+ * lands the HIST rows (case-insensitive dedup — legacy allowed case
+ * variants the ci-collation unique keys reject).
+ *
+ * <p>Reference data only: legacy asset make/model/engine/transmission
+ * values are free text and often do not match the catalogs (verified
+ * against errs_db_2 assets), so vehicle entry stays free-text (kb/13
+ * delta). Deletes are hard + remove the external link row (same tx).
+ */
+@Service
+public class VehicleCatalogService {
+
+    public record MakeRow(long id, String name) {}
+
+    public record ModelRow(long id, String makeName, String name) {}
+
+    public record EngineRow(long id, String description) {}
+
+    public record TransRow(long id, String code, String description) {}
+
+    private final javax.sql.DataSource dataSource;
+    private final long shopId;
+    private final EngineDb db;
+
+    public VehicleCatalogService(javax.sql.DataSource dataSource,
+                                 ShopContext shop) {
+        this.dataSource = dataSource;
+        this.shopId = shop.shopId();
+        this.db = new EngineDb(dataSource);
+    }
+
+    public List<MakeRow> makes() {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT make_id, name FROM vehicle_makes WHERE shop_id = ?"
+                + " ORDER BY name",
+                rs -> new MakeRow(rs.getLong(1), rs.getString(2)),
+                shopId));
+    }
+
+    public List<ModelRow> models() {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT m.model_id, COALESCE(k.name, ''), m.name"
+                + " FROM vehicle_models m LEFT JOIN vehicle_makes k"
+                + " ON k.make_id = m.make_id"
+                + " WHERE m.shop_id = ? ORDER BY k.name, m.name",
+                rs -> new ModelRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3)),
+                shopId));
+    }
+
+    public List<EngineRow> engines() {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT engine_id, description FROM vehicle_engines"
+                + " WHERE shop_id = ? ORDER BY description",
+                rs -> new EngineRow(rs.getLong(1), rs.getString(2)),
+                shopId));
+    }
+
+    public List<TransRow> transmissions() {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT trans_id, trans_code, description"
+                + " FROM vehicle_transmissions WHERE shop_id = ?"
+                + " ORDER BY description",
+                rs -> new TransRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3)),
+                shopId));
+    }
+
+    public long addMake(String name) {
+        String n = require(name, "make name required");
+        return insert("vehicle_makes", "INSERT INTO vehicle_makes"
+                + " (shop_id, name) VALUES (?, ?)", shopId, n);
+    }
+
+    public long addModel(Long makeId, String name) {
+        String n = require(name, "model name required");
+        return insert("vehicle_models",
+                "INSERT INTO vehicle_models (shop_id, make_id, name)"
+                + " VALUES (?, ?, ?)", shopId, makeId, n);
+    }
+
+    public long addEngine(String description) {
+        String d = require(description, "engine description required");
+        return insert("vehicle_engines",
+                "INSERT INTO vehicle_engines (shop_id, description)"
+                + " VALUES (?, ?)", shopId, d);
+    }
+
+    public long addTransmission(String code, String description) {
+        String c = require(code, "transmission code required");
+        return insert("vehicle_transmissions",
+                "INSERT INTO vehicle_transmissions (shop_id, trans_code,"
+                + " description) VALUES (?, ?, ?)",
+                shopId, c, trim(description));
+    }
+
+    public void deleteMake(long id) {
+        delete("vehicle_makes", "make_id", id);
+    }
+
+    public void deleteModel(long id) {
+        delete("vehicle_models", "model_id", id);
+    }
+
+    public void deleteEngine(long id) {
+        delete("vehicle_engines", "engine_id", id);
+    }
+
+    public void deleteTransmission(long id) {
+        delete("vehicle_transmissions", "trans_id", id);
+    }
+
+    private long insert(String entity, String sql, Object... args) {
+        try {
+            return db.inTx(conn -> EngineDb.insertReturnKey(conn, sql,
+                    args));
+        } catch (ErrsException e) {
+            if (isDuplicate(e)) {
+                throw new ErrsException.Validation(
+                        "duplicate catalog entry");
+            }
+            throw e;
+        } catch (RuntimeException e) {
+            if (isDuplicate(e)) {
+                throw new ErrsException.Validation(
+                        "duplicate catalog entry");
+            }
+            throw e;
+        }
+    }
+
+    private void delete(String table, String pk, long id) {
+        db.inTx(conn -> {
+            requireExists(conn, table, pk, id);
+            EngineDb.exec(conn, "DELETE FROM " + table
+                    + " WHERE shop_id = ? AND " + pk + " = ?",
+                    shopId, id);
+            EngineDb.exec(conn,
+                    "DELETE rl FROM external_record_links rl"
+                    + " JOIN " + table + " t ON t." + pk
+                    + " = rl.local_id WHERE rl.entity_type = ?"
+                    + " AND rl.local_id = ?",
+                    entityType(table), id);
+            return id;
+        });
+    }
+
+    private static String entityType(String table) {
+        switch (table) {
+            case "vehicle_makes": return "vehicle_make";
+            case "vehicle_models": return "vehicle_model";
+            case "vehicle_engines": return "vehicle_engine";
+            default: return "vehicle_transmission";
+        }
+    }
+
+    private void requireExists(Connection conn, String table, String pk,
+                               long id) throws SQLException {
+        Long n = EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM " + table
+                + " WHERE shop_id = ? AND " + pk + " = ?",
+                rs -> rs.getLong(1), shopId, id);
+        if (n == null || n == 0) {
+            throw new ErrsException.Validation(
+                    "catalog entry not found: " + id);
+        }
+    }
+
+    private static boolean isDuplicate(RuntimeException e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String m = t.getMessage();
+            if (m != null && m.contains("Duplicate entry")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String require(String s, String message) {
+        String t = trim(s);
+        if (t.isEmpty()) {
+            throw new ErrsException.Validation(message);
+        }
+        return t;
+    }
+
+    private static String trim(String s) {
+        return s == null ? "" : s.trim();
+    }
+}
