@@ -36,7 +36,7 @@ public class LaborApiController {
             @RequestParam(required = false) String track,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "50") int size) {
-        return labor.codes(q, track, page, size);
+        return labor.codes(q, null, track, page, size);
     }
 
     @PostMapping("/codes")

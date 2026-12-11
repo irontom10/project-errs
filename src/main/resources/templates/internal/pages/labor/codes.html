@@ -1,47 +1,55 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Labor Maintenance')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: head('Labor Type Search')}"></head>
 <body>
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Labor Types')}"></div>
-      <div class="a2k-toolbar">
-        <form method="get" action="/labor"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label" for="q">Search:</label>
-          <input class="a2k-input" style="width:220px;" id="q" name="q"
-                 th:value="${q}" placeholder="code or title"/>
-          <label class="a2k-label" for="track">Track:</label>
-          <select class="a2k-select" id="track" name="track"
-                  style="width:200px;"
-                  onchange="this.form.submit()">
-            <option value="">(all)</option>
-            <option th:each="t : ${tracks}" th:value="${t.trackId}"
-                    th:text="${t.description} + ' [' + ${t.trackId} + ']'"
-                    th:selected="${t.trackId == track}">SUPERVISORY [10]
-            </option>
-          </select>
-          <button class="a2k-toolbtn" type="submit">Find Labor Type</button>
-        </form>
-        <a class="a2k-toolbtn" href="/labor/prices">Labor Prices</a>
-        <a class="a2k-toolbtn" href="/labor/employees">Employee Rates</a>
-        <a class="a2k-toolbtn" href="/labor/tracks">Labor Track Types</a>
-        <span class="a2k-hint-onblack" style="margin-left:auto;">
-          Page <span th:text="${rows.page}">1</span> of
-          <span th:text="${rows.pages() == 0 ? 1 : rows.pages()}">1</span>
-        </span>
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Labor Type Search')}"></div>
+
+      <!-- legacy frmLaborTypeQuickList toolbar (vm/shots/laborquick.png) -->
+      <div class="a2k-toolbar" style="gap:2px;">
+        <button type="button" class="a2k-tbbtn" id="lt-detail"
+                title="opens the labor type detail of the selected row">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#ffff00" stroke="#888"/><text x="12" y="17" text-anchor="middle" font-size="14" font-weight="bold" fill="#000">?</text></svg>
+          <span class="cap">Labor Type<br>Detail</span>
+        </button>
+        <button type="submit" form="lt-search" class="a2k-tbbtn">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#c9c9c9" stroke="#888"/><path d="M8 12 H16 M8 16 H13" stroke="#555" stroke-width="2"/></svg>
+          <span class="cap">Continue</span>
+        </button>
+        <a class="a2k-tbbtn" href="/" style="margin-left:auto;">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+          <span class="cap">Exit</span>
+        </a>
       </div>
+
+      <div style="padding:6px 8px 0;">
+        <div style="color:#0000ff; font-size:15px; font-weight:bold;">
+          Labor Type Search By</div>
+        <form id="lt-search" method="get" action="/labor"
+              style="margin-top:4px;">
+          <div style="display:flex; gap:6px; align-items:center;">
+            <label class="a2k-label">Labor Type ID</label>
+            <input class="a2k-input" style="width:140px; background:#ffff00;"
+                   name="q" th:value="${q}" placeholder="code or id"/>
+            <label class="a2k-label">Title</label>
+            <input class="a2k-input" style="width:260px;" name="title"
+                   th:value="${titleQ}" placeholder="title contains"/>
+          </div>
+        </form>
+      </div>
+
       <div class="a2k-gridwrap">
-        <table class="a2k-grid">
+        <table class="a2k-grid" id="lt-grid">
           <thead>
             <tr><th>Labor Type ID</th><th>Code</th><th>Title</th>
                 <th>Description</th><th>Track</th><th>Default Hours</th>
                 <th>Taxable</th><th>Active</th><th>Edit</th></tr>
           </thead>
           <tbody>
-            <tr th:each="c : ${rows.items}">
+            <tr th:each="c : ${rows.items}" th:data-id="${c.laborCodeId}">
               <td th:text="${c.laborCodeId}">1</td>
               <td th:text="${c.code}">code</td>
               <td th:text="${c.title}">title</td>
@@ -54,7 +62,8 @@
                             #numbers.formatDecimal(c.defaultHours, 1, 3)}">0</td>
               <td th:text="${c.taxable ? 'Y' : 'N'}">T</td>
               <td th:text="${c.active ? 'Y' : 'N'}">A</td>
-              <td><a class="a2k-link" th:href="@{'/labor/' + ${c.laborCodeId}}">Edit</a></td>
+              <td><a class="a2k-link"
+                     th:href="@{'/labor/' + ${c.laborCodeId}}">Edit</a></td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows.items)}">
               <td colspan="9">No labor types.</td>
@@ -62,6 +71,37 @@
           </tbody>
         </table>
       </div>
+
+      <!-- hub navigation + track filter (ERRS consolidation over the
+           legacy Labor menu; legacy keeps these on separate windows) -->
+      <div class="a2k-toolbar" style="gap:4px;">
+        <label class="a2k-label">Tracking Type</label>
+        <select class="a2k-select" style="width:200px;"
+                form="lt-track" name="track"
+                onchange="this.form.submit()">
+          <option value="">(all)</option>
+          <option th:each="t : ${tracks}" th:value="${t.trackId}"
+                  th:text="${t.description} + ' [' + ${t.trackId} + ']'"
+                  th:selected="${t.trackId == track}">SUPERVISORY [10]
+          </option>
+        </select>
+        <a class="a2k-toolbtn" href="/labor/prices">Labor Prices</a>
+        <a class="a2k-toolbtn" href="/labor/employees">Employee Rates</a>
+        <a class="a2k-toolbtn" href="/labor/tracks">Labor Track Types</a>
+        <span class="a2k-hint-onblack" style="margin-left:auto;">
+          Page <span th:text="${rows.page}">1</span> of
+          <span th:text="${rows.pages() == 0 ? 1 : rows.pages()}">1</span>
+          <a th:href="@{/labor(q=${q},title=${titleQ},track=${track},page=${rows.page - 1})}"
+             th:if="${rows.page > 1}">Prev</a>
+          <a th:href="@{/labor(q=${q},title=${titleQ},track=${track},page=${rows.page + 1})}"
+             th:if="${rows.page < rows.pages()}">Next</a>
+        </span>
+      </div>
+      <form id="lt-track" method="get" action="/labor" class="a2k-hidden">
+        <input type="hidden" name="q" th:value="${q}"/>
+        <input type="hidden" name="title" th:value="${titleQ}"/>
+      </form>
+
       <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Add Labor Type</div>
       <form method="post" action="/labor/codes" class="a2k-fieldrow"
             style="padding:6px;">
@@ -81,17 +121,29 @@
         <button class="a2k-toolbtn" type="submit">Add Labor Type</button>
         <span></span><span></span>
       </form>
-      <div class="a2k-toolbar">
-        <a class="a2k-toolbtn"
-           th:href="@{/labor(q=${q},page=${rows.page - 1})}"
-           th:if="${rows.page > 1}">Prev</a>
-        <a class="a2k-toolbtn"
-           th:href="@{/labor(q=${q},page=${rows.page + 1})}"
-           th:if="${rows.page < rows.pages()}">Next</a>
-      </div>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script>
+(function () {
+  var sel = null;
+  var grid = document.getElementById('lt-grid');
+  grid.addEventListener('click', function (ev) {
+    var tr = ev.target.closest('tbody tr[data-id]');
+    if (!tr || ev.target.closest('a')) return;
+    grid.querySelectorAll('tbody tr').forEach(function (r) {
+      r.classList.remove('sel');
+    });
+    tr.classList.add('sel');
+    sel = tr;
+  });
+  document.getElementById('lt-detail').addEventListener('click',
+      function () {
+    if (!sel) { window.alert('Select a row first.'); return; }
+    location.href = '/labor/' + sel.getAttribute('data-id');
+  });
+})();
+</script>
 </body>
 </html>

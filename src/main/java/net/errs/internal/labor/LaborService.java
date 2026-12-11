@@ -100,7 +100,9 @@ public class LaborService {
 
     // ---- labor codes ----
 
-    public Page<CodeRow> codes(String q, String track, int page, int size) {
+    public Page<CodeRow> codes(String q, String title, String track,
+                           int page, int size) {
+        String ttl = title == null ? "" : title.trim();
         String query = q == null ? "" : q.trim();
         String trk = track == null ? "" : track.trim();
         int p = Math.max(1, page);
@@ -111,9 +113,11 @@ public class LaborService {
                     + " ? = '' OR lc.code = ?"
                     + " OR lc.code LIKE CONCAT(?, '%')"
                     + " OR lc.title LIKE CONCAT('%', ?, '%'))"
+                    + " AND (? = '' OR lc.title LIKE CONCAT('%', ?,"
+                    + " '%'))"
                     + " AND (? = '' OR lc.track_id = ?)",
                     rs -> rs.getLong(1), query, query, query, query,
-                    trk, trk);
+                    ttl, ttl, trk, trk);
             return new Page<>(net.errs.engine.EngineDb.queryList(conn,
                     "SELECT lc.labor_code_id, lc.code, lc.title,"
                     + " lc.description, lc.default_hours, lc.taxable,"
@@ -125,6 +129,8 @@ public class LaborService {
                     + " ? = '' OR lc.code = ?"
                     + " OR lc.code LIKE CONCAT(?, '%')"
                     + " OR lc.title LIKE CONCAT('%', ?, '%'))"
+                    + " AND (? = '' OR lc.title LIKE CONCAT('%', ?,"
+                    + " '%'))"
                     + " AND (? = '' OR lc.track_id = ?)"
                     + " ORDER BY lc.code LIMIT ? OFFSET ?",
                     rs -> new CodeRow(rs.getLong(1), rs.getString(2),
@@ -132,7 +138,7 @@ public class LaborService {
                             rs.getBigDecimal(5), rs.getBoolean(6),
                             rs.getBoolean(7), rs.getString(8),
                             rs.getString(9)),
-                    shopId, query, query, query, query,
+                    shopId, query, query, query, query, ttl, ttl,
                     trk, trk, s, (p - 1) * s),
                     total == null ? 0 : total, p, s);
         });
