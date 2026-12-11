@@ -42,6 +42,7 @@ public class ReportPageController implements NavMenuContributor {
                 new NavItem("Labor Reports", "/reports/Labor-Employee"),
                 new NavItem("Customer Reports", "/reports/Customers"),
                 new NavItem("Marketing Reports", "/reports/Marketing"),
+                new NavItem("Reminders", "/reminders"),
                 new NavItem("System Reports", "/reports/System"),
                 new NavItem("Other Reports", "/reports/Unclassified")));
     }

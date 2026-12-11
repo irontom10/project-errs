@@ -40,6 +40,17 @@ mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/auth
 # stamps it for new imports). For the HIST shop-363 import:
 #   UPDATE shop_users SET shop_id = 363 WHERE shop_id IS NULL;
 # Accounts with NULL shop_id cannot log in anywhere until assigned.
+
+# 5. Reminders migration + legacy reminder import (optional)
+#    tblReminders -> maintenance_plans, tblRemindersSet ->
+#    maintenance_reminders, tblInternalReminders -> internal_reminders
+#    (shop-scoped; standalone so the full HIST import need not re-run).
+mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/reminders-migration-003.sql
+cd ~/git/autos2000
+python3 tools/import_reminders.py <path-to-snap20.mdb> --shop-id 363
+# Expected for the HIST snapshot: +5 plans (1 legacy type skipped: no
+# positive interval, ck_maintenance_has_interval), +11 instances, +6
+# internal notes, +22 external_record_links.
 ```
 
 The importer is self-verifying (per-table checksums, snapshot sha256 recorded,

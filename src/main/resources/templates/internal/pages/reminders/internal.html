@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Internal Reminders')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Internal Reminders')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/reminders">Reminders</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>ID</th><th>Employee</th><th>Notes</th><th>Date</th>
+                <th>Time</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td th:text="${r.id}">1</td>
+              <td th:text="${r.empId ?: ''}">emp</td>
+              <td th:text="${r.notes ?: ''}">notes</td>
+              <td th:text="${r.irDate == null ? '' :
+                            #dates.format(r.irDate, 'yyyy-MM-dd')}">d</td>
+              <td th:text="${r.irTime == null ? '' : r.irTime}">t</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="5">No internal reminders.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
