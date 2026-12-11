@@ -91,10 +91,16 @@ public class EstimatePageController implements NavMenuContributor {
     }
 
     @GetMapping("/estimates/{id}")
-    public String detail(@PathVariable long id, Model model) {
+    public String detail(@PathVariable long id,
+                         @RequestParam(required = false) String pq,
+                         Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("employees", wos.employees());
-        model.addAttribute("parts", wos.partSearch("", 20));
+        // legacy frmQEPartsSearch: full-catalog fragment search for
+        // the part datalist (empty = first 20 catalog rows)
+        model.addAttribute("parts",
+                wos.partSearch(pq == null ? "" : pq.trim(), 50));
+        model.addAttribute("pq", pq == null ? "" : pq);
         // legacy frmQELaborTypeQuickList/frmQELaborTypeSearch: the
         // labor-type picker on the QE line form (engine addLine has
         // always accepted laborCodeId — the form never exposed it)
