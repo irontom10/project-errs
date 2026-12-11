@@ -32,7 +32,7 @@ public class ReportPageController implements NavMenuContributor {
 
     @Override
     public NavMenu menu() {
-        return new NavMenu("Reports", List.of(
+        return new NavMenu("Reports/Marketing", List.of(
                 new NavItem("All Reports", "/reports"),
                 new NavItem("WO Reports", "/reports/WO"),
                 new NavItem("AR Reports", "/reports/AR"),
@@ -42,7 +42,8 @@ public class ReportPageController implements NavMenuContributor {
                 new NavItem("Labor Reports", "/reports/Labor-Employee"),
                 new NavItem("Customer Reports", "/reports/Customers"),
                 new NavItem("Marketing Reports", "/reports/Marketing"),
-                new NavItem("System Reports", "/reports/System")));
+                new NavItem("System Reports", "/reports/System"),
+                new NavItem("Other Reports", "/reports/Unclassified")));
     }
 
     @GetMapping("/reports")
