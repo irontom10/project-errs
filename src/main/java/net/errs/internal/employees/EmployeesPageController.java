@@ -55,6 +55,15 @@ public class EmployeesPageController implements NavMenuContributor {
         return "redirect:/employees";
     }
 
+    // legacy frmEmpEditPunch: edit a punch row's notes
+    @PostMapping("/employees/{id}/punch/{entryId}")
+    public String editPunch(@PathVariable long id,
+                            @PathVariable long entryId,
+                            @RequestParam Map<String, String> form) {
+        employees.updatePunchNotes(id, entryId, form.get("notes"));
+        return "redirect:/employees/" + id;
+    }
+
     // legacy frmEmpClockInOut / frmEmpClockInOutWO: punch in/out
     @PostMapping("/employees/{id}/punch")
     public String punch(@PathVariable long id,

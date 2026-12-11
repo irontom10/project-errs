@@ -154,6 +154,22 @@ public class EmployeesService {
         }
     }
 
+    /** Legacy frmEmpEditPunch: edit a punch row's notes
+     *  (time_entries.notes); employee-owned rows only. */
+    public void updatePunchNotes(long employeeId, long entryId,
+                                 String notes) {
+        try (Connection conn = ds.getConnection()) {
+            EngineDb.exec(conn,
+                    "UPDATE time_entries SET notes = ?"
+                    + " WHERE time_entry_id = ? AND employee_id = ?",
+                    notes == null || notes.isBlank()
+                            ? null : notes.trim(),
+                    entryId, employeeId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("punch edit failed", e);
+        }
+    }
+
     public long saveEmployee(Map<String, String> form) {
         String code = form.get("code");
         String first = form.get("firstName");

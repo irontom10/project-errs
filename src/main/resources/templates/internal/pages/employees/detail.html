@@ -44,7 +44,16 @@
               <td th:text="${t.started}">s</td>
               <td th:text="${t.ended}">e</td>
               <td th:text="${t.woNumber}">w</td>
-              <td th:text="${t.notes}">n</td>
+              <td>
+                <!-- legacy frmEmpEditPunch: notes edit -->
+                <form method="post"
+                      th:action="@{/employees/{id}/punch/{e}(id=${id},e=${t.id})}"
+                      style="display:flex; gap:4px; align-items:center;">
+                  <input class="a2k-input" style="width:140px"
+                         name="notes" th:value="${t.notes}"/>
+                  <button class="a2k-btn" type="submit">Save</button>
+                </form>
+              </td>
             </tr>
             <tr th:if="${#lists.isEmpty(timeEntries)}">
               <td colspan="5" class="a2k-center">No time entries.</td>
