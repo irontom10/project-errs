@@ -48,35 +48,70 @@ public class CustomerTargetingReport implements ReportFamily {
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
-        String baseQuery = """
-                SELECT c.customer_id AS customerId,
-                       COALESCE(c.company_name, '') AS companyName,
-                       COALESCE(c.first_name, '') AS firstName,
-                       COALESCE(c.last_name, '') AS lastName,
-                       COALESCE(cc.email, '') AS email,
-                       MAX(w.created_at) AS lastService
-                FROM customers c
-                LEFT JOIN customer_contacts cc ON cc.customer_id = c.customer_id
-                LEFT JOIN work_orders w ON w.customer_id = c.customer_id
-                WHERE c.deleted_at IS NULL
-                GROUP BY c.customer_id
-                HAVING (? IS NULL OR MAX(w.created_at) >= ?)
-                   AND (? IS NULL OR MAX(w.created_at) <= ?)
-                ORDER BY c.company_name, c.last_name
-                """;
-        
-        String countQuery = """
-                SELECT COUNT(*)
-                FROM customers c
-                WHERE c.deleted_at IS NULL
-                """;
-        
-        List<Object> paramsList = List.of(
-                params.from(), params.from(),
-                params.to(), params.to());
-        
-        return reports.executeReport(baseQuery, countQuery, paramsList, 
+
+        // mode=within (default): customers whose last service falls in the
+        //   range (legacy rptCustWithin). mode=notwithin: "Customers Not
+        //   Seen Within" (legacy rptCustNotWithin, corpus qryCustNotWithin
+        //   label + NotSeen property) — last service outside the range or
+        //   never served.
+        String mode = "within";
+        Object modeFilter = params.filters().get("mode");
+        if (modeFilter != null && !modeFilter.toString().isBlank()) {
+            mode = modeFilter.toString().trim();
+            if (!mode.equals("within") && !mode.equals("notwithin")) {
+                throw new net.errs.engine.ErrsException.Validation(
+                        "invalid filter value: " + modeFilter);
+            }
+        }
+
+        // Build HAVING conditions and args together so base and count
+        // queries always carry matching placeholder counts.
+        List<Object> args = new java.util.ArrayList<>();
+        List<String> conds = new java.util.ArrayList<>();
+        if (mode.equals("within")) {
+            if (params.from() != null) {
+                conds.add("MAX(w.created_at) >= ?");
+                args.add(java.sql.Date.valueOf(params.from()));
+            }
+            if (params.to() != null) {
+                conds.add("MAX(w.created_at) <= ?");
+                args.add(java.sql.Date.valueOf(params.to()));
+            }
+            if (conds.isEmpty()) {
+                conds.add("MAX(w.created_at) IS NOT NULL");
+            }
+        } else {
+            conds.add("MAX(w.created_at) IS NULL");
+            if (params.from() != null) {
+                conds.add("MAX(w.created_at) < ?");
+                args.add(java.sql.Date.valueOf(params.from()));
+            }
+            if (params.to() != null) {
+                conds.add("MAX(w.created_at) > ?");
+                args.add(java.sql.Date.valueOf(params.to()));
+            }
+        }
+        String having = " HAVING " + String.join(" OR ", conds);
+
+        String from = "FROM customers c"
+                + " LEFT JOIN work_orders w ON w.customer_id = c.customer_id"
+                + " WHERE c.deleted_at IS NULL"
+                + " GROUP BY c.customer_id";
+
+        String baseQuery = "SELECT c.customer_id AS customerId,"
+                + " COALESCE(c.company_name, '') AS companyName,"
+                + " COALESCE(c.first_name, '') AS firstName,"
+                + " COALESCE(c.last_name, '') AS lastName,"
+                + " (SELECT COALESCE(cc.email, '') FROM customer_contacts cc"
+                + "   WHERE cc.customer_id = c.customer_id LIMIT 1) AS email,"
+                + " MAX(w.created_at) AS lastService"
+                + " " + from + having
+                + " ORDER BY c.company_name, c.last_name";
+
+        String countQuery = "SELECT COUNT(*) FROM (SELECT c.customer_id"
+                + " " + from + having + ") t";
+
+        return reports.executeReport(baseQuery, countQuery, args,
                 params, columns());
     }
 

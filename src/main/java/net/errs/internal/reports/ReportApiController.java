@@ -11,8 +11,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Report REST API: JSON data for all 106 report families.
- * Supports HTML preview, CSV export, and PDF generation endpoints.
+ * Report REST API: JSON data for all 119 report families (263 legacy
+ * report names). Supports HTML preview, CSV export, PDF generation.
  */
 @RestController
 @RequestMapping("/api/v1/reports")
@@ -35,7 +35,21 @@ public class ReportApiController {
 
     @GetMapping
     public Map<String, Object> index() {
-        return Map.of("families", families.values());
+        // Explicit DTOs: ReportFamily is an interface — Jackson sees no
+        // bean properties on it, so raw instances serialize as {}.
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (ReportFamily f : families.values()) {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("reportId", f.reportId());
+            m.put("reportName", f.reportName());
+            m.put("category", f.category());
+            m.put("legacyReportNames", f.legacyReportNames());
+            out.add(m);
+        }
+        out.sort(java.util.Comparator.comparing(
+                m -> String.valueOf(m.get("category"))
+                        + "/" + m.get("reportId")));
+        return Map.of("families", out);
     }
 
     @GetMapping("/{reportId}")
