@@ -28,6 +28,13 @@
           <label class="a2k-label">To:</label>
           <input class="a2k-input" style="width:110px" name="to"
                  th:value="${to}" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">Paid:</label>
+          <select class="a2k-select" style="width:100px" name="paid">
+            <option value="" th:selected="${paid == ''}">All</option>
+            <option value="paid" th:selected="${paid == 'paid'}">Paid</option>
+            <option value="unpaid"
+                    th:selected="${paid == 'unpaid'}">Unpaid</option>
+          </select>
           <button class="a2k-toolbtn" type="submit">Search</button>
         </form>
         <a class="a2k-toolbtn" th:href="@{/workorders/new}">New Work Order</a>

@@ -56,14 +56,34 @@ public class WorkOrderViewService {
     }
 
     public List<WoRow> closedList(String q, String from, String to,
-                                  int limit) {
+                                  String paid, int limit) {
         String like = "%" + (q == null ? "" : q.trim()) + "%";
+        // frmOCPaidList / frmOCUnPaidList parity: filter closed WOs by
+        // the latest invoice's payment balance (allocated >= total ->
+        // paid; allocated < total -> unpaid). "" = no filter.
+        final String payCond;
+        boolean isPaid = "paid".equals(paid);
+        boolean isUnpaid = "unpaid".equals(paid);
+        if (isPaid || isUnpaid) {
+            payCond = " AND EXISTS (SELECT 1 FROM invoices i"
+                    + " WHERE i.work_order_id = w.work_order_id"
+                    + " AND i.invoice_id = (SELECT MAX(i2.invoice_id)"
+                    + " FROM invoices i2 WHERE i2.work_order_id ="
+                    + " w.work_order_id)"
+                    + " AND (SELECT COALESCE(SUM(a.amount), 0)"
+                    + " FROM customer_payment_allocations a"
+                    + " WHERE a.invoice_id = i.invoice_id) "
+                    + (isPaid ? ">=" : "<") + " i.total_amount)";
+        } else {
+            payCond = "";
+        }
         return engines.engine().readTx(conn -> {
             List<WoRow> rows = EngineDb.queryList(conn,
                     BASE + " AND w.status IN ('completed', 'invoiced',"
                     + " 'closed') AND w.work_order_number LIKE ?"
                     + " AND (? = '' OR w.received_at >= ?)"
                     + " AND (? = '' OR w.received_at <= ?)"
+                    + payCond
                     + " ORDER BY w.work_order_id DESC LIMIT ?",
                     WorkOrderViewService::mapRow, engines.engine()
                             .config().shopId(), like,

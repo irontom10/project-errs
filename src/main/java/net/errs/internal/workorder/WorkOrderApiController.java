@@ -30,9 +30,10 @@ public class WorkOrderApiController {
             @RequestParam(defaultValue = "open") String status,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to) {
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String paid) {
         return Map.of("rows", "closed".equals(status)
-                ? view.closedList(q, from, to, 500)
+                ? view.closedList(q, from, to, paid, 500)
                 : view.openList(q, 500));
     }
 

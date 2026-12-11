@@ -52,13 +52,15 @@ public class WorkOrderPageController implements NavMenuContributor {
     public String closed(@RequestParam(required = false) String q,
                          @RequestParam(required = false) String from,
                          @RequestParam(required = false) String to,
+                         @RequestParam(required = false) String paid,
                          Model model) {
         model.addAttribute("mode", "closed");
         model.addAttribute("rows",
-                view.closedList(q, from, to, 500));
+                view.closedList(q, from, to, paid, 500));
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("from", from == null ? "" : from);
         model.addAttribute("to", to == null ? "" : to);
+        model.addAttribute("paid", paid == null ? "" : paid);
         model.addAttribute("title", "Closed Workorders");
         return "internal/pages/workorder/list";
     }
