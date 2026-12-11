@@ -29,7 +29,7 @@ public class CustomerApiController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "25") int size) {
         int capped = Math.min(Math.max(size, 1), 500);
-        return Map.of("rows", customers.list(q, page, capped),
+        return Map.of("rows", customers.list(q, "id", page, capped),
                 "page", page, "size", capped,
                 "total", customers.count(q));
     }

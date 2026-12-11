@@ -406,6 +406,8 @@ html, body {
 
 .a2k-gridwrap { background: var(--a2k-sheet); padding: 0; overflow: auto; }
 .a2k-gridwrap-light { background: var(--a2k-white); padding: 4px; overflow: auto; }
+/* legacy white datasheet (frmCustomerList): white cells, black lines */
+.a2k-grid-light, .a2k-grid-light thead th { background: var(--a2k-white); }
 .a2k-grid { width: 100%; border-collapse: collapse; background: var(--a2k-sheet); color: var(--a2k-black); }
 .a2k-grid th {
   background: var(--a2k-sheet);

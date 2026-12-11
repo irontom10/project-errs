@@ -448,7 +448,10 @@ public class WorkOrderViewService {
     }
 
     private static String like(String v) {
-        return "%" + (v == null ? "" : v.trim()) + "%";
+        // guard pattern: empty string disables the (? = '' OR ...) guard;
+        // a non-empty value becomes a LIKE pattern
+        String t = v == null ? "" : v.trim();
+        return t.isEmpty() ? "" : "%" + t + "%";
     }
 
     public List<Map<String, Object>> partSearch(String q, int limit) {

@@ -50,11 +50,14 @@ public class CustomerPageController implements NavMenuContributor {
 
     @GetMapping("/customers")
     public String list(@RequestParam(required = false) String q,
+                       @RequestParam(required = false) String sort,
                        @RequestParam(defaultValue = "0") int page,
                        Model model) {
         int size = 25;
-        model.addAttribute("rows", customers.list(q, page, size));
+        String s = sort == null || sort.isBlank() ? "lastName" : sort;
+        model.addAttribute("rows", customers.list(q, s, page, size));
         model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("sort", s);
         model.addAttribute("page", page);
         long total = customers.count(q);
         model.addAttribute("pages", (total + size - 1) / size);
@@ -133,6 +136,12 @@ public class CustomerPageController implements NavMenuContributor {
         } catch (java.sql.SQLException e) {
             throw new ErrsException.Invariant("payment list failed", e);
         }
+    }
+
+    @PostMapping("/customers/{id}/delete")
+    public String deleteCustomer(@PathVariable long id) {
+        customers.softDelete(id);
+        return "redirect:/customers";
     }
 
     @PostMapping("/customers")

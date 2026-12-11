@@ -30,34 +30,86 @@ public class CustomerService {
                               String creditLimit, boolean taxExempt,
                               String taxRef, String notes,
                               String internalComments,
-                              String customerType, String customerSource) {}
+                              String customerType, String customerSource,
+                              String spouse, String address, String city,
+                              String region, String postal, String phone,
+                              String email) {}
 
-    public List<CustomerRow> list(String q, int page, int size) {
+    /** Legacy sort whitelist (frmCustomerList "Sort Customers by"). */
+    private static String orderBy(String sort) {
+        switch (sort == null ? "" : sort) {
+            case "company": return " ORDER BY c.company_name, c.customer_id";
+            case "id": return " ORDER BY c.customer_id DESC";
+            case "since": return " ORDER BY c.customer_since DESC";
+            default: return " ORDER BY c.last_name, c.customer_id";
+        }
+    }
+
+    public List<CustomerRow> list(String q, String sort, int page,
+                                  int size) {
         String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String addr = " COALESCE((SELECT a.%s FROM customer_addresses a"
+                + " WHERE a.customer_id = c.customer_id ORDER BY"
+                + " (a.address_kind = 'billing') DESC, a.address_id LIMIT 1),"
+                + " '')";
         try (Connection c = ds.getConnection()) {
             return EngineDb.queryList(c,
-                    "SELECT customer_id, customer_kind,"
-                    + " COALESCE(company_name, ''), COALESCE(first_name, ''),"
-                    + " COALESCE(last_name, ''), COALESCE(customer_since, ''),"
-                    + " COALESCE(credit_limit, ''), tax_exempt,"
-                    + " COALESCE(tax_exemption_reference, ''),"
-                    + " COALESCE(notes, ''), COALESCE(internal_comments, ''),"
-                    + " COALESCE(customer_type, ''), COALESCE(customer_source, '')"
-                    + " FROM customers"
-                    + " WHERE deleted_at IS NULL"
-                    + " AND (company_name LIKE ? OR last_name LIKE ?"
-                    + " OR first_name LIKE ?) ORDER BY customer_id DESC"
+                    "SELECT c.customer_id, c.customer_kind,"
+                    + " COALESCE(c.company_name, ''), COALESCE(c.first_name, ''),"
+                    + " COALESCE(c.last_name, ''), COALESCE(c.customer_since, ''),"
+                    + " COALESCE(c.credit_limit, ''), c.tax_exempt,"
+                    + " COALESCE(c.tax_exemption_reference, ''),"
+                    + " COALESCE(c.notes, ''), COALESCE(c.internal_comments, ''),"
+                    + " COALESCE(c.customer_type, ''), COALESCE(c.customer_source, ''),"
+                    + " '' AS spouse,"
+                    + String.format(addr, "address_line1") + ","
+                    + String.format(addr, "city") + ","
+                    + String.format(addr, "region") + ","
+                    + String.format(addr, "postal_code") + ","
+                    + " COALESCE((SELECT p.phone FROM customer_contacts p"
+                    + " WHERE p.customer_id = c.customer_id AND p.is_primary = TRUE"
+                    + " LIMIT 1), '')"
+                    + ","
+                    + " COALESCE((SELECT p.email FROM customer_contacts p"
+                    + " WHERE p.customer_id = c.customer_id AND p.is_primary = TRUE"
+                    + " LIMIT 1), '')"
+                    + " FROM customers c"
+                    + " WHERE c.deleted_at IS NULL"
+                    + " AND (c.company_name LIKE ? OR c.last_name LIKE ?"
+                    + " OR c.first_name LIKE ?)"
+                    + orderBy(sort)
                     + " LIMIT ? OFFSET ?",
-                    rs -> new CustomerRow(rs.getLong(1), rs.getString(2),
-                            rs.getString(3), rs.getString(4),
-                            rs.getString(5), rs.getString(6),
-                            rs.getString(7), rs.getBoolean(8),
-                            rs.getString(9), rs.getString(10),
-                            rs.getString(11), rs.getString(12),
-                            rs.getString(13)),
+                    rs -> mapRow(rs),
                     like, like, like, size, page * size);
         } catch (SQLException e) {
-            throw new ErrsException.Invariant("customer list failed", e);
+            throw new ErrsException.Invariant("customer list failed: " + e.getMessage(), e);
+        }
+    }
+
+    private static CustomerRow mapRow(java.sql.ResultSet rs)
+            throws SQLException {
+        return new CustomerRow(rs.getLong(1), rs.getString(2),
+                rs.getString(3), rs.getString(4), rs.getString(5),
+                rs.getString(6), rs.getString(7), rs.getBoolean(8),
+                rs.getString(9), rs.getString(10), rs.getString(11),
+                rs.getString(12), rs.getString(13), rs.getString(14),
+                rs.getString(15), rs.getString(16), rs.getString(17),
+                rs.getString(18), rs.getString(19), rs.getString(20));
+    }
+
+    /** Legacy delete: soft-delete a customer (deleted_at). */
+    public void softDelete(long id) {
+        try (Connection c = ds.getConnection();
+             java.sql.PreparedStatement ps = c.prepareStatement(
+                     "UPDATE customers SET deleted_at = NOW()"
+                     + " WHERE customer_id = ? AND deleted_at IS NULL")) {
+            ps.setLong(1, id);
+            if (ps.executeUpdate() == 0) {
+                throw new ErrsException.NotFound(
+                        "customer not found: " + id);
+            }
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("customer delete failed: " + e.getMessage(), e);
         }
     }
 
@@ -71,7 +123,7 @@ public class CustomerService {
                     like, like, like);
             return n == null ? 0 : n;
         } catch (SQLException e) {
-            throw new ErrsException.Invariant("customer count failed", e);
+            throw new ErrsException.Invariant("customer count failed: " + e.getMessage(), e);
         }
     }
 
@@ -93,7 +145,8 @@ public class CustomerService {
                             rs.getString(7), rs.getBoolean(8),
                             rs.getString(9), rs.getString(10),
                             rs.getString(11), rs.getString(12),
-                            rs.getString(13)), id);
+                            rs.getString(13), "", "", "", "", "", "",
+                            ""), id);
             if (row == null) {
                 throw new ErrsException.Validation(
                         "customer not found: " + id);

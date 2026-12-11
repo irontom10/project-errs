@@ -1,24 +1,62 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Customer Maintenance')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: head('Customer List')}"></head>
 <body>
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Maintenance')}"></div>
-      <div class="a2k-toolbar">
-        <form method="get" action="/customers"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label">Find:</label>
-          <input class="a2k-input" style="width:220px" name="q"
-                 th:value="${q}" placeholder="name, company, ..."/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
-        </form>
-        <button class="a2k-toolbtn" type="button"
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer List')}"></div>
+
+      <!-- legacy frmCustomerList toolbar (vm/shots/custlist1.png):
+           Add Customer / Customer Detail / Print Customer List /
+           Print Email List / Exit icon buttons on maroon -->
+      <div class="a2k-toolbar" style="gap:2px;">
+        <button type="button" class="a2k-tbbtn"
                 onclick="document.getElementById('add-cust').classList.toggle('a2k-hidden')">
-          Add Customer</button>
-        <span class="a2k-hint" th:text="'page ' + (${page} + 1)">page 1</span>
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="#4a7ab5"/><path d="M12 7 V17 M7 12 H17" stroke="#fff" stroke-width="3"/></svg>
+          <span class="cap">Add<br> Customer</span>
+        </button>
+        <button type="button" class="a2k-tbbtn" id="cl-detail">
+          <svg viewBox="0 0 24 24" width="20" height="20"><text x="12" y="19" font-size="18" font-weight="bold" fill="#e8c33d" text-anchor="middle">?</text></svg>
+          <span class="cap">Customer<br> Detail</span>
+        </button>
+        <button type="button" class="a2k-tbbtn" onclick="window.print()">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="14" width="18" height="6" rx="1" fill="#9a9a9a"/><rect x="6" y="4" width="12" height="8" fill="#fff" stroke="#888"/><rect x="6" y="15" width="12" height="6" fill="#fff" stroke="#888"/></svg>
+          <span class="cap">Print<br> Customer List</span>
+        </button>
+        <span class="a2k-tbbtn disabled"
+              title="email list print surface not implemented in ERRS
+              (kb/13 delta)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="14" width="18" height="6" rx="1" fill="#9a9a9a"/><rect x="6" y="4" width="12" height="8" fill="#fff" stroke="#888"/><rect x="6" y="15" width="12" height="6" fill="#fff" stroke="#888"/></svg>
+          <span class="cap">Print<br> Email List</span>
+        </span>
+        <a class="a2k-tbbtn" href="/">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+          <span class="cap">Exit</span>
+        </a>
+      </div>
+
+      <!-- legacy sort band + delete instruction -->
+      <div style="background:var(--a2k-body); padding:4px 8px;
+                border-bottom:1px solid var(--a2k-chrome-dark);">
+        <form method="get" action="/customers" id="cl-sort"
+              style="display:flex; gap:6px; align-items:center;">
+          <input type="hidden" name="q" th:value="${q}"/>
+          <label class="a2k-label" style="font-weight:bold;">
+            Sort Customers by:</label>
+          <select class="a2k-select" name="sort" style="width:120px"
+                  onchange="this.form.submit()">
+            <option value="lastName" th:selected="${sort == 'lastName'}">Last Name</option>
+            <option value="company" th:selected="${sort == 'company'}">Company</option>
+            <option value="id" th:selected="${sort == 'id'}">ID</option>
+            <option value="since" th:selected="${sort == 'since'}">Since</option>
+          </select>
+        </form>
+        <div style="font-weight:bold; font-size:12px; margin-top:2px;">
+          To Delete a Customer Click on the little box on the LEFT and
+          then hit the Delete key on your keyboard.
+        </div>
       </div>
 
       <div id="add-cust" class="a2k-hidden" style="padding:6px;">
@@ -53,35 +91,87 @@
         </form>
       </div>
 
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
+      <!-- legacy white datasheet: delete box, ID, Customer, Company,
+           Spouse, Address, City, ST, Zip, Phone Num, Email Address, = -->
+      <div class="a2k-gridwrap-light" style="padding:0;">
+        <table class="a2k-grid a2k-grid-light">
           <thead>
             <tr>
-              <th>ID</th><th>Company</th><th>Last</th><th>First</th>
-              <th>Since</th><th>Credit limit</th><th>Tax exempt</th>
+              <th></th><th>ID</th><th>Customer</th><th>Company</th>
+              <th>Spouse</th><th>Address</th><th>City</th><th>ST</th>
+              <th>Zip</th><th>Phone Num</th><th>Email Address</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
-            <tr th:each="r : ${rows}">
+            <tr th:each="r : ${rows}" th:data-id="${r.id}">
+              <td class="a2k-center">
+                <input type="checkbox" class="delbox" th:data-id="${r.id}"/>
+              </td>
               <td class="num"><a class="a2k-link"
                      th:href="@{/customers/{id}(id=${r.id})}"
                      th:text="${r.id}">1</a></td>
+              <td th:text="${#strings.isEmpty(#strings.trim(r.first + ' ' + r.last)) ?
+                     r.company : #strings.trim(r.first + ' ' + r.last)}">n</td>
               <td th:text="${r.company}">co</td>
-              <td th:text="${r.last}">last</td>
-              <td th:text="${r.first}">first</td>
-              <td th:text="${r.since}">since</td>
-              <td class="num" th:text="${r.creditLimit}">0</td>
-              <td th:text="${r.taxExempt} ? 'YES' : ''">no</td>
+              <td th:text="${r.spouse}">sp</td>
+              <td th:text="${r.address}">a</td>
+              <td th:text="${r.city}">ci</td>
+              <td th:text="${r.region}">rg</td>
+              <td th:text="${r.postal}">zp</td>
+              <td th:text="${r.phone}">p</td>
+              <td th:text="${r.email}">e</td>
+              <td class="a2k-center">
+                <a class="a2k-link" th:href="@{/customers/{id}(id=${r.id})}">=</a>
+              </td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="7" class="a2k-center">No customers match.</td>
+              <td colspan="12" class="a2k-center">No customers match.</td>
             </tr>
           </tbody>
         </table>
+      </div>
+      <div style="background:var(--a2k-body); padding:2px 8px;
+                font-size:12px;">
+        <span th:text="'page ' + (${page} + 1)">page 1</span>
+        <a th:if="${page > 0}"
+           th:href="@{/customers(page=${page - 1},sort=${sort},q=${q})}">
+          prev</a>
+        <a th:href="@{/customers(page=${page + 1},sort=${sort},q=${q})}">
+          next</a>
       </div>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script>
+(function () {
+  var det = document.getElementById('cl-detail');
+  if (det) det.addEventListener('click', function () {
+    var r = document.querySelector('.a2k-grid tbody tr.sel');
+    if (r) location.href = '/customers/' + r.getAttribute('data-id');
+  });
+  // legacy delete: check the left box, hit Delete
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Delete') return;
+    var boxes = document.querySelectorAll('.delbox:checked');
+    if (!boxes.length) return;
+    if (!window.confirm('Delete ' + boxes.length + ' customer(s)?')) {
+      return;
+    }
+    var ids = [];
+    boxes.forEach(function (b) { ids.push(b.getAttribute('data-id')); });
+    var chain = Promise.resolve();
+    ids.forEach(function (id) {
+      chain = chain.then(function () {
+        var fd = new URLSearchParams();
+        return fetch('/customers/' + id + '/delete',
+          { method: 'POST', body: fd });
+      });
+    });
+    chain.then(function () { location.reload(); });
+  });
+})();
+</script>
 </body>
 </html>
