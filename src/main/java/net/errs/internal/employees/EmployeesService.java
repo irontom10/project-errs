@@ -119,6 +119,41 @@ public class EmployeesService {
     }
 
     /** Create or update employee. */
+    /** Legacy frmEmpClockInOut (tblEmpTimeClock Clockin/ClockOut
+     *  pairs): start a punch session or close the open one. The
+     *  WO-context variant (frmEmpClockInOutWO) carries an optional
+     *  work order id. The session row uses entry_kind 'shift'
+     *  (ck_time_entry_kind allows labor/shift/break/other): clock
+     *  in sets started_at with ended_at NULL, clock out stamps
+     *  ended_at (ck_time_entry_order guarantees ended >= started). */
+    public void punch(long employeeId, String kind, Long workOrderId) {
+        try (Connection conn = ds.getConnection()) {
+            if ("out".equals(kind)) {
+                Long open = EngineDb.querySingle(conn,
+                        "SELECT time_entry_id FROM time_entries"
+                        + " WHERE employee_id = ? AND ended_at IS NULL"
+                        + " AND entry_kind = 'shift'"
+                        + " ORDER BY started_at DESC LIMIT 1",
+                        rs -> rs.getLong(1), employeeId);
+                if (open == null) {
+                    throw new ErrsException.Validation(
+                            "no open punch to close");
+                }
+                EngineDb.exec(conn,
+                        "UPDATE time_entries SET ended_at = NOW(6)"
+                        + " WHERE time_entry_id = ?", open);
+            } else {
+                EngineDb.exec(conn,
+                        "INSERT INTO time_entries (employee_id,"
+                        + " work_order_id, entry_kind, started_at)"
+                        + " VALUES (?, ?, 'shift', NOW(6))",
+                        employeeId, workOrderId);
+            }
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("punch failed", e);
+        }
+    }
+
     public long saveEmployee(Map<String, String> form) {
         String code = form.get("code");
         String first = form.get("firstName");

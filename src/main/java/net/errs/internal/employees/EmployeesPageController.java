@@ -55,6 +55,19 @@ public class EmployeesPageController implements NavMenuContributor {
         return "redirect:/employees";
     }
 
+    // legacy frmEmpClockInOut / frmEmpClockInOutWO: punch in/out
+    @PostMapping("/employees/{id}/punch")
+    public String punch(@PathVariable long id,
+                        @RequestParam Map<String, String> form) {
+        Long woId = null;
+        String w = form.get("workOrderId");
+        if (w != null && !w.isBlank()) {
+            woId = Long.parseLong(w.trim());
+        }
+        employees.punch(id, form.getOrDefault("kind", "in"), woId);
+        return "redirect:/employees/" + id;
+    }
+
     @GetMapping("/employees/{id}")
     public String detail(@PathVariable long id, Model model) {
         employees.detail(id).forEach(

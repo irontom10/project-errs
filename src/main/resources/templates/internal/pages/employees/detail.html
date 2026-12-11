@@ -19,6 +19,20 @@
         <span class="a2k-label">Active:</span>
         <span th:text="${active} ? 'Y' : 'N'">Y</span>
       </div>
+      <!-- legacy frmEmpClockInOut / frmEmpClockInOutWO: punch form -->
+      <form method="post"
+            th:action="@{/employees/{id}/punch(id=${id})}"
+            class="a2k-fieldrow" style="padding:6px;">
+        <label class="a2k-label">Punch</label>
+        <select class="a2k-select" style="width:110px" name="kind">
+          <option value="in">Clock In</option>
+          <option value="out">Clock Out</option>
+        </select>
+        <label class="a2k-label">WO #</label>
+        <input class="a2k-input" style="width:110px" name="workOrderId"
+               title="optional work order context (frmEmpClockInOutWO)"/>
+        <button class="a2k-btn" type="submit">Apply Punch</button>
+      </form>
       <div class="a2k-maroon-band">Time Entries</div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
