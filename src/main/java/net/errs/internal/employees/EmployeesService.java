@@ -51,20 +51,23 @@ public class EmployeesService {
     public Map<String, Object> detail(long employeeId) {
         return engines.engine().readTx(conn -> {
             Map<String, Object> head = EngineDb.querySingle(conn,
-                    "SELECT employee_id, employee_code,"
-                    + " CONCAT(first_name, ' ', last_name) AS name,"
-                    + " email, phone, hire_date, termination_date, active"
+                    "SELECT employee_id, employee_code, first_name,"
+                    + " last_name, email, phone, hire_date,"
+                    + " termination_date, active"
                     + " FROM employees WHERE employee_id = ?",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong(1));
                         m.put("code", rs.getString(2));
-                        m.put("name", rs.getString(3));
-                        m.put("email", rs.getString(4));
-                        m.put("phone", rs.getString(5));
-                        m.put("hireDate", rs.getString(6));
-                        m.put("terminationDate", rs.getString(7));
-                        m.put("active", rs.getBoolean(8));
+                        m.put("firstName", rs.getString(3));
+                        m.put("lastName", rs.getString(4));
+                        m.put("name", trim(rs.getString(3)) + " "
+                                + trim(rs.getString(4)));
+                        m.put("email", rs.getString(5));
+                        m.put("phone", rs.getString(6));
+                        m.put("hireDate", rs.getString(7));
+                        m.put("terminationDate", rs.getString(8));
+                        m.put("active", rs.getBoolean(9));
                         return m;
                     }, employeeId);
             if (head == null) {
@@ -281,5 +284,9 @@ public class EmployeesService {
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer search failed", e);
         }
+    }
+
+    private static String trim(String s) {
+        return s == null ? "" : s.trim();
     }
 }
