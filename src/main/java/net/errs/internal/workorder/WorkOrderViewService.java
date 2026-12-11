@@ -36,9 +36,14 @@ public class WorkOrderViewService {
             + " COALESCE(c.first_name, ''), ' ',"
             + " COALESCE(c.last_name, ''))),"
             + " COALESCE(a.unit_number, a.vin, ''), COALESCE(w.received_at, ''),"
-            + " COALESCE(w.complaint, '') FROM work_orders w"
+            + " COALESCE(w.complaint, ''),"
+            + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
+            + " COALESCE(e.last_name, ''))), w.assigned_employee_id"
+            + " FROM work_orders w"
             + " JOIN customers c ON c.customer_id = w.customer_id"
             + " LEFT JOIN assets a ON a.asset_id = w.asset_id"
+            + " LEFT JOIN employees e"
+            + " ON e.employee_id = w.assigned_employee_id"
             + " WHERE w.shop_id = ? AND w.deleted_at IS NULL";
 
     public List<WoRow> openList(String q, int limit) {
@@ -158,6 +163,8 @@ public class WorkOrderViewService {
                         m.put("vehicle", rs.getString(5));
                         m.put("received", rs.getString(6));
                         m.put("complaint", rs.getString(7));
+                        m.put("assignedEmployee", rs.getString(8));
+                        m.put("assignedEmployeeId", rs.getObject(9));
                         return m;
                     }, engines.engine().config().shopId(), woId);
             if (head == null) {

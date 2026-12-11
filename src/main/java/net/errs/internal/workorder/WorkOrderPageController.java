@@ -175,6 +175,15 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "redirect:/workorders/" + id;
     }
 
+    @PostMapping("/workorders/{id}/assign")
+    public String assign(@PathVariable long id,
+                         @RequestParam Map<String, String> form) {
+        // legacy frmSelectEmployee: assign/unassign the WO technician
+        engines.engine().workOrders().assignTechnician(id,
+                blankId(form.get("employeeId")));
+        return "redirect:/workorders/" + id;
+    }
+
     @PostMapping("/workorders/{id}/complete")
     public String complete(@PathVariable long id,
                            @RequestParam Map<String, String> form) {

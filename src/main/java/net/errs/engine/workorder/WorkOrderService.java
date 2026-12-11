@@ -503,6 +503,32 @@ public final class WorkOrderService {
      * to 'open'; inventory is NOT restored (goods already issued — legacy
      * parity; restoration is a separate adjustment if physically returned).
      */
+    /**
+     * Assign (or unassign with null) the WO technician — legacy
+     * frmSelectEmployee picker usage on the WO form/detail. Employee
+     * must exist in the shop's employee list when assigning.
+     */
+    public void assignTechnician(long woId, Long employeeId) {
+        db.inTx(conn -> {
+            lockWo(conn, woId);
+            if (employeeId != null) {
+                Long n = EngineDb.querySingle(conn,
+                        "SELECT COUNT(*) FROM employees"
+                        + " WHERE employee_id = ?",
+                        rs -> rs.getLong(1), employeeId);
+                if (n == null || n == 0) {
+                    throw new ErrsException.Validation(
+                            "unknown employee: " + employeeId);
+                }
+            }
+            EngineDb.exec(conn,
+                    "UPDATE work_orders SET assigned_employee_id = ?"
+                    + " WHERE work_order_id = ? AND shop_id = ?",
+                    employeeId, woId, shopId);
+            return null;
+        });
+    }
+
     public void reopen(long woId, String reason) {
         db.inTx(conn -> {
             var wo = lockWo(conn, woId);

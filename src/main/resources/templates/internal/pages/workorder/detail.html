@@ -16,10 +16,24 @@
         <span th:text="${vehicle}">v</span>
         <span class="a2k-label">Received:</span>
         <span th:text="${received}">r</span>
+        <span class="a2k-label">Technician:</span>
+        <span th:text="${assignedEmployee}">t</span>
         <span class="a2k-label">Complaint:</span>
         <span th:text="${complaint}">x</span>
       </div>
       <div class="a2k-toolbar">
+        <form method="post" th:action="@{/workorders/{id}/assign(id=${id})}"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Assign technician:</label>
+          <select class="a2k-select" style="width:150px" name="employeeId">
+            <option value="">(unassigned)</option>
+            <option th:each="e : ${employees}" th:value="${e.id}"
+                    th:text="${e.name}"
+                    th:selected="${assignedEmployeeId != null
+                        and assignedEmployeeId == e.id}"></option>
+          </select>
+          <button class="a2k-toolbtn" type="submit">Assign</button>
+        </form>
         <form method="post" th:action="@{/workorders/{id}/complete(id=${id})}"
               th:if="${status == 'open' or status == 'in_progress' or status == 'waiting'}"
               style="display:flex; gap:4px; align-items:center;">
