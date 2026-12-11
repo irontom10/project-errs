@@ -36,7 +36,7 @@ public class WorkOrderViewService {
             + " COALESCE(c.first_name, ''), ' ',"
             + " COALESCE(c.last_name, ''))),"
             + " COALESCE(a.unit_number, a.vin, ''), COALESCE(w.received_at, ''),"
-            + " COALESCE(w.complaint, ''),"
+            + " COALESCE(w.complaint, ''), COALESCE(w.recommendations, ''),"
             + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
             + " COALESCE(e.last_name, ''))), w.assigned_employee_id"
             + " FROM work_orders w"
@@ -163,8 +163,9 @@ public class WorkOrderViewService {
                         m.put("vehicle", rs.getString(5));
                         m.put("received", rs.getString(6));
                         m.put("complaint", rs.getString(7));
-                        m.put("assignedEmployee", rs.getString(8));
-                        m.put("assignedEmployeeId", rs.getObject(9));
+                        m.put("recommendations", rs.getString(8));
+                        m.put("assignedEmployee", rs.getString(9));
+                        m.put("assignedEmployeeId", rs.getObject(10));
                         return m;
                     }, engines.engine().config().shopId(), woId);
             if (head == null) {

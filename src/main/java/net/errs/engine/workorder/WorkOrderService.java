@@ -529,6 +529,26 @@ public final class WorkOrderService {
         });
     }
 
+    /**
+     * Update the WO recommendations text (legacy frmWODetail
+     * Recommendation field / tblWorkorders.Recomandation — the
+     * standard-recommendations library tblStandardRecommendations
+     * is 0 rows in the shop snapshot, so this field is the surface
+     * that carries recommendation text; report templates render it
+     * as the "Recommendations:" cell).
+     */
+    public void updateRecommendations(long woId, String text) {
+        db.inTx(conn -> {
+            lockWo(conn, woId);
+            EngineDb.exec(conn,
+                    "UPDATE work_orders SET recommendations = ?"
+                    + " WHERE work_order_id = ? AND shop_id = ?",
+                    text == null || text.isBlank() ? null : text.trim(),
+                    woId, shopId);
+            return null;
+        });
+    }
+
     public void reopen(long woId, String reason) {
         db.inTx(conn -> {
             var wo = lockWo(conn, woId);

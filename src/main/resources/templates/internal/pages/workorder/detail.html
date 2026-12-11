@@ -20,6 +20,8 @@
         <span th:text="${assignedEmployee}">t</span>
         <span class="a2k-label">Complaint:</span>
         <span th:text="${complaint}">x</span>
+        <span class="a2k-label">Recommendations:</span>
+        <span th:text="${recommendations}">r</span>
       </div>
       <div class="a2k-toolbar">
         <form method="post" th:action="@{/workorders/{id}/assign(id=${id})}"
@@ -33,6 +35,15 @@
                         and assignedEmployeeId == e.id}"></option>
           </select>
           <button class="a2k-toolbtn" type="submit">Assign</button>
+        </form>
+        <!-- legacy frmWODetail Recommendation field (memo) -->
+        <form method="post"
+              th:action="@{/workorders/{id}/recommendations(id=${id})}"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Recommendations:</label>
+          <input class="a2k-input" style="width:260px"
+                 name="recommendations" th:value="${recommendations}"/>
+          <button class="a2k-toolbtn" type="submit">Save</button>
         </form>
         <form method="post" th:action="@{/workorders/{id}/complete(id=${id})}"
               th:if="${status == 'open' or status == 'in_progress' or status == 'waiting'}"

@@ -184,6 +184,17 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "redirect:/workorders/" + id;
     }
 
+    // legacy frmWODetail Recommendation field (tblWorkorders
+    // .Recomandation; report templates render the "Recommendations:"
+    // cell — the standard-recommendations library is 0 legacy rows)
+    @PostMapping("/workorders/{id}/recommendations")
+    public String recommendations(@PathVariable long id,
+                                  @RequestParam Map<String, String> form) {
+        engines.engine().workOrders().updateRecommendations(id,
+                form.get("recommendations"));
+        return "redirect:/workorders/" + id;
+    }
+
     @PostMapping("/workorders/{id}/complete")
     public String complete(@PathVariable long id,
                            @RequestParam Map<String, String> form) {
