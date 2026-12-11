@@ -236,6 +236,61 @@ public class WorkOrderViewService {
         });
     }
 
+    /** Legacy "Work Order Parts" sub-window (vm/shots/partsblowup.png):
+     *  Part # / Part Description / Installer / Quantity / Hazard /
+     *  Core Dep / Cost / Retail / Ext Price. */
+    public List<Map<String, Object>> partsWindow(long woId) {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT w.line_number, COALESCE(p.part_number, ''),"
+                + " w.description, COALESCE(v.name, ''), w.quantity,"
+                + " w.hazardous_charge, w.core_charge, w.unit_cost,"
+                + " w.unit_price FROM work_order_parts w"
+                + " LEFT JOIN parts p ON p.part_id = w.part_id"
+                + " LEFT JOIN vendors v ON v.vendor_id = w.vendor_id"
+                + " WHERE w.work_order_id = ?"
+                + " ORDER BY w.line_number",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("line", rs.getInt(1));
+                    m.put("partNumber", rs.getString(2));
+                    m.put("description", rs.getString(3));
+                    m.put("installer", rs.getString(4));
+                    m.put("qty", rs.getBigDecimal(5));
+                    m.put("hazard", rs.getBigDecimal(6));
+                    m.put("coreDep", rs.getBigDecimal(7));
+                    m.put("cost", rs.getBigDecimal(8));
+                    m.put("price", rs.getBigDecimal(9));
+                    return m;
+                }, woId));
+    }
+
+    /** Legacy "Work Order Labor" sub-window (vm/shots/laborblowup.png):
+     *  Labor Type Description / Price / Mechanic / Total / Time. */
+    public List<Map<String, Object>> laborWindow(long woId) {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT w.line_number, COALESCE(lc.title, w.description),"
+                + " w.hourly_rate,"
+                + " COALESCE(TRIM(CONCAT(COALESCE(e.first_name, ''),"
+                + " ' ', COALESCE(e.last_name, ''))), ''),"
+                + " COALESCE(w.actual_hours, w.estimated_hours)"
+                + " FROM work_order_labor w"
+                + " LEFT JOIN labor_codes lc"
+                + " ON lc.labor_code_id = w.labor_code_id"
+                + " LEFT JOIN employees e"
+                + " ON e.employee_id = w.employee_id"
+                + " WHERE w.work_order_id = ?"
+                + " ORDER BY w.line_number",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("line", rs.getInt(1));
+                    m.put("title", rs.getString(2));
+                    m.put("price", rs.getBigDecimal(3));
+                    m.put("mechanic", rs.getString(4));
+                    m.put("hours", rs.getBigDecimal(5));
+                    return m;
+                }, woId));
+    }
+
     private List<Map<String, Object>> lines(Connection conn, String sql,
                                             long woId) {
         try {

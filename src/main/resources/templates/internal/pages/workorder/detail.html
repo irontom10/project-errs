@@ -203,8 +203,9 @@
           </div>
           <div id="wo-lines" data-section="parts">
             <div class="a2k-tabbar">
-              <button type="button" class="a2k-tab open"
-                      data-pane="wo-parts">Work Order Parts</button>
+              <a class="a2k-tab open"
+                 th:href="@{/workorders/{id}/parts(id=${id})}"
+                 title="opens the legacy Work Order Parts window">Work Order Parts</a>
               <button type="button" class="a2k-tab"
                       data-pane="parts-search">Parts Search</button>
               <button type="button" class="a2k-tab"
@@ -260,9 +261,11 @@
           </div>
           <div data-section="labor">
             <div class="a2k-tabbar">
-              <span class="a2k-tab open">Work Order Labor</span>
-              <span class="a2k-tab off" title="labor search window not
-                    implemented in ERRS">Labor Search</span>
+              <a class="a2k-tab open"
+                 th:href="@{/workorders/{id}/labor(id=${id})}"
+                 title="opens the legacy Work Order Labor window">Work Order Labor</a>
+              <a class="a2k-tab" href="/labor"
+                 title="labor type search (legacy Find Labor Type)">Labor Search</a>
               <span class="a2k-tab off" title="labor print order not
                     implemented in ERRS">Labor Print Order</span>
             </div>

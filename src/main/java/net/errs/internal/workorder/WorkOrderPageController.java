@@ -129,6 +129,22 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "internal/pages/workorder/detail";
     }
 
+    @GetMapping("/workorders/{id}/parts")
+    public String partsWindow(@PathVariable long id, Model model) {
+        model.addAttribute("rows", view.partsWindow(id));
+        model.addAttribute("woId", id);
+        model.addAttribute("title", "Work Order Parts");
+        return "internal/pages/workorder/parts-window";
+    }
+
+    @GetMapping("/workorders/{id}/labor")
+    public String laborWindow(@PathVariable long id, Model model) {
+        model.addAttribute("rows", view.laborWindow(id));
+        model.addAttribute("woId", id);
+        model.addAttribute("title", "Work Order Labor");
+        return "internal/pages/workorder/labor-window";
+    }
+
     @PostMapping("/workorders/{id}/labor")
     public String addLabor(@PathVariable long id,
                            @RequestParam Map<String, String> form) {

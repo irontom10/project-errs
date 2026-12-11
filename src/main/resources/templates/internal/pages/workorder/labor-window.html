@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Work Order Labor')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Work Order Labor')}"></div>
+
+      <!-- legacy frmWorkOrderLabor toolbar (vm/shots/laborblowup.png):
+           Quick List / Find Labor Type / Print Order / Close -->
+      <div class="a2k-toolbar" style="gap:2px;">
+        <a class="a2k-tbbtn" href="/labor" title="labor type quick list">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#ffff00" stroke="#888"/><path d="M7 9 H17 M7 13 H17 M7 17 H13" stroke="#555" stroke-width="2"/></svg>
+          <span class="cap">Quick List</span>
+        </a>
+        <a class="a2k-tbbtn" href="/labor" title="labor type search">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="10" cy="8" r="3" fill="#2244aa"/><path d="M5 18 Q10 12 15 18 Z" fill="#2244aa"/><circle cx="17" cy="8" r="3" fill="#2244aa"/><path d="M12 18 Q17 12 22 18 Z" fill="#2244aa"/></svg>
+          <span class="cap">Find Labor Type</span>
+        </a>
+        <span class="a2k-tbbtn disabled"
+              title="per-WO labor print order not implemented in ERRS
+                    (kb/13 delta)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#ffff00" stroke="#888"/><path d="M7 9 H17 M7 13 H17 M7 17 H13" stroke="#555" stroke-width="2"/></svg>
+          <span class="cap">Print Order</span>
+        </span>
+        <a class="a2k-tbbtn" style="margin-left:auto;"
+           th:href="@{/workorders/{id}(id=${woId})}"
+           title="close the labor window">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+          <span class="cap">Close</span>
+        </a>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid wo-win">
+          <thead>
+            <tr>
+              <th>Labor Type Description</th><th>Price</th>
+              <th>Mechanic</th><th>Total</th><th>Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="l : ${rows}">
+              <td style="background:#ffff00;" th:text="${l.title}">t</td>
+              <td class="num" th:text="'$' + ${#numbers.formatDecimal(
+                   l.price, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+              <td th:text="${l.mechanic}">m</td>
+              <td class="num" th:text="'$' + ${#numbers.formatDecimal(
+                   l.hours * l.price, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(l.hours, 1, 2)}">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="5">No labor lines.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

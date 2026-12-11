@@ -413,6 +413,8 @@ html, body {
 .a2k-gridwrap-light { background: var(--a2k-white); padding: 4px; overflow: auto; }
 /* legacy white datasheet (frmCustomerList): white cells, black lines */
 .a2k-grid-light, .a2k-grid-light thead th { background: var(--a2k-white); }
+/* legacy sub-window maroon header band (partsblowup/laborblowup.png) */
+.a2k-grid.wo-win thead th { background: #800000; color: #fff; }
 .a2k-grid { width: 100%; border-collapse: collapse; background: var(--a2k-sheet); color: var(--a2k-black); }
 .a2k-grid th {
   background: var(--a2k-sheet);
