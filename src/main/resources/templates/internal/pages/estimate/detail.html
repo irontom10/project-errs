@@ -61,6 +61,24 @@
             <option value="labor">Labor</option>
             <option value="part">Part</option>
           </select>
+          <!-- legacy frmQELaborTypeQuickList/frmQELaborTypeSearch:
+               labor-type picker (engine addLine accepts laborCodeId) -->
+          <label class="a2k-label">Labor type</label>
+          <select class="a2k-select" style="width:170px" name="laborCodeId">
+            <option value="">(free text)</option>
+            <option th:each="c : ${laborCodes}"
+                    th:value="${c.laborCodeId}"
+                    th:text="${c.code} + ' ' + ${c.title}">code</option>
+          </select>
+          <!-- legacy frmQEPartsQuickList/frmQEPartsSearch: part number
+               datalist picker; resolved to the catalog id on submit -->
+          <label class="a2k-label">Part #</label>
+          <input class="a2k-input" name="partNumber" list="qepartlist"
+                 placeholder="search parts"/>
+          <datalist id="qepartlist">
+            <option th:each="p : ${parts}" th:value="${p.number}"
+                    th:label="${p.desc}"></option>
+          </datalist>
           <label class="a2k-label">Description</label>
           <input class="a2k-input" name="description"/>
           <label class="a2k-label">Qty / hours</label>

@@ -22,14 +22,17 @@ public class EstimatePageController implements NavMenuContributor {
 
     private final EstimateViewService view;
     private final net.errs.internal.workorder.WorkOrderViewService wos;
+    private final net.errs.internal.labor.LaborService labor;
     private final EngineHolder engines;
 
     public EstimatePageController(EstimateViewService view,
                                   net.errs.internal.workorder
                                           .WorkOrderViewService wos,
+                                  net.errs.internal.labor.LaborService labor,
                                   EngineHolder engines) {
         this.view = view;
         this.wos = wos;
+        this.labor = labor;
         this.engines = engines;
     }
 
@@ -81,6 +84,10 @@ public class EstimatePageController implements NavMenuContributor {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("employees", wos.employees());
         model.addAttribute("parts", wos.partSearch("", 20));
+        // legacy frmQELaborTypeQuickList/frmQELaborTypeSearch: the
+        // labor-type picker on the QE line form (engine addLine has
+        // always accepted laborCodeId — the form never exposed it)
+        model.addAttribute("laborCodes", labor.allCodes());
         model.addAttribute("title", "Estimate " + id);
         return "internal/pages/estimate/detail";
     }
@@ -88,10 +95,18 @@ public class EstimatePageController implements NavMenuContributor {
     @PostMapping("/estimates/{id}/lines")
     public String addLine(@PathVariable long id,
                           @RequestParam Map<String, String> form) {
+        // legacy frmQEPartsQuickList/frmQEPartsSearch: pick by part
+        // number (datalist) — resolved to the catalog id, same pattern
+        // as the WO parts form; unresolved numbers stay description
+        // lines (legacy tolerated)
+        Long partId = blankId(form.get("partId"));
+        if (partId == null) {
+            partId = wos.resolvePartId(form.get("partNumber"));
+        }
         engines.engine().estimates().addLine(id,
                 new EstimateService.Line(
                         form.get("kind"),
-                        blankId(form.get("partId")),
+                        partId,
                         blankId(form.get("laborCodeId")),
                         form.get("description"),
                         new java.math.BigDecimal(form.get("quantity")),
