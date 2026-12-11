@@ -19,6 +19,7 @@
           </select>
           <button class="a2k-toolbtn" type="submit">Find</button>
         </form>
+        <a class="a2k-toolbtn" href="/reminders/new">New Reminder</a>
         <a class="a2k-toolbtn" href="/reminders/internal">Internal Reminders</a>
         <span class="a2k-hint-onblack" style="margin-left:auto;">
           Page <span th:text="${rows.page}">1</span> of
@@ -56,7 +57,10 @@
           </thead>
           <tbody>
             <tr th:each="r : ${rows.items}">
-              <td th:text="${r.reminderId}">1</td>
+              <td>
+                <a class="a2k-link"
+                   th:href="@{/reminders/{id}(id=${r.reminderId})}"
+                   th:text="${r.reminderId}">1</a></td>
               <td th:text="${r.planName}">plan</td>
               <td th:text="${r.customerName}">cust</td>
               <td th:text="${r.assetLabel}">veh</td>

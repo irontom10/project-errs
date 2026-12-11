@@ -1,8 +1,12 @@
 package net.errs.internal.reminders;
 
+import java.time.LocalDate;
+import java.util.Map;
 import net.errs.common.nav.NavRegistry;
 import net.errs.common.web.HomeController;
 import net.errs.common.web.ShopContext;
+import net.errs.engine.ErrsException;
+import net.errs.internal.workorder.WorkOrderViewService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,7 +18,9 @@ import org.springframework.web.bind.annotation.RequestParam;
  * Thymeleaf page routes for the Reminders module (legacy reminders feature:
  * frmCR* list/set views under "Work Orders/Estimates -> reminders" and
  * "Reports/Marketing -> reminders", plus frmInternalReminders employee
- * notes). Read-mostly: the only write reproduces the legacy "Sent" flag.
+ * notes). Writes: legacy "Sent" flag (frmCRListSub) and instance
+ * creation (frmCRCreate: customer search -> vehicle -> plan/dates/
+ * mileage, mirroring the WO wizard's two-stage pattern).
  * Nav items are contributed by the WorkOrder/Report menu controllers at
  * the legacy menu positions (no separate dropdown).
  */
@@ -22,12 +28,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class ReminderPageController {
 
     private final ReminderService reminders;
+    private final WorkOrderViewService wo;
     private final NavRegistry nav;
     private final ShopContext shop;
 
-    public ReminderPageController(ReminderService reminders, NavRegistry nav,
+    public ReminderPageController(ReminderService reminders,
+                                  WorkOrderViewService wo, NavRegistry nav,
                                   ShopContext shop) {
         this.reminders = reminders;
+        this.wo = wo;
         this.nav = nav;
         this.shop = shop;
     }
@@ -47,6 +56,72 @@ public class ReminderPageController {
     public String markSent(@PathVariable long id) {
         reminders.markSent(id);
         return "redirect:/reminders";
+    }
+
+    /** Legacy frmCRCreate: find customer -> choose vehicle -> create. */
+    @GetMapping("/reminders/new")
+    public String createForm(@RequestParam(required = false) String q,
+                             @RequestParam(required = false) Long customerId,
+                             Model model) {
+        shell(model);
+        model.addAttribute("plans", reminders.plans());
+        model.addAttribute("customers", wo.customerSearch(q, 50));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("customerId", customerId);
+        if (customerId != null) {
+            model.addAttribute("vehicles", wo.vehiclesOf(customerId));
+        }
+        model.addAttribute("title", "New Reminder");
+        return "internal/pages/reminders/new";
+    }
+
+    @PostMapping("/reminders")
+    public String create(@RequestParam Map<String, String> form) {
+        long id = reminders.create(num(form.get("planId"), "plan required"),
+                num(form.get("customerId"), null),
+                num(form.get("assetId"), "vehicle required"),
+                date(form.get("lastServiceAt")), date(form.get("nextDueOn")),
+                num(form.get("nextDueMileage"), null));
+        return "redirect:/reminders/" + id;
+    }
+
+    /** Legacy frmCRViewSub: one instance with its Sent action. */
+    @GetMapping("/reminders/{id:\\d+}")
+    public String detail(@PathVariable long id, Model model) {
+        shell(model);
+        ReminderService.ReminderRow row = reminders.get(id);
+        if (row == null) {
+            throw new ErrsException.Validation(
+                    "unknown reminder id " + id + " for this shop");
+        }
+        model.addAttribute("reminder", row);
+        model.addAttribute("title", "Reminder " + id);
+        return "internal/pages/reminders/detail";
+    }
+
+    private static Long num(String s, Object fallback) {
+        if (s == null || s.trim().isEmpty()) {
+            if (fallback == null) {
+                return null;
+            }
+            throw new ErrsException.Validation(String.valueOf(fallback));
+        }
+        try {
+            return Long.valueOf(s.trim());
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation("invalid number: " + s);
+        }
+    }
+
+    private static LocalDate date(String s) {
+        if (s == null || s.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(s.trim());
+        } catch (RuntimeException e) {
+            throw new ErrsException.Validation("invalid date: " + s);
+        }
     }
 
     @GetMapping("/reminders/internal")

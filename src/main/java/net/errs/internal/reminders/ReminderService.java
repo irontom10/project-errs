@@ -87,31 +87,100 @@ public class ReminderService {
                     "SELECT COUNT(*) FROM maintenance_reminders mr " + where,
                     rs -> rs.getLong(1), shopId, st, st);
             return new Page<>(EngineDb.queryList(conn,
-                    "SELECT mr.reminder_id, mr.maintenance_plan_id,"
-                    + " mp.name, COALESCE(NULLIF(c.company_name, ''),"
-                    + " CONCAT_WS(' ', c.first_name, c.last_name), ''),"
-                    + " CONCAT_WS(' ', a.model_year, a.manufacturer, a.model,"
-                    + " a.unit_number), mr.last_service_at, mr.next_due_on,"
-                    + " mr.next_due_mileage, mr.status, mr.last_notified_at"
-                    + " FROM maintenance_reminders mr"
-                    + " JOIN maintenance_plans mp"
-                    + "  ON mp.maintenance_plan_id = mr.maintenance_plan_id"
-                    + " LEFT JOIN customers c ON c.customer_id = mr.customer_id"
-                    + " LEFT JOIN assets a ON a.asset_id = mr.asset_id "
+                    ROW_SELECT
                     + where
                     + " ORDER BY mr.next_due_on IS NULL, mr.next_due_on,"
                     + " mr.reminder_id LIMIT ? OFFSET ?",
-                    rs -> new ReminderRow(rs.getLong(1), rs.getLong(2),
-                            rs.getString(3), rs.getString(4),
-                            rs.getString(5),
-                            rs.getDate(6) == null ? null
-                                    : rs.getDate(6).toLocalDate(),
-                            rs.getDate(7) == null ? null
-                                    : rs.getDate(7).toLocalDate(),
-                            rs.getObject(8) == null ? null : rs.getLong(8),
-                            rs.getString(9), rs.getTimestamp(10)),
+                    ReminderService::mapRow,
                     shopId, st, st, s, (p - 1) * s),
                     total, p, s);
+        });
+    }
+
+    private static final String ROW_SELECT =
+            "SELECT mr.reminder_id, mr.maintenance_plan_id,"
+            + " mp.name, COALESCE(NULLIF(c.company_name, ''),"
+            + " CONCAT_WS(' ', c.first_name, c.last_name), ''),"
+            + " CONCAT_WS(' ', a.model_year, a.manufacturer, a.model,"
+            + " a.unit_number), mr.last_service_at, mr.next_due_on,"
+            + " mr.next_due_mileage, mr.status, mr.last_notified_at"
+            + " FROM maintenance_reminders mr"
+            + " JOIN maintenance_plans mp"
+            + "  ON mp.maintenance_plan_id = mr.maintenance_plan_id"
+            + " LEFT JOIN customers c ON c.customer_id = mr.customer_id"
+            + " LEFT JOIN assets a ON a.asset_id = mr.asset_id ";
+
+    private static ReminderRow mapRow(java.sql.ResultSet rs)
+            throws java.sql.SQLException {
+        return new ReminderRow(rs.getLong(1), rs.getLong(2),
+                rs.getString(3), rs.getString(4),
+                rs.getString(5),
+                rs.getDate(6) == null ? null : rs.getDate(6).toLocalDate(),
+                rs.getDate(7) == null ? null : rs.getDate(7).toLocalDate(),
+                rs.getObject(8) == null ? null : rs.getLong(8),
+                rs.getString(9), rs.getTimestamp(10));
+    }
+
+    /** One instance (legacy frmCRViewSub detail view), shop-scoped. */
+    public ReminderRow get(long reminderId) {
+        return db.inTx(conn -> EngineDb.querySingle(conn,
+                ROW_SELECT + "WHERE mr.shop_id = ? AND mr.reminder_id = ?",
+                ReminderService::mapRow, shopId, reminderId));
+    }
+
+    /**
+     * Create an instance (legacy frmCRCreate: plan + customer + vehicle
+     * + DateFinished/DateDue/Mileage -> tblRemindersSet row). Validates
+     * the plan belongs to this shop and the vehicle belongs to the
+     * customer (legacy join RemindersSet.CustomerID/VehicleID); status
+     * starts 'active' (legacy Sent=0).
+     */
+    public long create(long planId, Long customerId, Long assetId,
+                       LocalDate lastServiceAt, LocalDate nextDueOn,
+                       Long nextDueMileage) {
+        return db.inTx(conn -> {
+            Long plans = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM maintenance_plans"
+                    + " WHERE maintenance_plan_id = ? AND shop_id = ?",
+                    rs -> rs.getLong(1), planId, shopId);
+            if (plans == null || plans == 0) {
+                throw new ErrsException.Validation(
+                        "unknown maintenance plan " + planId);
+            }
+            if (assetId == null || assetId == 0) {
+                throw new ErrsException.Validation("vehicle required");
+            }
+            final Long cust = (customerId != null && customerId != 0)
+                    ? customerId : null;
+            Long assets = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM assets WHERE asset_id = ?"
+                    + " AND deleted_at IS NULL",
+                    rs -> rs.getLong(1), assetId);
+            if (assets == null || assets == 0) {
+                throw new ErrsException.Validation(
+                        "unknown vehicle " + assetId);
+            }
+            if (cust != null) {
+                Long links = EngineDb.querySingle(conn,
+                        "SELECT COUNT(*) FROM asset_customer_links"
+                        + " WHERE asset_id = ? AND customer_id = ?",
+                        rs -> rs.getLong(1), assetId, cust);
+                if (links == null || links == 0) {
+                    throw new ErrsException.Validation(
+                            "vehicle " + assetId
+                            + " does not belong to customer " + cust);
+                }
+            }
+            EngineDb.exec(conn,
+                    "INSERT INTO maintenance_reminders"
+                    + " (maintenance_plan_id, asset_id, customer_id,"
+                    + " last_service_at, next_due_on, next_due_mileage,"
+                    + " status, shop_id) VALUES (?,?,?,?,?,?, 'active', ?)",
+                    planId, assetId, cust, lastServiceAt, nextDueOn,
+                    nextDueMileage, shopId);
+            Long id = EngineDb.querySingle(conn, "SELECT LAST_INSERT_ID();",
+                    rs -> rs.getLong(1));
+            return id == null ? 0L : id;
         });
     }
 

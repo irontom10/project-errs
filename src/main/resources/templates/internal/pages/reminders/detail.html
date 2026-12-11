@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Reminder')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Reminder ' + ${reminder.reminderId})}"></div>
+      <div class="a2k-plain">
+        <span class="a2k-label">Reminder</span>
+        <span th:text="${reminder.planName}">plan</span>
+        <span class="a2k-label">Customer</span>
+        <span th:text="${reminder.customerName}">cust</span>
+        <span class="a2k-label">Vehicle</span>
+        <span th:text="${reminder.assetLabel}">veh</span>
+        <span class="a2k-label">Last Service</span>
+        <span th:text="${reminder.lastServiceAt == null ? '(unset)' : reminder.lastServiceAt}">d</span>
+        <span class="a2k-label">Due</span>
+        <span th:text="${reminder.nextDueOn == null ? '(unset)' : reminder.nextDueOn}">d</span>
+        <span class="a2k-label">Due Miles</span>
+        <span th:text="${reminder.nextDueMileage == null ? '(unset)' : reminder.nextDueMileage}">0</span>
+        <span class="a2k-label">Status</span>
+        <span th:text="${reminder.status}">active</span>
+        <span class="a2k-label">Sent</span>
+        <span th:text="${reminder.lastNotifiedAt == null ? '(not sent)' :
+                          #dates.format(reminder.lastNotifiedAt, 'yyyy-MM-dd')}">-</span>
+      </div>
+      <div class="a2k-toolbar">
+        <form method="post"
+              th:action="@{/reminders/{id}/sent(id=${reminder.reminderId})}"
+              th:if="${reminder.status != 'done'}"
+              style="display:inline;">
+          <button class="a2k-toolbtn" type="submit">Mark Sent</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/reminders}">Back</a>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
