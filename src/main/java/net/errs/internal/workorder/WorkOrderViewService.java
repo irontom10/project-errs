@@ -28,7 +28,8 @@ public class WorkOrderViewService {
 
     public record WoRow(long id, String number, String status,
                         String customer, String vehicle, String received,
-                        String complaint, BigDecimal total) {}
+                        String complaint, BigDecimal total,
+                        long customerId, String company, String model) {}
 
     private static final String BASE =
             "SELECT w.work_order_id, w.work_order_number, w.status,"
@@ -38,7 +39,9 @@ public class WorkOrderViewService {
             + " COALESCE(a.unit_number, a.vin, ''), COALESCE(w.received_at, ''),"
             + " COALESCE(w.complaint, ''), COALESCE(w.recommendations, ''),"
             + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
-            + " COALESCE(e.last_name, ''))), w.assigned_employee_id"
+            + " COALESCE(e.last_name, ''))), w.assigned_employee_id,"
+            + " w.customer_id,"
+            + " COALESCE(c.company_name, ''), COALESCE(a.model, '')"
             + " FROM work_orders w"
             + " JOIN customers c ON c.customer_id = w.customer_id"
             + " LEFT JOIN assets a ON a.asset_id = w.asset_id"
@@ -106,7 +109,8 @@ public class WorkOrderViewService {
                     .computeTotals(conn, r.id());
             out.add(new WoRow(r.id(), r.number(), r.status(), r.customer(),
                     r.vehicle(), r.received(), r.complaint(),
-                    t.grandTotal()));
+                    t.grandTotal(), r.customerId(), r.company(),
+                    r.model()));
         }
         return out;
     }
@@ -114,7 +118,8 @@ public class WorkOrderViewService {
     private static WoRow mapRow(java.sql.ResultSet rs) throws SQLException {
         return new WoRow(rs.getLong(1), rs.getString(2), rs.getString(3),
                 rs.getString(4).trim(), rs.getString(5), rs.getString(6),
-                rs.getString(7), null);
+                rs.getString(7), null, rs.getLong(11), rs.getString(12),
+                rs.getString(13));
     }
 
     /** Latest invoice + allocated payments + balance (legacy

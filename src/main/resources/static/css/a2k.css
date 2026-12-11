@@ -26,7 +26,6 @@
   --a2k-titlebar-inactive: #cfddea;
   --a2k-menubar: #a8c5f6;
   --a2k-body: #f0f0f0;
-  --a2k-close: #cc0000;
 }
 
 * { box-sizing: border-box; }
@@ -86,11 +85,9 @@ html, body {
   padding: 0 4px;
   cursor: default;
 }
-/* legacy close button: red square, white X */
-.a2k-titlebar button.close {
-  background: var(--a2k-close);
-  color: var(--a2k-white);
-}
+/* legacy caption buttons are uniform silver (sampled #dcdcdc,
+   vm/shots/custsearch.png close button) */
+.a2k-titlebar button.close { background: #dcdcdc; color: var(--a2k-black); }
 
 .a2k-menubar {
   background: var(--a2k-menubar);
@@ -172,6 +169,40 @@ html, body {
   margin: 4px 0;
 }
 .a2k-heading-blue { color: var(--a2k-blue); font-weight: bold; font-size: 13px; }
+/* legacy list-window heading: pure blue #0000ff italic serif in a
+   light raised panel (vm/shots/custmenu.png "Open Work Orders") */
+.a2k-heading-panel {
+  display: inline-block;
+  background: var(--a2k-body);
+  border: 1px solid var(--a2k-chrome-dark);
+  padding: 2px 48px;
+  margin: 6px 0;
+}
+.a2k-heading-panel .t {
+  color: #0000ff;
+  font-style: italic;
+  font-weight: bold;
+  font-size: 20px;
+  font-family: "Times New Roman", Times, serif;
+}
+/* legacy maroon toolbar icon buttons: bitmap-style glyph left,
+   two-line white caption right */
+.a2k-tbbtn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  color: var(--a2k-white);
+  font-size: 11px;
+  line-height: 1.15;
+  text-align: left;
+  padding: 2px 8px;
+  cursor: default;
+  text-decoration: none;
+}
+.a2k-tbbtn svg { flex: none; }
+.a2k-tbbtn:hover .cap { color: var(--a2k-yellow); }
 .a2k-heading-navy { color: var(--a2k-navy); font-weight: bold; }
 
 .a2k-link { color: var(--a2k-white); text-decoration: underline; cursor: pointer; background: none; border: 0; font: inherit; padding: 0; }
@@ -285,7 +316,7 @@ html, body {
   white-space: nowrap;
 }
 .a2k-grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.a2k-grid tr.sel td { background: var(--a2k-sheet-sel); color: var(--a2k-black); }
+.a2k-grid tr.sel td { background: var(--a2k-sheet-sel); color: var(--a2k-white); }
 .a2k-grid tr:hover td { background: var(--a2k-sheet-sel); color: var(--a2k-black); }
 .a2k-grid .warn { color: #800000; font-weight: bold; }
 .a2k-grid .a2k-link { color: var(--a2k-black); }

@@ -7,17 +7,37 @@
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${title})}"></div>
-      <div class="a2k-toolbar">
-        <form method="get" th:action="@{/workorders}"
-              th:if="${mode == 'open'}"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label">Find #:</label>
-          <input class="a2k-input" style="width:120px" name="q"
-                 th:value="${q}"/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
-        </form>
+      <!-- legacy Open Workorders toolbar: bitmap-style icon buttons
+           (vm/shots/custmenu.png): Edit Work Order / Add New Work Order /
+           Find Open Order / Find Customer / Customer Detail / Exit -->
+      <div class="a2k-toolbar" th:if="${mode == 'open'}" style="gap:2px;">
+        <button type="button" class="a2k-tbbtn" id="wo-edit">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="2" y="11" width="20" height="6" rx="2" fill="#4a7ab5"/><path d="M6 11 L8 6 H16 L18 11 Z" fill="#4a7ab5"/><rect x="9" y="7" width="5" height="3" fill="#cfe0f0"/><circle cx="7" cy="17" r="2.5" fill="#333"/><circle cx="17" cy="17" r="2.5" fill="#333"/></svg>
+          <span class="cap">Edit<br>Work Order</span>
+        </button>
+        <a class="a2k-tbbtn" href="/workorders/new">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><g stroke="#444"><line x1="7" y1="8" x2="17" y2="8"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="7" y1="16" x2="13" y2="16"/></g></svg>
+          <span class="cap">Add New<br>Work Order</span>
+        </a>
+        <button type="button" class="a2k-tbbtn" id="wo-find">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="8" cy="14" r="4.5" fill="#274a78"/><circle cx="16" cy="14" r="4.5" fill="#274a78"/><rect x="10" y="12" width="4" height="3" fill="#274a78"/><rect x="6" y="4" width="4" height="6" fill="#274a78"/><rect x="14" y="4" width="4" height="6" fill="#274a78"/></svg>
+          <span class="cap">Find Open<br>Order</span>
+        </button>
+        <a class="a2k-tbbtn" href="/customers">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="8" cy="14" r="4.5" fill="#274a78"/><circle cx="16" cy="14" r="4.5" fill="#274a78"/><rect x="10" y="12" width="4" height="3" fill="#274a78"/><rect x="6" y="4" width="4" height="6" fill="#274a78"/><rect x="14" y="4" width="4" height="6" fill="#274a78"/></svg>
+          <span class="cap">Find<br>Customer</span>
+        </a>
+        <button type="button" class="a2k-tbbtn" id="wo-cust">
+          <svg viewBox="0 0 24 24" width="20" height="20"><text x="12" y="19" font-size="18" font-weight="bold" fill="#e8c33d" text-anchor="middle">?</text></svg>
+          <span class="cap">Customer<br>Detail</span>
+        </button>
+        <a class="a2k-tbbtn" href="/">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+          <span class="cap">Exit</span>
+        </a>
+      </div>
+      <div class="a2k-toolbar" th:if="${mode == 'closed'}">
         <form method="get" th:action="@{/workorders/closed}"
-              th:if="${mode == 'closed'}"
               style="display:flex; gap:4px; align-items:center;">
           <label class="a2k-label">#:</label>
           <input class="a2k-input" style="width:100px" name="q"
@@ -37,31 +57,48 @@
           </select>
           <button class="a2k-toolbtn" type="submit">Search</button>
         </form>
-        <a class="a2k-toolbtn" th:href="@{/workorders/new}">New Work Order</a>
+      </div>
+      <form method="get" action="/workorders" id="wo-findrow"
+            style="display:none; padding:4px 8px; background:var(--a2k-body);
+                   align-items:center; gap:4px;">
+        <label class="a2k-label">Find #:</label>
+        <input class="a2k-input" style="width:120px" name="q"
+               th:value="${q}"/>
+        <button class="a2k-btn" type="submit">Search</button>
+      </form>
+      <div th:if="${mode == 'open'}"
+           style="background:var(--a2k-body); padding:6px 8px;">
+        <div class="a2k-heading-panel">
+          <span class="t">Open Work Orders</span>
+        </div>
       </div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
           <thead>
             <tr>
-              <th>WO #</th><th>Status</th><th>Customer</th>
-              <th>Vehicle</th><th>Received</th><th>Total</th>
-              <th>Complaint</th>
+              <th>WO ID</th><th>Customer</th><th>Company</th>
+              <th>Received</th><th>Model</th><th>Status</th>
+              <th>Vehicle</th><th>Total</th><th>Complaint</th>
             </tr>
           </thead>
           <tbody>
-            <tr th:each="r : ${rows}">
+            <tr th:each="r : ${rows}"
+                th:data-href="@{/workorders/{id}(id=${r.id})}"
+                th:data-cust="${r.customerId}">
               <td class="num">
                 <a class="a2k-link" th:href="@{/workorders/{id}(id=${r.id})}"
                    th:text="${r.number}">1</a></td>
-              <td th:text="${r.status}">open</td>
               <td th:text="${r.customer}">c</td>
-              <td th:text="${r.vehicle}">v</td>
+              <td th:text="${r.company}">co</td>
               <td th:text="${r.received}">r</td>
+              <td th:text="${r.model}">m</td>
+              <td th:text="${r.status}">open</td>
+              <td th:text="${r.vehicle}">v</td>
               <td class="num" th:text="${r.total}">0.00</td>
               <td th:text="${r.complaint}">x</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="7" class="a2k-center">No work orders.</td>
+              <td colspan="9" class="a2k-center">No work orders.</td>
             </tr>
           </tbody>
         </table>
@@ -70,5 +107,41 @@
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script>
+(function () {
+  var sel = null;
+  var rows = document.querySelectorAll('.a2k-grid tbody tr[data-href]');
+  rows.forEach(function (tr) {
+    tr.addEventListener('click', function (e) {
+      if (e.target.closest('a')) return;
+      var p = tr.parentElement;
+      if (p) {
+        var old = p.querySelector('tr.sel');
+        if (old) old.classList.remove('sel');
+      }
+      tr.classList.add('sel');
+      sel = tr;
+    });
+    tr.addEventListener('dblclick', function () {
+      location.href = tr.getAttribute('data-href');
+    });
+  });
+  var edit = document.getElementById('wo-edit');
+  if (edit) edit.addEventListener('click', function () {
+    if (sel) location.href = sel.getAttribute('data-href');
+  });
+  var cust = document.getElementById('wo-cust');
+  if (cust) cust.addEventListener('click', function () {
+    if (sel) location.href = '/customers/' + sel.getAttribute('data-cust');
+  });
+  var find = document.getElementById('wo-find');
+  var findrow = document.getElementById('wo-findrow');
+  if (find && findrow) find.addEventListener('click', function () {
+    var open = findrow.style.display !== 'none';
+    findrow.style.display = open ? 'none' : 'flex';
+    if (!open) findrow.querySelector('input').focus();
+  });
+})();
+</script>
 </body>
 </html>
