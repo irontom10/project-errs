@@ -224,6 +224,104 @@ public class EmployeesService {
         }
     }
 
+    /**
+     * One appointment for the edit form (legacy frmAppointmentEdit),
+     * shop-scoped; throws Validation when unknown.
+     */
+    public Map<String, Object> getAppointment(long appointmentId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> m = EngineDb.querySingle(conn,
+                    "SELECT a.appointment_id, a.customer_id, a.asset_id,"
+                    + " a.assigned_employee_id, a.starts_at,"
+                    + " a.expected_minutes, a.status, COALESCE(a.notes, '')"
+                    + " FROM appointments a"
+                    + " WHERE a.appointment_id = ? AND a.shop_id = ?",
+                    rs -> {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("id", rs.getLong(1));
+                        row.put("customerId",
+                                rs.getObject(2) == null ? null
+                                        : rs.getLong(2));
+                        row.put("assetId", rs.getObject(3) == null ? null
+                                : rs.getLong(3));
+                        row.put("employeeId",
+                                rs.getObject(4) == null ? null
+                                        : rs.getLong(4));
+                        row.put("startsAt", rs.getTimestamp(5));
+                        row.put("startsAtLocal",
+                                rs.getTimestamp(5) == null ? null
+                                        : rs.getTimestamp(5)
+                                                .toLocalDateTime());
+                        row.put("minutes", rs.getObject(6) == null ? null
+                                : rs.getInt(6));
+                        row.put("status", rs.getString(7));
+                        row.put("notes", rs.getString(8));
+                        return row;
+                    },
+                    appointmentId, engines.engine().config().shopId());
+            if (m == null) {
+                throw new ErrsException.Validation(
+                        "unknown appointment id " + appointmentId);
+            }
+            return m;
+        });
+    }
+
+    /**
+     * Update appointment (legacy frmAppointmentEdit field edits +
+     * frmAppointmentsDateChange reschedule: ApDate/ApTime ->
+     * starts_at). Shop-scoped; only scheduled rows are editable
+     * (legacy edits act on open appointments).
+     */
+    public void updateAppointment(long appointmentId,
+                                  Map<String, String> form) {
+        Long customerId = form.get("customerId") == null
+                || form.get("customerId").isBlank()
+                ? null : Long.parseLong(form.get("customerId"));
+        if (customerId == null) {
+            throw new ErrsException.Validation("customer required");
+        }
+        if (form.get("startsAt") == null || form.get("startsAt").isBlank()) {
+            throw new ErrsException.Validation("start date required");
+        }
+        try (Connection conn = ds.getConnection()) {
+            Long existing = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM appointments"
+                    + " WHERE appointment_id = ? AND shop_id = ?"
+                    + " AND status = 'scheduled'",
+                    rs -> rs.getLong(1), appointmentId,
+                    engines.engine().config().shopId());
+            if (existing == null || existing == 0) {
+                throw new ErrsException.Validation(
+                        "unknown or non-scheduled appointment "
+                        + appointmentId);
+            }
+            EngineDb.exec(conn,
+                    "UPDATE appointments SET customer_id = ?,"
+                    + " asset_id = ?, assigned_employee_id = ?,"
+                    + " starts_at = ?, expected_minutes = ?,"
+                    + " notes = ? WHERE appointment_id = ? AND shop_id = ?",
+                    customerId,
+                    form.get("assetId") == null
+                            || form.get("assetId").isBlank()
+                            ? null : Long.parseLong(form.get("assetId")),
+                    form.get("employeeId") == null
+                            || form.get("employeeId").isBlank()
+                            ? null : Long.parseLong(form.get("employeeId")),
+                    java.sql.Timestamp.valueOf(
+                            java.time.LocalDateTime.parse(
+                                    form.get("startsAt"))),
+                    form.get("minutes") == null
+                            || form.get("minutes").isBlank()
+                            ? null : Integer.parseInt(form.get("minutes")),
+                    form.get("notes"), appointmentId,
+                    engines.engine().config().shopId());
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant(
+                    "appointment update failed", e);
+        }
+    }
+
     /** Shop-scoped appointment list (customer + employee names). */
     public List<Map<String, Object>> listAppointments(String q, int limit) {
         String like = "%" + (q == null ? "" : q.trim()) + "%";
@@ -235,11 +333,15 @@ public class EmployeesService {
                 + " COALESCE(c.first_name, ''), ' ',"
                 + " COALESCE(c.last_name, ''))) AS customer,"
                 + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
-                + " COALESCE(e.last_name, ''))) AS employee"
+                + " COALESCE(e.last_name, ''))) AS employee,"
+                + " TRIM(CONCAT(COALESCE(v.model_year, ''), ' ',"
+                + " COALESCE(v.manufacturer, ''), ' ',"
+                + " COALESCE(v.model, ''))) AS vehicle"
                 + " FROM appointments a"
                 + " JOIN customers c ON c.customer_id = a.customer_id"
                 + " LEFT JOIN employees e"
                 + " ON e.employee_id = a.assigned_employee_id"
+                + " LEFT JOIN assets v ON v.asset_id = a.asset_id"
                 + " WHERE a.shop_id = ?"
                 + " AND (? = '' OR c.company_name LIKE ?"
                 + " OR c.first_name LIKE ? OR c.last_name LIKE ?)"
@@ -253,6 +355,7 @@ public class EmployeesService {
                     m.put("notes", rs.getString(5));
                     m.put("customer", rs.getString(6));
                     m.put("employee", rs.getString(7));
+                    m.put("vehicle", rs.getString(8));
                     return m;
                 }, engines.engine().config().shopId(),
                 like, like, like, like, limit));

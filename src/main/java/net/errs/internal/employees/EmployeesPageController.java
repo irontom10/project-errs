@@ -5,6 +5,7 @@ import java.util.Map;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
+import net.errs.internal.workorder.WorkOrderViewService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,9 +18,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class EmployeesPageController implements NavMenuContributor {
 
     private final EmployeesService employees;
+    private final WorkOrderViewService wo;
 
-    public EmployeesPageController(EmployeesService employees) {
+    public EmployeesPageController(EmployeesService employees,
+                                   WorkOrderViewService wo) {
         this.employees = employees;
+        this.wo = wo;
     }
 
     @Override
@@ -77,6 +81,9 @@ public class EmployeesPageController implements NavMenuContributor {
         model.addAttribute("customers", employees.customerSearch(q, 50));
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("customerId", customerId);
+        if (customerId != null) {
+            model.addAttribute("vehicles", wo.vehiclesOf(customerId));
+        }
         model.addAttribute("title", "Appointments");
         return "internal/pages/employees/appointments";
     }
@@ -91,6 +98,27 @@ public class EmployeesPageController implements NavMenuContributor {
     @PostMapping("/appointments/{id}/cancel")
     public String cancelAppointment(@PathVariable long id) {
         employees.cancelAppointment(id);
+        return "redirect:/appointments";
+    }
+
+    /** Legacy frmAppointmentEdit: edit a scheduled appointment. */
+    @GetMapping("/appointments/{id:\\d+}/edit")
+    public String editAppointment(@PathVariable long id, Model model) {
+        Map<String, Object> appt = employees.getAppointment(id);
+        model.addAttribute("appt", appt);
+        model.addAttribute("employees", employees.list("", 100));
+        long customerId = ((Number) appt.get("customerId")).longValue();
+        model.addAttribute("customerId", customerId);
+        model.addAttribute("vehicles", wo.vehiclesOf(customerId));
+        model.addAttribute("title", "Edit Appointment");
+        return "internal/pages/employees/appointments-edit";
+    }
+
+    /** Legacy frmAppointmentsDateChange: reschedule via the edit form. */
+    @PostMapping("/appointments/{id:\\d+}")
+    public String updateAppointment(@PathVariable long id,
+                                    @RequestParam Map<String, String> form) {
+        employees.updateAppointment(id, form);
         return "redirect:/appointments";
     }
 }

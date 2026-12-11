@@ -45,6 +45,13 @@
         <div class="a2k-plain">
           <form method="post" action="/appointments" class="a2k-fieldrow">
             <input type="hidden" name="customerId" th:value="${customerId}"/>
+            <label class="a2k-label">Vehicle</label>
+            <select class="a2k-select" name="assetId">
+              <option value="">(none)</option>
+              <option th:each="v : ${vehicles}" th:value="${v.id}"
+                      th:text="${v.unit} + ' ' + ${v.make} + ' ' + ${v.model}">
+              </option>
+            </select>
             <label class="a2k-label">Employee</label>
             <select class="a2k-select" name="employeeId">
               <option value="">(unassigned)</option>
@@ -69,18 +76,21 @@
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
           <thead><tr><th>#</th><th>Customer</th><th>Employee</th>
-            <th>Starts</th><th>Min</th><th>Status</th><th>Notes</th>
-            <th></th></tr></thead>
+            <th>Vehicle</th><th>Starts</th><th>Min</th><th>Status</th>
+            <th>Notes</th><th></th></tr></thead>
           <tbody>
             <tr th:each="a : ${rows}">
               <td th:text="${a.id}">1</td>
               <td th:text="${a.customer}">cust</td>
               <td th:text="${a.employee}">emp</td>
+              <td th:text="${a.vehicle}">veh</td>
               <td th:text="${a.startsAt}">when</td>
               <td th:text="${a.minutes}">0</td>
               <td th:text="${a.status}">status</td>
               <td th:text="${a.notes}">notes</td>
               <td>
+                <a class="a2k-link" th:if="${a.status == 'scheduled'}"
+                   th:href="@{/appointments/{id}/edit(id=${a.id})}">Edit</a>
                 <form th:if="${a.status == 'scheduled'}" method="post"
                       th:action="@{/appointments/{id}/cancel(id=${a.id})}"
                       style="display:inline">

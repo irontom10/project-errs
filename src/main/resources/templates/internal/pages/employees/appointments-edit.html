@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Edit Appointment')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Edit Appointment ' + ${appt.id})}"></div>
+      <div class="a2k-plain">
+        <form method="post"
+              th:action="@{/appointments/{id}(id=${appt.id})}"
+              class="a2k-fieldrow">
+          <input type="hidden" name="customerId" th:value="${customerId}"/>
+          <label class="a2k-label">Vehicle</label>
+          <select class="a2k-select" name="assetId">
+            <option value="">(none)</option>
+            <option th:each="v : ${vehicles}" th:value="${v.id}"
+                    th:text="${v.unit} + ' ' + ${v.make} + ' ' + ${v.model}"
+                    th:selected="${appt.assetId != null
+                                  and appt.assetId == v.id}">
+            </option>
+          </select>
+          <label class="a2k-label">Employee</label>
+          <select class="a2k-select" name="employeeId">
+            <option value="">(unassigned)</option>
+            <option th:each="e : ${employees}" th:value="${e.id}"
+                    th:text="${e.name}"
+                    th:selected="${appt.employeeId != null
+                                  and appt.employeeId == e.id}">
+            </option>
+          </select>
+          <label class="a2k-label">Starts</label>
+          <input class="a2k-input" name="startsAt" type="datetime-local"
+                 required="required"
+                 th:value="${appt.startsAtLocal != null
+                           ? #temporals.format(appt.startsAtLocal,
+                                                 'yyyy-MM-dd''T''HH:mm')
+                           : ''}"/>
+          <label class="a2k-label">Minutes</label>
+          <input class="a2k-input" style="width:80px" name="minutes"
+                 type="number" min="1" th:value="${appt.minutes}"/>
+          <label class="a2k-label">Notes</label>
+          <input class="a2k-input" style="width:260px" name="notes"
+                 th:value="${appt.notes}"/>
+          <button class="a2k-btn" type="submit">Save</button>
+          <a class="a2k-link-dark" th:href="@{/appointments}">Cancel</a>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
