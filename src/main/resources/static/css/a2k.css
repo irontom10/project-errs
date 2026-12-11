@@ -203,6 +203,49 @@ html, body {
 }
 .a2k-tbbtn svg { flex: none; }
 .a2k-tbbtn:hover .cap { color: var(--a2k-yellow); }
+/* legacy toolbar button with no ERRS counterpart surface: rendered but
+   inert (honest delta, see kb/13) */
+.a2k-tbbtn.disabled { opacity: .45; }
+/* frmWODetail info panels: white box, black border, gray title strip */
+.a2k-panelbox {
+  flex: 1;
+  background: var(--a2k-white);
+  border: 1px solid var(--a2k-black);
+  padding: 4px 6px;
+}
+.a2k-panelbox .t {
+  display: block;
+  background: var(--a2k-body);
+  border: 1px solid var(--a2k-black);
+  font-weight: bold;
+  font-size: 12px;
+  padding: 1px 6px;
+  margin: -4px -6px 4px -6px;
+}
+.a2k-panelbox .row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 2px 0;
+  font-size: 12px;
+}
+.a2k-panelbox .row .k { font-weight: bold; min-width: 60px; }
+/* frmWODetail form-action band: light gray body strip (legacy keeps
+   actions in the form body, not the maroon toolbar band) */
+.a2k-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--a2k-body);
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--a2k-chrome-dark);
+}
+.a2k-actions .a2k-toolbtn {
+  background: var(--a2k-chrome);
+  border: 1px outset var(--a2k-chrome-light);
+  color: var(--a2k-black);
+}
 .a2k-heading-navy { color: var(--a2k-navy); font-weight: bold; }
 
 .a2k-link { color: var(--a2k-white); text-decoration: underline; cursor: pointer; background: none; border: 0; font: inherit; padding: 0; }

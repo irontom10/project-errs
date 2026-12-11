@@ -36,12 +36,14 @@ public class WorkOrderViewService {
             + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
             + " COALESCE(c.first_name, ''), ' ',"
             + " COALESCE(c.last_name, ''))),"
-            + " COALESCE(a.unit_number, a.vin, ''), COALESCE(w.received_at, ''),"
+            + " COALESCE(a.unit_number, a.vin, ''),"
+            + " COALESCE(DATE_FORMAT(w.received_at, '%c/%e/%Y'), ''),"
             + " COALESCE(w.complaint, ''), COALESCE(w.recommendations, ''),"
             + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
             + " COALESCE(e.last_name, ''))), w.assigned_employee_id,"
             + " w.customer_id,"
-            + " COALESCE(c.company_name, ''), COALESCE(a.model, '')"
+            + " COALESCE(c.company_name, ''), COALESCE(a.model, ''),"
+            + " w.asset_id"
             + " FROM work_orders w"
             + " JOIN customers c ON c.customer_id = w.customer_id"
             + " LEFT JOIN assets a ON a.asset_id = w.asset_id"
@@ -171,6 +173,10 @@ public class WorkOrderViewService {
                         m.put("recommendations", rs.getString(8));
                         m.put("assignedEmployee", rs.getString(9));
                         m.put("assignedEmployeeId", rs.getObject(10));
+                        m.put("customerId", rs.getLong(11));
+                        m.put("company", rs.getString(12));
+                        m.put("model", rs.getString(13));
+                        m.put("assetId", rs.getObject(14));
                         return m;
                     }, engines.engine().config().shopId(), woId);
             if (head == null) {
@@ -188,16 +194,34 @@ public class WorkOrderViewService {
                     + " taxable, part_id FROM work_order_parts"
                     + " WHERE work_order_id = ? ORDER BY line_number",
                     woId));
-            head.put("sublets", lines(conn,
+            head.put("sublets", EngineDb.queryList(conn,
                     "SELECT line_number, description, sale_price, cost,"
                     + " taxable, vendor_id FROM work_order_sublets"
                     + " WHERE work_order_id = ? ORDER BY line_number",
-                    woId));
-            head.put("charges", lines(conn,
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("line", rs.getInt(1));
+                        m.put("description", rs.getString(2));
+                        m.put("salePrice", rs.getBigDecimal(3));
+                        m.put("cost", rs.getBigDecimal(4));
+                        m.put("taxable", rs.getBoolean(5));
+                        m.put("vendorId", rs.getObject(6) == null ? null
+                                : rs.getLong(6));
+                        return m;
+                    }, woId));
+            head.put("charges", EngineDb.queryList(conn,
                     "SELECT line_number, description, amount, taxable,"
                     + " charge_kind FROM work_order_charges"
                     + " WHERE work_order_id = ? ORDER BY line_number",
-                    woId));
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("line", rs.getInt(1));
+                        m.put("description", rs.getString(2));
+                        m.put("amount", rs.getBigDecimal(3));
+                        m.put("taxable", rs.getBoolean(4));
+                        m.put("kind", rs.getString(5));
+                        return m;
+                    }, woId));
             head.put("totals", engines.engine().workOrders()
                     .computeTotals(conn, woId));
             return head;
