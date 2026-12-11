@@ -23,11 +23,14 @@ public class PurchasingPageController {
 
     private final PurchasingService purchasing;
     private final VendorService vendors;
+    private final net.errs.internal.parts.PartService parts;
 
     public PurchasingPageController(PurchasingService purchasing,
-                                    VendorService vendors) {
+                                    VendorService vendors,
+                                    net.errs.internal.parts.PartService parts) {
         this.purchasing = purchasing;
         this.vendors = vendors;
+        this.parts = parts;
     }
 
     @GetMapping("/purchasing")
@@ -52,6 +55,9 @@ public class PurchasingPageController {
     public String formNew(Model model) {
         model.addAttribute("vendors", vendors.pick(500));
         model.addAttribute("nextNumber", purchasing.nextPoNumber());
+        model.addAttribute("today",
+                java.time.LocalDate.now().toString());
+        model.addAttribute("partOptions", parts.partOptions());
         model.addAttribute("title", "New Purchase Order");
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
@@ -81,6 +87,20 @@ public class PurchasingPageController {
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
         return "internal/pages/purchasing/detail";
+    }
+
+    @PostMapping("/purchasing/{id}/calculate")
+    public String calculate(@PathVariable long id) {
+        purchasing.recalculate(id);
+        return "redirect:/purchasing/" + id;
+    }
+
+    @PostMapping("/purchasing/{id}/notes")
+    public String notes(@PathVariable long id,
+                        @RequestParam java.util.Map<String, String> form) {
+        purchasing.updateNotes(id, form.get("notes"),
+                form.get("expectedAt"));
+        return "redirect:/purchasing/" + id;
     }
 
     @PostMapping("/purchasing/{id}/lines")
@@ -149,7 +169,7 @@ public class PurchasingPageController {
     }
 
     private static String at(List<String> list, int i) {
-        return i < list.size() ? list.get(i) : null;
+        return list == null || i >= list.size() ? null : list.get(i);
     }
 
     private static boolean isBlank(String s) {

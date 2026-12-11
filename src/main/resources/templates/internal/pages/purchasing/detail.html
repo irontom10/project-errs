@@ -1,100 +1,257 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Purchase Order')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: head('Purchase Order Creation')}"></head>
 <body>
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Purchase Order ' + ${po.number})}"></div>
-      <div class="a2k-toolbar">
-        <span class="a2k-label">Vendor:</span>
-        <a class="a2k-link" th:href="@{/vendors/{id}(id=${po.vendorId})}"
-           th:text="${po.vendor}">vendor</a>
-        <span class="a2k-label">Status:</span>
-        <span class="a2k-note" th:text="${po.status}">ordered</span>
-        <span class="a2k-label">Ordered:</span>
-        <span th:text="${po.ordered}">date</span>
-        <span class="a2k-label">Expected:</span>
-        <span th:text="${po.expected}">date</span>
-        <span class="a2k-label">Notes:</span>
-        <span th:text="${po.notes}">n</span>
-        <span class="a2k-label">Total:</span>
-        <span class="a2k-heading-blue" th:text="${po.total}">0.00</span>
-        <form method="post" th:if="${po.bucket == 'open'}"
-              th:action="@{/purchasing/{id}/receive(id=${po.id})}"
-              style="display:inline;">
-          <button class="a2k-toolbtn" type="submit">Receive All</button>
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Purchase Order Creation')}"></div>
+
+      <!-- legacy frmPOCreation toolbar (vm/shots/ap14.png) -->
+      <div class="a2k-toolbar" style="gap:2px;">
+        <button type="button" class="a2k-tbbtn" id="po-del"
+                title="deletes the selected detail line when it has no
+                         receipts">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="#cc2222"/><path d="M8 8 L16 16 M16 8 L8 16" stroke="#fff" stroke-width="3"/></svg>
+          <span class="cap">Delete<br> AP Detail Record</span>
+        </button>
+        <form method="post" style="display:inline;"
+              th:action="@{/purchasing/{id}/calculate(id=${po.id})}">
+          <button type="submit" class="a2k-tbbtn">
+            <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#fff" stroke="#888"/><path d="M7 9 H17 M7 12 H17 M7 15 H13" stroke="#2a7d2a" stroke-width="2"/></svg>
+            <span class="cap">Calculate<br> Parts and Payments</span>
+          </button>
         </form>
-        <form method="post" th:if="${po.bucket == 'open'}"
-              th:action="@{/purchasing/{id}/close(id=${po.id})}"
-              style="display:inline;"
-              onsubmit="return confirm('Close this PO? Unreceived lines are cancelled; received stock stays in the ledger.');">
-          <button class="a2k-toolbtn" type="submit">Close PO</button>
-        </form>
+        <a class="a2k-tbbtn"
+           th:href="@{/reports/print/order-form(po=${po.id})}">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="14" width="18" height="6" rx="1" fill="#9a9a9a"/><rect x="6" y="4" width="12" height="8" fill="#fff" stroke="#888"/></svg>
+          <span class="cap">Print<br> Purchase Order</span>
+        </a>
+        <a class="a2k-tbbtn" href="/purchasing">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+          <span class="cap">Exit</span>
+        </a>
       </div>
 
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
+      <!-- legacy three-column head: vendor/PO/invoice/comments,
+           GL acct + dates, amount/paid/balance -->
+      <div style="display:flex; gap:6px; padding:6px 8px;
+                  background:var(--a2k-body);">
+        <div style="flex:1.2;">
+          <div style="margin-bottom:3px;">
+            <label class="a2k-label">Vendor</label>
+            <input class="a2k-input" style="width:150px" readonly
+                   th:value="${po.vendor}"/>
+            <a class="a2k-link" th:href="@{/vendors/{id}(id=${po.vendorId})}"
+               title="open the vendor record">=</a>
+          </div>
+          <div style="margin-bottom:3px;">
+            <label class="a2k-label">PO Number</label>
+            <input class="a2k-input" style="width:150px" readonly
+                   th:value="${po.number}"/>
+          </div>
+          <div style="margin-bottom:3px;">
+            <label class="a2k-label">Invoice Num</label>
+            <input class="a2k-input" style="width:150px" disabled
+                   title="legacy AP invoice number has no ERRS schema
+                   source (kb/13 delta)"/>
+          </div>
+          <div>
+            <label class="a2k-label">Comments</label>
+            <textarea class="a2k-textarea" style="width:100%; height:44px;"
+                      name="notes" form="po-head"
+                      th:text="${po.notes}">c</textarea>
+          </div>
+        </div>
+        <div style="flex:1;">
+          <div style="margin-bottom:3px;">
+            <label class="a2k-label">GL Acct</label>
+            <select class="a2k-select" style="width:150px" disabled
+                    title="ERRS posts GL automatically at close-out;
+                    legacy manual GL account choice not implemented
+                    (kb/13 delta)">
+              <option></option>
+            </select>
+          </div>
+          <div style="margin-bottom:3px;">
+            <label class="a2k-label">Invoice Date</label>
+            <input class="a2k-input" style="width:150px" readonly
+                   th:value="${po.ordered}"/>
+          </div>
+          <div>
+            <label class="a2k-label">Due Date</label>
+            <input class="a2k-input" style="width:150px" name="expectedAt"
+                   form="po-head" th:value="${po.expected}"/>
+          </div>
+        </div>
+        <div style="flex:0.8;">
+          <div style="margin-bottom:3px;">
+            <label class="a2k-label">Amount</label>
+            <input class="a2k-input" style="width:120px" readonly
+                   th:value="'$' + ${#numbers.formatDecimal(po.total, 1, 'COMMA', 2, 'POINT')}"/>
+          </div>
+          <div style="margin-bottom:3px;">
+            <label class="a2k-label">Paid</label>
+            <input class="a2k-input" style="width:120px" readonly
+                   value="$0.00"
+                   title="no PO-to-payment link in ERRS schema
+                   (kb/13 delta)"/>
+          </div>
+          <div>
+            <label class="a2k-label">Balance</label>
+            <input class="a2k-input" style="width:120px" readonly
+                   th:value="'$' + ${#numbers.formatDecimal(po.total, 1, 'COMMA', 2, 'POINT')}"/>
+          </div>
+        </div>
+      </div>
+      <form id="po-head" method="post"
+            th:action="@{/purchasing/{id}/notes(id=${po.id})}">
+        <div style="padding:0 8px 6px;">
+          <button class="a2k-btn" type="submit">Save head</button>
+        </div>
+      </form>
+
+      <!-- legacy Details / Payments tabs -->
+      <div class="a2k-tabbar" style="padding:0 8px;">
+        <button type="button" class="a2k-tab open"
+                data-pane="po-details">Details</button>
+        <button type="button" class="a2k-tab"
+                data-pane="po-payments">Payments</button>
+      </div>
+
+      <div class="a2k-gridwrap" data-pane="po-details" style="height:240px;">
+        <table class="a2k-grid" id="po-grid">
           <thead>
             <tr>
-              <th>#</th><th>Part #</th><th>Description</th>
-              <th>Ordered</th><th>Unit cost</th><th>Ext</th>
-              <th>Received</th><th>Remaining</th><th></th>
+              <th></th><th>Part Number</th><th>Price</th>
+              <th>Qty Ord</th><th>Date Exp Rec'vd</th><th>Dt. Rec</th>
+              <th>Qty Rec</th><th>Ext Price</th>
             </tr>
           </thead>
           <tbody>
-            <tr th:each="l : ${po.lines}">
-              <td class="num" th:text="${l.lineNo}">1</td>
-              <td th:text="${l.partNumber}">part</td>
-              <td th:text="${l.description}">desc</td>
-              <td class="num" th:text="${l.qtyOrdered}">0</td>
-              <td class="num" th:text="${l.unitCost}">0.00</td>
-              <td class="num"
-                  th:text="${l.qtyOrdered} * ${l.unitCost}">0.00</td>
-              <td class="num" th:text="${l.received}">0</td>
-              <td class="num" th:text="${l.remaining}">0</td>
-              <td>
-                <form method="post"
-                      th:if="${po.bucket == 'open' and l.remaining > 0 and l.partId != null}"
-                      th:action="@{/purchasing/{id}/receive(id=${po.id})}"
-                      style="display:flex; gap:2px; align-items:center;">
-                  <input type="hidden" name="lineId" th:value="${l.id}"/>
-                  <input class="a2k-input" style="width:50px" name="quantity"
-                         th:value="${l.remaining}"/>
-                  <button class="a2k-btn" type="submit">Recv</button>
-                </form>
-                <form method="post"
-                      th:if="${po.bucket == 'open' and l.received == 0}"
-                      th:action="@{/purchasing/{id}/lines/{lineId}/delete(id=${po.id},lineId=${l.id})}"
-                      style="display:inline;">
-                  <button class="a2k-btn" type="submit">Del</button>
-                </form>
+            <tr th:each="l : ${po.lines}" th:data-line="${l.id}"
+                th:data-remaining="${l.remaining}">
+              <td class="a2k-center">
+                <span th:if="${l.received == 0}">✱</span>
               </td>
+              <td th:text="${l.partNumber} != '' ? ${l.partNumber}
+                       : ${l.description}">part</td>
+              <td class="num"
+                  th:text="'$' + ${#numbers.formatDecimal(l.unitCost, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+              <td class="num"
+                  th:text="${l.qtyOrdered.signum() == 0 ? '0'
+                       : l.qtyOrdered.stripTrailingZeros().toPlainString()}">0</td>
+              <td class="a2k-center">
+                <select class="a2k-select" style="width:60px" disabled
+                        title="legacy expected-receipt Yes/No flag has
+                        no ERRS schema source (kb/13 delta)">
+                  <option>Yes</option>
+                  <option>No</option>
+                </select>
+              </td>
+              <td th:text="${l.receivedDate}">d</td>
+              <td class="num"
+                  th:text="${l.received.signum() == 0 ? '0'
+                       : l.received.stripTrailingZeros().toPlainString()}">0</td>
+              <td class="num" style="background:#0000ff; color:#fff;"
+                  th:text="'$' + ${#numbers.formatDecimal(l.qtyOrdered * l.unitCost, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(po.lines)}">
+              <td colspan="8" class="a2k-center">No lines.</td>
             </tr>
           </tbody>
         </table>
+        <div style="display:flex; justify-content:flex-end; gap:6px;
+                    align-items:center; padding:4px 8px;">
+          <b>Total</b>
+          <span style="background:#0000ff; color:#fff; font-weight:bold;
+                       padding:1px 10px;"
+                th:text="'$' + ${#numbers.formatDecimal(po.total, 1, 'COMMA', 2, 'POINT')}">$0.00</span>
+        </div>
       </div>
 
+      <div class="a2k-plain a2k-hidden" data-pane="po-payments">
+        <span class="a2k-label">AP payments against a purchase order are
+          recorded in the vendor payments window; ERRS keeps no
+          PO-scoped payment history (kb/13 delta).</span>
+      </div>
+
+      <!-- ERRS workflow band: receive / close / add line -->
       <div class="a2k-plain" th:if="${po.bucket == 'open'}">
-        <form method="post" th:action="@{/purchasing/{id}/lines(id=${po.id})}"
-              class="a2k-fieldrow">
-          <label class="a2k-label">Part #</label>
-          <input class="a2k-input" name="partNumber" placeholder="part #"/>
-          <label class="a2k-label">Description</label>
-          <input class="a2k-input" name="description"
-                 placeholder="free description"/>
-          <label class="a2k-label">Qty</label>
-          <input class="a2k-input" style="width:60px" name="quantity"/>
-          <label class="a2k-label">Unit cost</label>
-          <input class="a2k-input" style="width:80px" name="unitCost"/>
-          <span></span>
-          <button class="a2k-btn" type="submit">Add line</button>
-        </form>
+        <div class="a2k-maroon-band">Receive / Close</div>
+        <div style="display:flex; gap:6px; align-items:flex-start;">
+          <form method="post"
+                th:action="@{/purchasing/{id}/receive(id=${po.id})}">
+            <button class="a2k-btn" type="submit">Receive All</button>
+          </form>
+          <form method="post" th:action="@{/purchasing/{id}/close(id=${po.id})}"
+                onsubmit="return confirm('Close this PO? Unreceived lines are cancelled; received stock stays in the ledger.');">
+            <button class="a2k-btn" type="submit">Close PO</button>
+          </form>
+          <form method="post"
+                th:action="@{/purchasing/{id}/lines(id=${po.id})}"
+                class="a2k-fieldrow" style="flex:1;">
+            <label class="a2k-label">Part #</label>
+            <input class="a2k-input" name="partNumber" placeholder="part #"/>
+            <label class="a2k-label">Description</label>
+            <input class="a2k-input" name="description"
+                   placeholder="free description"/>
+            <label class="a2k-label">Qty</label>
+            <input class="a2k-input" style="width:60px" name="quantity"/>
+            <label class="a2k-label">Unit cost</label>
+            <input class="a2k-input" style="width:80px" name="unitCost"/>
+            <span></span>
+            <button class="a2k-btn" type="submit">Add line</button>
+          </form>
+        </div>
       </div>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script>
+(function () {
+  var bar = document.querySelector('.a2k-tabbar');
+  bar.querySelectorAll('button.a2k-tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      bar.querySelectorAll('.a2k-tab').forEach(function (b) {
+        b.classList.remove('open');
+      });
+      btn.classList.add('open');
+      document.querySelectorAll('[data-pane]').forEach(function (pane) {
+        if (pane.closest('.a2k-window') === bar.closest('.a2k-window')) {
+          pane.classList.toggle('a2k-hidden',
+            pane.getAttribute('data-pane') !== btn.getAttribute('data-pane'));
+        }
+      });
+    });
+  });
+  var sel = null;
+  var grid = document.getElementById('po-grid');
+  grid.addEventListener('click', function (ev) {
+    var tr = ev.target.closest('tbody tr[data-line]');
+    if (!tr) return;
+    grid.querySelectorAll('tbody tr').forEach(function (r) {
+      r.classList.remove('sel');
+    });
+    tr.classList.add('sel');
+    sel = tr;
+  });
+  document.getElementById('po-del').addEventListener('click', function () {
+    if (!sel) { window.alert('Select a detail line first.'); return; }
+    if (parseFloat(sel.getAttribute('data-remaining')) <= 0) {
+      window.alert('Line has receipts; delete blocked.');
+      return;
+    }
+    var f = document.createElement('form');
+    f.method = 'post';
+    f.action = '/purchasing/' + location.pathname.split('/').pop()
+      + '/lines/' + sel.getAttribute('data-line') + '/delete';
+    document.body.appendChild(f);
+    f.submit();
+  });
+})();
+</script>
 </body>
 </html>

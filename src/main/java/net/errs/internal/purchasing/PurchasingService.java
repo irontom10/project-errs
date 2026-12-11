@@ -50,7 +50,24 @@ public class PurchasingService {
     public record PoLine(long id, int lineNo, Long partId,
                          String partNumber, String description,
                          BigDecimal qtyOrdered, BigDecimal unitCost,
-                         BigDecimal received, BigDecimal remaining) {}
+                         BigDecimal received, BigDecimal remaining,
+                         String receivedDate) {}
+
+    /** Legacy date boxes display M/D/YYYY; DB columns are
+     * timestamp/date. */
+    private static String fmtDate(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        String d = raw.length() >= 10 ? raw.substring(0, 10) : raw;
+        try {
+            return java.time.LocalDate.parse(d).format(
+                    java.time.format.DateTimeFormatter
+                            .ofPattern("M/d/yyyy"));
+        } catch (java.time.format.DateTimeParseException e) {
+            return raw;
+        }
+    }
 
     private String shopId() {
         return String.valueOf(engines.engine().config().shopId());
@@ -87,8 +104,10 @@ public class PurchasingService {
                     + " ORDER BY po.purchase_order_id DESC LIMIT ? OFFSET ?",
                     rs -> new PoRow(rs.getLong(1), rs.getString(2),
                             rs.getLong(3), rs.getString(4), rs.getString(5),
-                            bucket(rs.getString(5)), rs.getString(6),
-                            rs.getString(7), rs.getString(8), null),
+                            bucket(rs.getString(5)),
+                            fmtDate(rs.getString(6)),
+                            fmtDate(rs.getString(7)), rs.getString(8),
+                            null),
                     Long.parseLong(shopId()), like, like, size, page * size);
             List<PoRow> out = new ArrayList<>();
             for (PoRow r : rows) {
@@ -141,7 +160,57 @@ public class PurchasingService {
         }
     }
 
+    /** Legacy window edits Comments + Due Date in place. */
+    public void updateNotes(long poId, String notes, String expectedAt) {
+        engines.engine().db().inTx(conn -> {
+            try (java.sql.PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE purchase_orders SET notes = ?,"
+                    + " expected_at = ? WHERE purchase_order_id = ?")) {
+                ps.setString(1, notes == null ? "" : notes.trim());
+                if (expectedAt != null && !expectedAt.isBlank()) {
+                    ps.setString(2, expectedAt.trim());
+                } else {
+                    ps.setNull(2, java.sql.Types.DATE);
+                }
+                ps.setLong(3, poId);
+                if (ps.executeUpdate() == 0) {
+                    throw new net.errs.engine.ErrsException.NotFound(
+                            "po not found: " + poId);
+                }
+                return ps.executeUpdate();
+            } catch (java.sql.SQLException e) {
+                throw new net.errs.engine.ErrsException.Invariant(
+                        "po notes failed: " + e.getMessage(), e);
+            }
+        });
+    }
+
     /** Head + lines with derived received/remaining quantities. */
+    /** Legacy "Calculate Parts and Payments" (vm/shots/ap14.png):
+     * refresh catalog-line unit costs from the PO vendor's last cost.
+     * The legacy average-cost update prompt mutates vendor costs;
+     * ERRS never mutates vendor costs (kb/13 delta). */
+    public void recalculate(long poId) {
+        engines.engine().db().inTx(conn -> {
+            try (java.sql.PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE purchase_order_lines pol"
+                    + " JOIN vendor_parts vp ON vp.part_id = pol.part_id"
+                    + " JOIN purchase_orders po"
+                    + " ON po.purchase_order_id = pol.purchase_order_id"
+                    + " AND po.vendor_id = vp.vendor_id"
+                    + " SET pol.unit_cost = vp.last_unit_cost"
+                    + " WHERE pol.purchase_order_id = ?"
+                    + " AND pol.part_id IS NOT NULL"
+                    + " AND vp.last_unit_cost IS NOT NULL")) {
+                ps.setLong(1, poId);
+                return ps.executeUpdate();
+            } catch (java.sql.SQLException e) {
+                throw new net.errs.engine.ErrsException.Invariant(
+                        "calculate failed: " + e.getMessage(), e);
+            }
+        });
+    }
+
     public Map<String, Object> get(long poId) {
         try (Connection c = ds.getConnection()) {
             Map<String, Object> head = EngineDb.querySingle(c,
@@ -158,8 +227,8 @@ public class PurchasingService {
                         m.put("vendorId", rs.getLong(3));
                         m.put("vendor", rs.getString(4));
                         m.put("status", rs.getString(5));
-                        m.put("ordered", rs.getString(6));
-                        m.put("expected", rs.getString(7));
+                        m.put("ordered", fmtDate(rs.getString(6)));
+                        m.put("expected", fmtDate(rs.getString(7)));
                         m.put("notes", rs.getString(8));
                         return m;
                     }, poId, Long.parseLong(shopId()));
@@ -184,19 +253,29 @@ public class PurchasingService {
                 + " COALESCE((SELECT SUM(m.quantity_change)"
                 + " FROM inventory_movements m"
                 + " WHERE m.purchase_order_line_id ="
-                + " l.purchase_order_line_id), 0)"
+                + " l.purchase_order_line_id), 0),"
+                + " (SELECT MAX(m.occurred_at)"
+                + " FROM inventory_movements m"
+                + " WHERE m.purchase_order_line_id ="
+                + " l.purchase_order_line_id)"
                 + " FROM purchase_order_lines l"
                 + " LEFT JOIN parts p ON p.part_id = l.part_id"
                 + " WHERE l.purchase_order_id = ? ORDER BY l.line_number",
                 rs -> {
                     BigDecimal qty = rs.getBigDecimal(6);
                     BigDecimal received = rs.getBigDecimal(8);
+                    java.sql.Timestamp rec = rs.getTimestamp(9);
                     return new PoLine(rs.getLong(1), rs.getInt(2),
                             rs.getObject(3) == null ? null
                                     : rs.getLong(3),
                             rs.getString(4), rs.getString(5), qty,
                             rs.getBigDecimal(7), received,
-                            qty.subtract(received));
+                            qty.subtract(received),
+                            rec == null ? ""
+                                    : rec.toLocalDateTime().toLocalDate()
+                                            .format(java.time.format
+                                                    .DateTimeFormatter
+                                                    .ofPattern("M/d/yyyy")));
                 }, poId);
     }
 
@@ -436,19 +515,29 @@ public class PurchasingService {
                 + " COALESCE((SELECT SUM(m.quantity_change)"
                 + " FROM inventory_movements m"
                 + " WHERE m.purchase_order_line_id ="
-                + " l.purchase_order_line_id), 0)"
+                + " l.purchase_order_line_id), 0),"
+                + " (SELECT MAX(m.occurred_at)"
+                + " FROM inventory_movements m"
+                + " WHERE m.purchase_order_line_id ="
+                + " l.purchase_order_line_id)"
                 + " FROM purchase_order_lines l"
                 + " LEFT JOIN parts p ON p.part_id = l.part_id"
                 + " WHERE l.purchase_order_line_id = ?",
                 rs -> {
                     BigDecimal qty = rs.getBigDecimal(6);
                     BigDecimal received = rs.getBigDecimal(8);
+                    java.sql.Timestamp rec = rs.getTimestamp(9);
                     return new PoLine(rs.getLong(1), rs.getInt(2),
                             rs.getObject(3) == null ? null
                                     : rs.getLong(3),
                             rs.getString(4), rs.getString(5), qty,
                             rs.getBigDecimal(7), received,
-                            qty.subtract(received));
+                            qty.subtract(received),
+                            rec == null ? ""
+                                    : rec.toLocalDateTime().toLocalDate()
+                                            .format(java.time.format
+                                                    .DateTimeFormatter
+                                                    .ofPattern("M/d/yyyy")));
                 }, lineId);
         if (l == null) {
             throw new ErrsException.Validation(

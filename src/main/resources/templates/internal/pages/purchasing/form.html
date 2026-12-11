@@ -1,61 +1,199 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('New Purchase Order')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: head('Purchase Order Creation')}"></head>
 <body>
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('New Purchase Order')}"></div>
-      <div class="a2k-plain" style="padding:6px;">
-        <form method="post" action="/purchasing">
-          <div class="a2k-fieldrow">
-            <label class="a2k-label">PO number</label>
-            <input class="a2k-input" style="width:120px" name="poNumber"
-                   th:value="${nextNumber}"/>
-            <label class="a2k-label">Vendor *</label>
-            <select class="a2k-select" style="width:280px" name="vendorId"
-                    required>
-              <option value="">(select vendor)</option>
-              <option th:each="v : ${vendors}" th:value="${v.id}"
-                      th:text="${v.code != '' ? v.code + ' - ' + v.name : v.name}">v</option>
-            </select>
-            <label class="a2k-label">Expected</label>
-            <input class="a2k-input" style="width:110px" name="expectedAt"
-                   placeholder="YYYY-MM-DD"/>
-            <label class="a2k-label">Notes</label>
-            <input class="a2k-input" name="notes"/>
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Purchase Order Creation')}"></div>
+
+      <!-- legacy frmPOCreation toolbar (vm/shots/ap14.png); on the
+           creation window there is no stored record yet, so the
+           record-level buttons are inert with honest tooltips -->
+      <div class="a2k-toolbar" style="gap:2px;">
+        <span class="a2k-tbbtn disabled"
+              title="no stored PO record yet — lines are created with
+              the PO (kb/13 delta)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="#cc2222"/><path d="M8 8 L16 16 M16 8 L8 16" stroke="#fff" stroke-width="3"/></svg>
+          <span class="cap">Delete<br> AP Detail Record</span>
+        </span>
+        <span class="a2k-tbbtn disabled"
+              title="calculate applies to a stored PO (kb/13 delta)">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#fff" stroke="#888"/><path d="M7 9 H17 M7 12 H17 M7 15 H13" stroke="#2a7d2a" stroke-width="2"/></svg>
+          <span class="cap">Calculate<br> Parts and Payments</span>
+        </span>
+        <a class="a2k-tbbtn" href="/reports/print/order-form">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="14" width="18" height="6" rx="1" fill="#9a9a9a"/><rect x="6" y="4" width="12" height="8" fill="#fff" stroke="#888"/></svg>
+          <span class="cap">Print<br> Purchase Order</span>
+        </a>
+        <a class="a2k-tbbtn" href="/purchasing">
+          <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
+          <span class="cap">Exit</span>
+        </a>
+      </div>
+
+      <form method="post" action="/purchasing">
+        <div style="display:flex; gap:6px; padding:6px 8px;
+                    background:var(--a2k-body);">
+          <div style="flex:1.2;">
+            <div style="margin-bottom:3px;">
+              <label class="a2k-label">Vendor</label>
+              <select class="a2k-select" style="width:150px" name="vendorId"
+                      required>
+                <option value="">(select vendor)</option>
+                <option th:each="v : ${vendors}" th:value="${v.id}"
+                        th:text="${v.name}">v</option>
+              </select>
+              <a class="a2k-link" href="/vendors"
+                 title="open the vendors window">=</a>
+            </div>
+            <div style="margin-bottom:3px;">
+              <label class="a2k-label">PO Number</label>
+              <input class="a2k-input" style="width:150px" name="poNumber"
+                     th:value="${nextNumber}"/>
+            </div>
+            <div style="margin-bottom:3px;">
+              <label class="a2k-label">Invoice Num</label>
+              <input class="a2k-input" style="width:150px" disabled
+                     title="legacy AP invoice number has no ERRS schema
+                     source (kb/13 delta)"/>
+            </div>
+            <div>
+              <label class="a2k-label">Comments</label>
+              <textarea class="a2k-textarea" name="notes"
+                        style="width:100%; height:44px;"></textarea>
+            </div>
           </div>
-          <div class="a2k-maroon-band">Lines (part number OR free description; blank rows ignored)</div>
+          <div style="flex:1;">
+            <div style="margin-bottom:3px;">
+              <label class="a2k-label">GL Acct</label>
+              <select class="a2k-select" style="width:150px" disabled
+                      title="ERRS posts GL automatically at close-out;
+                      legacy manual GL account choice not implemented
+                      (kb/13 delta)">
+                <option></option>
+              </select>
+            </div>
+            <div style="margin-bottom:3px;">
+              <label class="a2k-label">Invoice Date</label>
+              <input class="a2k-input" style="width:150px" readonly
+                     th:value="${today}"/>
+            </div>
+            <div>
+              <label class="a2k-label">Due Date</label>
+              <input class="a2k-input" style="width:150px"
+                     name="expectedAt" placeholder="YYYY-MM-DD"/>
+            </div>
+          </div>
+          <div style="flex:0.8;">
+            <div style="margin-bottom:3px;">
+              <label class="a2k-label">Amount</label>
+              <input class="a2k-input" style="width:120px" readonly
+                     id="po-amount" value="$0.00"/>
+            </div>
+            <div style="margin-bottom:3px;">
+              <label class="a2k-label">Paid</label>
+              <input class="a2k-input" style="width:120px" readonly
+                     value="$0.00"
+                     title="no PO-to-payment link in ERRS schema
+                     (kb/13 delta)"/>
+            </div>
+            <div>
+              <label class="a2k-label">Balance</label>
+              <input class="a2k-input" style="width:120px" readonly
+                     id="po-balance" value="$0.00"/>
+            </div>
+          </div>
+        </div>
+
+        <div class="a2k-gridwrap" style="height:220px;">
           <table class="a2k-grid">
             <thead>
               <tr>
-                <th>Part #</th><th>Description</th><th>Qty</th>
-                <th>Unit cost</th>
+                <th></th><th>Part Number</th><th>Price</th>
+                <th>Qty Ord</th><th>Date Exp Rec'vd</th><th>Dt. Rec</th>
+                <th>Qty Rec</th><th>Ext Price</th>
               </tr>
             </thead>
             <tbody>
               <tr th:each="i : ${#numbers.sequence(1, 5)}">
-                <td><input class="a2k-input" style="width:110px"
-                       th:name="'linePartNumber'" placeholder="part #"/></td>
-                <td><input class="a2k-input" style="width:260px"
-                       th:name="'lineDescription'" placeholder="free description"/></td>
-                <td><input class="a2k-input" style="width:60px"
-                       th:name="'lineQuantity'"/></td>
-                <td><input class="a2k-input" style="width:80px"
-                       th:name="'lineUnitCost'"/></td>
+                <td></td>
+                <td>
+                  <input class="a2k-input" style="width:110px"
+                         th:name="'linePartNumber'" list="polist"
+                         placeholder="part #"/>
+                </td>
+                <td>
+                  <input class="a2k-input" style="width:70px"
+                         th:name="'lineUnitCost'" placeholder="0.00"/>
+                </td>
+                <td>
+                  <input class="a2k-input" style="width:50px"
+                         th:name="'lineQuantity'"/>
+                </td>
+                <td class="a2k-center">
+                  <select class="a2k-select" style="width:60px" disabled
+                          title="legacy expected-receipt Yes/No flag has
+                          no ERRS schema source (kb/13 delta)">
+                    <option>Yes</option>
+                    <option>No</option>
+                  </select>
+                </td>
+                <td></td>
+                <td></td>
+                <td class="num"
+                    th:text="'$0.00'">0.00</td>
               </tr>
             </tbody>
           </table>
-          <div style="padding:6px; display:flex; gap:4px;">
-            <button class="a2k-btn" type="submit">Create Purchase Order</button>
-            <a class="a2k-toolbtn" th:href="@{/purchasing}">Cancel</a>
-          </div>
-        </form>
-      </div>
+        </div>
+        <datalist id="polist">
+          <option th:each="p : ${partOptions}" th:value="${p.partNumber}"
+                  th:label="${p.description}"></option>
+        </datalist>
+        <div style="display:flex; justify-content:flex-end; gap:6px;
+                    align-items:center; padding:4px 8px;">
+          <b>Total</b>
+          <span style="background:#0000ff; color:#fff; font-weight:bold;
+                       padding:1px 10px;" id="po-total">$0.00</span>
+        </div>
+        <div style="padding:0 8px 8px; display:flex; gap:6px;">
+          <button class="a2k-btn" type="submit">Create Purchase Order</button>
+        </div>
+      </form>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script>
+(function () {
+  // live Ext Price / Total from Qty Ord x Price (legacy datasheet)
+  function money(v) {
+    var n = parseFloat(v);
+    if (isNaN(n)) return 0;
+    return n;
+  }
+  var rows = document.querySelectorAll('.a2k-grid tbody tr');
+  function recalc() {
+    var total = 0;
+    rows.forEach(function (tr) {
+      var cells = tr.querySelectorAll('input');
+      var ext = money(cells[1].value) * money(cells[2].value);
+      total += ext;
+      var last = tr.querySelectorAll('td');
+      last[last.length - 1].textContent = '$' + ext.toFixed(2);
+    });
+    document.getElementById('po-total').textContent = '$' + total.toFixed(2);
+    document.getElementById('po-amount').value = '$' + total.toFixed(2);
+    document.getElementById('po-balance').value = '$' + total.toFixed(2);
+  }
+  rows.forEach(function (tr) {
+    tr.querySelectorAll('input').forEach(function (i) {
+      i.addEventListener('input', recalc);
+    });
+  });
+})();
+</script>
 </body>
 </html>
