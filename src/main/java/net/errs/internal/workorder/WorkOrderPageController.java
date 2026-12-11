@@ -120,6 +120,7 @@ public class WorkOrderPageController implements NavMenuContributor {
     public String detail(@PathVariable long id, Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("invoice", view.invoiceSummary(id));
+        model.addAttribute("woPayments", view.woPayments(id));
         model.addAttribute("terms", view.terms());
         model.addAttribute("employees", view.employees());
         // partCatalog feeds the datalist picker; "parts" stays the WO's

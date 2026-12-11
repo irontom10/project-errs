@@ -160,6 +160,29 @@ public class WorkOrderViewService {
         });
     }
 
+    /** Legacy frmWOClosedPayments: payments allocated against the
+     *  WO's invoices (customer_payment_allocations -> invoices). */
+    public List<Map<String, Object>> woPayments(long woId) {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT DISTINCT p.customer_payment_id,"
+                + " p.payment_method, p.amount, p.received_at,"
+                + " COALESCE(p.reference, '') FROM customer_payments p"
+                + " JOIN customer_payment_allocations a"
+                + " ON a.customer_payment_id = p.customer_payment_id"
+                + " JOIN invoices i ON i.invoice_id = a.invoice_id"
+                + " WHERE i.work_order_id = ?"
+                + " ORDER BY p.customer_payment_id",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("method", rs.getString(2));
+                    m.put("amount", rs.getBigDecimal(3));
+                    m.put("received", rs.getString(4));
+                    m.put("ref", rs.getString(5));
+                    return m;
+                }, woId));
+    }
+
     public Map<String, Object> detail(long woId) {
         return engines.engine().readTx(conn -> {
             Map<String, Object> head = EngineDb.querySingle(conn,

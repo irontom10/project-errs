@@ -426,6 +426,25 @@
             <span class="a2k-label"> Balance:</span>
             <span th:text="'$' + ${#numbers.formatDecimal(invoice.balance, 1, 'COMMA', 2, 'POINT')}">0.00</span>
           </div>
+          <!-- legacy frmWOClosedPayments: payments allocated against
+               the WO invoices -->
+          <div class="a2k-gridwrap" th:if="${!#lists.isEmpty(woPayments)}">
+            <table class="a2k-grid a2k-grid-light">
+              <thead><tr><th>Payment</th><th>Method</th><th>Amount</th>
+                <th>Received</th><th>Reference</th></tr></thead>
+              <tbody>
+                <tr th:each="p : ${woPayments}">
+                  <td class="num" th:text="${p.id}">1</td>
+                  <td th:text="${p.method}">m</td>
+                  <td class="num"
+                      th:text="'$' + ${#numbers.formatDecimal(
+                           p.amount, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+                  <td th:text="${p.received}">r</td>
+                  <td th:text="${p.ref}">ref</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
       <div class="a2k-gridwrap">
