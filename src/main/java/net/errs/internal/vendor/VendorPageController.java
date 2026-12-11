@@ -27,11 +27,11 @@ public class VendorPageController implements NavMenuContributor {
 
     @Override
     public NavMenu menu() {
+        // legacy Vendors menu: Vendor Maintenance + order form (PO);
+        // AP surfaces live under Accounting Detail (kb/07 AP path)
         return new NavMenu("Vendors", List.of(
                 new NavItem("Vendor Maintenance", "/vendors"),
-                new NavItem("Purchase Orders", "/purchasing"),
-                new NavItem("AP Detail", "/ap"),
-                new NavItem("AP Payments", "/ap/payments")));
+                new NavItem("Purchase Orders", "/purchasing")));
     }
 
     @GetMapping("/vendors")

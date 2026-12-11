@@ -29,11 +29,16 @@ public class SystemPageController implements NavMenuContributor {
 
     @Override
     public NavMenu menu() {
+        // legacy System Utilities submenu (kb/07 live) includes Return to
+        // Main Menu / Logout; data-utility items are infrastructure
+        // (out-of-scope class)
         return new NavMenu("System", List.of(
                 new NavItem("Shop Settings", "/system/settings"),
                 new NavItem("User Management", "/system/users"),
                 new NavItem("Zip Codes", "/system/zip-codes"),
-                new NavItem("Vehicle Catalog", "/system/vehicle-catalog")));
+                new NavItem("Vehicle Catalog", "/system/vehicle-catalog"),
+                new NavItem("Return to Main Menu", "/"),
+                new NavItem("Logout", "/logout")));
     }
 
     @GetMapping("/system")

@@ -32,10 +32,16 @@ public class AccountingPageController implements NavMenuContributor {
 
     @Override
     public NavMenu menu() {
+        // legacy Accounting Detail switchboard (kb/07 live): Accounts
+        // Receivable / Accounts Payable / General Ledger; AP surfaces
+        // live under Accounting Detail in the legacy app (kb/07 AP path),
+        // not under Vendors
         return new NavMenu("Accounting Detail", List.of(
-                new NavItem("AR Detail", "/accounting/ar"),
+                new NavItem("Accounts Receivable", "/accounting/ar"),
                 new NavItem("AR Aging", "/accounting/aging"),
                 new NavItem("Customer Statements", "/accounting/statements"),
+                new NavItem("Accounts Payable", "/ap"),
+                new NavItem("AP Payments", "/ap/payments"),
                 new NavItem("GL Transactions", "/accounting/gl"),
                 new NavItem("Chart of Accounts", "/accounting/chart"),
                 new NavItem("Trial Balance", "/accounting/trial"),

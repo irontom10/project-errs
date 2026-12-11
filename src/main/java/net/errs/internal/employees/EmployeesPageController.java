@@ -28,9 +28,10 @@ public class EmployeesPageController implements NavMenuContributor {
 
     @Override
     public NavMenu menu() {
+        // legacy Employees menu: Employee Maintenance (appointments live
+        // under Work Orders/Estimates in the legacy app)
         return new NavMenu("Employees", List.of(
-                new NavItem("Employee Maintenance", "/employees"),
-                new NavItem("Appointments", "/appointments")));
+                new NavItem("Employee Maintenance", "/employees")));
     }
 
     @GetMapping("/employees")

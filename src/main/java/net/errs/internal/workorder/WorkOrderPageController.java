@@ -30,12 +30,22 @@ public class WorkOrderPageController implements NavMenuContributor {
 
     @Override
     public NavMenu menu() {
+        // legacy Work Orders/Estimates menu (kb/07 live dropdown:
+        // View Open Work Orders / Delete / View Closed / Add / Profit;
+        // kb/15 captions add estimate/appointment/OC items)
         return new NavMenu("Work Orders/Estimates", List.of(
-                new NavItem("Open Workorders", "/workorders"),
-                new NavItem("Closed Workorders", "/workorders/closed"),
-                new NavItem("New Work Order", "/workorders/new"),
-                new NavItem("Reminders", "/reminders"),
-                new NavItem("Internal Reminders", "/reminders/internal")));
+                new NavItem("View Open Work Orders", "/workorders"),
+                new NavItem("Add", "/workorders/new"),
+                new NavItem("View Closed", "/workorders/closed"),
+                new NavItem("Closed WO's W/ Balance",
+                        "/workorders/closed?paid=unpaid"),
+                new NavItem("Delete Open Work Orders", "/workorders"),
+                new NavItem("Profit", "/reports/Marketing"),
+                new NavItem("Add Quick Estimate", "/estimates/new"),
+                new NavItem("Open Quick Estimates", "/estimates"),
+                new NavItem("View Appointments", "/appointments"),
+                new NavItem("Add Appointment", "/appointments"),
+                new NavItem("Over the Counter Sales", "/workorders/new")));
     }
 
     @GetMapping("/workorders")

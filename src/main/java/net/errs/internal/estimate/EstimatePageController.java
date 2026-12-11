@@ -38,9 +38,10 @@ public class EstimatePageController implements NavMenuContributor {
 
     @Override
     public NavMenu menu() {
-        return new NavMenu("Work Orders/Estimates", List.of(
-                new NavItem("Quick Estimates", "/estimates"),
-                new NavItem("New Estimate", "/estimates/new")));
+        // QE items are contributed by the Work Orders/Estimates menu
+        // under legacy captions (Add/Open Quick Estimates) — no
+        // duplicate registration here
+        return new NavMenu("Work Orders/Estimates", List.of());
     }
 
     @GetMapping("/estimates")
