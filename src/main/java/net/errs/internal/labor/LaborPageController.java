@@ -60,6 +60,25 @@ public class LaborPageController {
         return "redirect:/labor";
     }
 
+    // ---- labor track types (legacy frmLaborTrackTypes list +
+    //      frmAddLaborTrackType "Add Labor Track Type") ----
+
+    @GetMapping("/labor/tracks")
+    public String tracks(Model model) {
+        shell(model);
+        model.addAttribute("tracks", labor.tracks());
+        model.addAttribute("title", "Labor Track Types");
+        return "internal/pages/labor/tracks";
+    }
+
+    @PostMapping("/labor/tracks")
+    public String addTrack(@RequestParam String trackId,
+                           @RequestParam(required = false)
+                           String description) {
+        labor.addTrack(trackId, description);
+        return "redirect:/labor/tracks";
+    }
+
     @GetMapping("/labor/{id:\\d+}")
     public String editCode(@PathVariable long id, Model model) {
         shell(model);

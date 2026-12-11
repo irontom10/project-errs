@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Labor Maintenance')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Labor Track Types')}"></div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Track ID</th><th>Description</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="t : ${tracks}">
+              <td class="num" th:text="${t.trackId}">10</td>
+              <td th:text="${t.description}">SUPERVISORY</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(tracks)}">
+              <td colspan="2">No track types.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <!-- legacy frmAddLaborTrackType "Add Labor Track Type" dialog -->
+      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Add Labor Track Type</div>
+      <form method="post" action="/labor/tracks" class="a2k-fieldrow"
+            style="padding:6px;">
+        <span class="a2k-label">Track ID</span>
+        <input class="a2k-input" name="trackId" required placeholder="track id"/>
+        <span class="a2k-label">Description</span>
+        <input class="a2k-input" name="description" required
+               placeholder="description"/>
+        <span></span>
+        <button class="a2k-toolbtn" type="submit">Save and Exit</button>
+        <span></span><span></span>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

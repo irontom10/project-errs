@@ -45,6 +45,39 @@ public class LaborService {
                 shopId));
     }
 
+    /**
+     * Add a labor track type (legacy frmAddLaborTrackType "Add Labor
+     * Track Type": TrackID + Description, buttons Save and Exit /
+     * Cancel). Shop-scoped (PK shop_id+track_id); account/labor_rate
+     * take schema defaults. Duplicate track id -> 409.
+     */
+    public void addTrack(String trackId, String description) {
+        String id = trackId == null ? "" : trackId.trim();
+        String desc = description == null ? "" : description.trim();
+        if (id.isEmpty()) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "track id required");
+        }
+        if (desc.isEmpty()) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "track description required");
+        }
+        db.inTx(conn -> {
+            Long n = net.errs.engine.EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM labor_track_types"
+                    + " WHERE shop_id = ? AND track_id = ?",
+                    rs -> rs.getLong(1), shopId, id);
+            if (n != null && n > 0) {
+                throw new net.errs.engine.ErrsException.Duplicate(
+                        "labor track type already exists: " + id);
+            }
+            net.errs.engine.EngineDb.exec(conn,
+                    "INSERT INTO labor_track_types (track_id, shop_id,"
+                    + " description) VALUES (?, ?, ?)", id, shopId, desc);
+            return null;
+        });
+    }
+
     public record PriceRow(long laborCodeId, String code, String title,
                            long priceLevelId, String levelCode,
                            BigDecimal hourlyRate) {}

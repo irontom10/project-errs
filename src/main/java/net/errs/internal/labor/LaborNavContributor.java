@@ -14,6 +14,7 @@ public class LaborNavContributor implements NavMenuContributor {
     public NavMenu menu() {
         return new NavMenu("Labor", List.of(
                 new NavItem("Labor Types", "/labor"),
+                new NavItem("Labor Track Types", "/labor/tracks"),
                 new NavItem("Labor Prices", "/labor/prices"),
                 new NavItem("Employee Rates", "/labor/employees")));
     }
