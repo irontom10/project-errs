@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Zip Codes')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Zip Codes')}"></div>
+      <div class="a2k-toolbar">
+        <form method="get" action="/system/zip-codes"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label" for="q">Find:</label>
+          <input class="a2k-input" id="q" name="q" style="width:140px"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr><th>Zip</th><th>City</th><th>State</th><th>State Name</th>
+                <th></th><th></th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td th:text="${r.zip}">35217</td>
+              <td><input class="a2k-input" style="width:160px" name="city"
+                         th:form="'zf' + ${r.id}" th:value="${r.city}"/></td>
+              <td><input class="a2k-input" style="width:50px" name="state"
+                         th:form="'zf' + ${r.id}" th:value="${r.state}"/></td>
+              <td><input class="a2k-input" style="width:140px" name="stateName"
+                         th:form="'zf' + ${r.id}"
+                         th:value="${r.stateName}"/></td>
+              <td>
+                <form th:id="'zf' + ${r.id}" method="post"
+                      th:action="@{/system/zip-codes/{id}(id=${r.id})}">
+                  <button class="a2k-toolbtn" type="submit">Save</button>
+                </form>
+              </td>
+              <td>
+                <form method="post"
+                      th:action="@{/system/zip-codes/{id}/delete(id=${r.id})}">
+                  <button class="a2k-toolbtn" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-maroon-band a2k-h1" style="margin:0;">Add Zip Code</div>
+      <div style="padding:8px;">
+        <form method="post" action="/system/zip-codes"
+              style="display:flex; gap:4px; align-items:center;">
+          <input class="a2k-input" style="width:90px" name="zip"
+                 placeholder="zip"/>
+          <input class="a2k-input" style="width:160px" name="city"
+                 placeholder="city"/>
+          <input class="a2k-input" style="width:50px" name="state"
+                 placeholder="st"/>
+          <input class="a2k-input" style="width:140px" name="stateName"
+                 placeholder="state name"/>
+          <button class="a2k-toolbtn" type="submit">Add</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

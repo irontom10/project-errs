@@ -62,6 +62,15 @@ mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/cust
 cd ~/git/autos2000
 python3 tools/backfill_customer_comments.py <path-to-snap20.mdb>
 # Expected: linked=596 comments-set=141; on a fresh import notes-cleared=141.
+
+# 7. Zip-code lookup (migration 005 + import)
+#    Legacy tblZipCodes (141/146 non-empty rows) -> zip_codes (shop-scoped
+#    city/state autofill lookup; System -> Zip Codes manager page).
+mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/zip-codes-migration-005.sql
+cd ~/git/autos2000
+python3 tools/import_zipcodes.py <path-to-snap20.mdb> --shop-id 363
+# Expected: +141 zip_codes, +141 external_record_links (5 empty legacy
+# rows skipped, 0 duplicate zips).
 ```
 
 The importer is self-verifying (per-table checksums, snapshot sha256 recorded,
