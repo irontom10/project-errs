@@ -1,13 +1,31 @@
 package net.errs.internal.reports.marketing;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.errs.internal.reports.ReportFamily;
 import net.errs.internal.reports.ReportService;
 import org.springframework.stereotype.Component;
 
 /**
- * Customer List report: legacy rptCustomersSub + variants (Sub, Sub3, Alt, Alt3, Custom, CustomAlt).
+ * Customer List report: legacy rptCustomersSub + variants (Sub, Sub3,
+ * Alt, Alt3, Custom, CustomAlt).
  * Lists customers with contact information.
+ *
+ * <p>Fix notes (live audit): the previous SQL joined
+ * {@code customer_addresses} on {@code ca.is_primary} — that column
+ * does not exist there ("Unknown column 'ca.is_primary' in 'ON'";
+ * is_primary lives on customer_contacts only). The joins now pick one
+ * primary contact and one primary (billing-preferred) address per
+ * customer via MktSql.primaryContactAddressJoins, so every customer
+ * yields exactly one row — the old all-contacts x all-addresses join
+ * fanned out and disagreed with the customer count query.
+ *
+ * <p>{@code q} filter: numeric matches customer_id, otherwise a
+ * company/first/last name LIKE search (MktSql.customerFilter).
+ * customers is a global table (no shop_id — verified against
+ * errs_db_2): this campaign mailing list spans all customers by
+ * design. Base and count queries share one parameter list via
+ * MktSql.countOf.
  */
 @Component
 public class CustomerListReport implements ReportFamily {
@@ -49,7 +67,8 @@ public class CustomerListReport implements ReportFamily {
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
+
+        List<Object> args = new ArrayList<>();
         String baseQuery = """
                 SELECT c.customer_id AS customerId,
                        COALESCE(c.company_name, '') AS companyName,
@@ -59,21 +78,18 @@ public class CustomerListReport implements ReportFamily {
                        COALESCE(cc.email, '') AS email,
                        COALESCE(ca.city, '') AS city
                 FROM customers c
-                LEFT JOIN customer_contacts cc ON cc.customer_id = c.customer_id
-                LEFT JOIN customer_addresses ca ON ca.customer_id = c.customer_id
-                    AND ca.is_primary = TRUE
-                WHERE c.deleted_at IS NULL
+                """
+                + MktSql.primaryContactAddressJoins() + """
+
+                WHERE c.deleted_at IS NULL"""
+                + MktSql.customerFilter("c", params.filters().get("q"),
+                        args) + """
+
                 ORDER BY c.company_name, c.last_name
                 """;
-        
-        String countQuery = """
-                SELECT COUNT(*)
-                FROM customers c
-                WHERE c.deleted_at IS NULL
-                """;
-        
-        return reports.executeReport(baseQuery, countQuery, List.of(), 
-                params, columns());
+
+        return reports.executeReport(baseQuery, MktSql.countOf(baseQuery),
+                args, params, columns());
     }
 
     @Override
