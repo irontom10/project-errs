@@ -61,6 +61,12 @@ public class AccountingService {
         return engines.engine().readTx(conn -> {
             Map<String, Object> head = new LinkedHashMap<>();
             head.put("customerId", customerId);
+            head.put("customerName", EngineDb.querySingle(conn,
+                    "SELECT COALESCE(NULLIF(company_name, ''), TRIM("
+                    + "CONCAT(COALESCE(first_name, ''), ' ', "
+                    + "COALESCE(last_name, ''))))"
+                    + " FROM customers WHERE customer_id = ?",
+                    rs -> rs.getString(1), customerId));
             head.put("balance", engines.engine().ar()
                     .customerBalance(conn, customerId));
             head.put("invoices", EngineDb.queryList(conn,

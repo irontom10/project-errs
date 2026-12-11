@@ -6,7 +6,7 @@
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('AR ' + ${customerId})}"></div>
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('AR ' + ${customerId} + ' — ' + ${customerName})}"></div>
       <div class="a2k-toolbar">
         <span class="a2k-label">Balance:</span>
         <span class="a2k-note" th:text="${balance}">0.00</span>
