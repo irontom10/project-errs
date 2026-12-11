@@ -49,8 +49,10 @@ public class AccountingPageController implements NavMenuContributor {
     }
 
     @GetMapping("/accounting/ar")
-    public String ar(Model model) {
-        model.addAttribute("rows", accounting.arList());
+    public String ar(@RequestParam(required = false) String q,
+                     Model model) {
+        model.addAttribute("rows", accounting.arList(q));
+        model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("title", "AR Detail");
         return "internal/pages/accounting/ar";
     }
@@ -65,8 +67,33 @@ public class AccountingPageController implements NavMenuContributor {
 
     @PostMapping("/accounting/ar/{customerId}/payment")
     public String postPayment(@PathVariable long customerId,
-                              @RequestParam Map<String, String> form) {
-        List<ArService.Allocation> allocations = parseAllocations(form);
+                              @RequestParam Map<String, String> form,
+                              @RequestParam(name = "invoiceId",
+                                      required = false)
+                                      List<String> invoiceIds,
+                              @RequestParam(name = "allocAmount",
+                                      required = false)
+                                      List<String> allocAmounts) {
+        // legacy frmARPayMult: one payment allocated across multiple
+        // invoices (repeated invoiceId/allocAmount form fields)
+        if (form.get("amount") == null || form.get("amount").isBlank()) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "payment amount is required");
+        }
+        List<ArService.Allocation> allocations = new java.util.ArrayList<>();
+        if (invoiceIds != null) {
+            for (int i = 0; i < invoiceIds.size(); i++) {
+                String inv = invoiceIds.get(i);
+                String amt = i < allocAmounts.size()
+                        ? allocAmounts.get(i) : "";
+                if (inv != null && !inv.isBlank() && amt != null
+                        && !amt.isBlank()) {
+                    allocations.add(new ArService.Allocation(
+                            Long.parseLong(inv.trim()),
+                            new java.math.BigDecimal(amt.trim())));
+                }
+            }
+        }
         engines.engine().ar().postPayment(customerId,
                 new java.math.BigDecimal(form.get("amount")),
                 form.getOrDefault("method", "CHECK"),
@@ -82,19 +109,6 @@ public class AccountingPageController implements NavMenuContributor {
                 new java.math.BigDecimal(form.get("amount")),
                 form.get("reason"));
         return "redirect:/accounting/ar/" + customerId;
-    }
-
-    private static List<ArService.Allocation> parseAllocations(
-            Map<String, String> form) {
-        List<ArService.Allocation> out = new java.util.ArrayList<>();
-        String inv = form.get("invoiceId");
-        String amount = form.get("allocAmount");
-        if (inv != null && !inv.isBlank() && amount != null
-                && !amount.isBlank()) {
-            out.add(new ArService.Allocation(Long.parseLong(inv.trim()),
-                    new java.math.BigDecimal(amount.trim())));
-        }
-        return out;
     }
 
     @GetMapping("/accounting/aging")

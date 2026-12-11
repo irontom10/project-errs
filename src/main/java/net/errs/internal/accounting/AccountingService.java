@@ -30,14 +30,34 @@ public class AccountingService {
 
     /** AR list: every customer with the engine-owned balance. */
     public List<Map<String, Object>> arList() {
+        return arList(null);
+    }
+
+    /** AR customer list; q filters by customer id or name fragment
+     *  (legacy frmARCustomerSearch dialog: find the customer whose
+     *  AR detail to open). */
+    public List<Map<String, Object>> arList(String q) {
         return engines.engine().readTx(conn -> {
-            List<Map<String, Object>> rows = EngineDb.queryList(conn,
-                    "SELECT customer_id,"
+            String sql = "SELECT customer_id,"
                     + " TRIM(CONCAT(COALESCE(company_name, ''), ' ',"
                     + " COALESCE(first_name, ''), ' ',"
                     + " COALESCE(last_name, ''))), COALESCE(credit_limit,"
                     + " 0), tax_exempt FROM customers"
-                    + " WHERE deleted_at IS NULL ORDER BY customer_id",
+                    + " WHERE deleted_at IS NULL";
+            List<Object> params = new java.util.ArrayList<>();
+            if (q != null && !q.isBlank()) {
+                sql += " AND (CAST(customer_id AS CHAR) LIKE ?"
+                        + " OR company_name LIKE ? OR first_name LIKE ?"
+                        + " OR last_name LIKE ?)";
+                String like = "%" + q.trim() + "%";
+                params.add(like);
+                params.add(like);
+                params.add(like);
+                params.add(like);
+            }
+            sql += " ORDER BY customer_id";
+            List<Map<String, Object>> rows = EngineDb.queryList(conn,
+                    sql,
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong(1));
@@ -45,7 +65,7 @@ public class AccountingService {
                         m.put("creditLimit", rs.getBigDecimal(3));
                         m.put("taxExempt", rs.getBoolean(4));
                         return m;
-                    });
+                    }, params.toArray());
             for (Map<String, Object> r : rows) {
                 BigDecimal bal = engines.engine().ar()
                         .customerBalance(conn, (Long) r.get("id"));

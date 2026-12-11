@@ -28,8 +28,9 @@ public class AccountingApiController {
     }
 
     @GetMapping("/ar")
-    public Map<String, Object> ar() {
-        return Map.of("rows", accounting.arList());
+    public Map<String, Object> ar(@RequestParam(required = false)
+                                  String q) {
+        return Map.of("rows", accounting.arList(q));
     }
 
     @GetMapping("/ar/{customerId}")

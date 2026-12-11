@@ -16,10 +16,11 @@
       </div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
-          <thead><tr><th>Invoice</th><th>Status</th><th>Issued</th>
-            <th>Total</th><th>Paid</th><th>Due</th></tr></thead>
+          <thead><tr><th>Invoice ID</th><th>Invoice</th><th>Status</th>
+            <th>Issued</th><th>Total</th><th>Paid</th><th>Due</th></tr></thead>
           <tbody>
             <tr th:each="i : ${invoices}">
+              <td class="num" th:text="${i.id}">1</td>
               <td class="num" th:text="${i.number}">1</td>
               <td th:text="${i.status}">issued</td>
               <td th:text="${i.issued}">d</td>
@@ -49,25 +50,48 @@
       <div class="a2k-plain">
         <div class="a2k-maroon-band">Post payment</div>
         <form method="post"
-              th:action="@{/accounting/ar/{id}/payment(id=${customerId})}"
-              class="a2k-fieldrow">
-          <label class="a2k-label">Amount</label>
-          <input class="a2k-input" name="amount"/>
-          <label class="a2k-label">Method</label>
-          <select class="a2k-select" name="method">
-            <option value="CHECK">CHECK</option>
-            <option value="CASH">CASH</option>
-            <option value="CREDIT">CREDIT</option>
-          </select>
-          <label class="a2k-label">Reference</label>
-          <input class="a2k-input" name="reference"/>
-          <label class="a2k-label">Apply to invoice</label>
-          <input class="a2k-input" name="invoiceId" placeholder="invoice id"/>
-          <label class="a2k-label">Apply amount</label>
-          <input class="a2k-input" name="allocAmount"/>
-          <span></span>
-          <button class="a2k-btn" type="submit">Post payment</button>
+              th:action="@{/accounting/ar/{id}/payment(id=${customerId})}">
+          <div class="a2k-fieldrow">
+            <label class="a2k-label">Amount</label>
+            <input class="a2k-input" name="amount"/>
+            <label class="a2k-label">Method</label>
+            <select class="a2k-select" name="method">
+              <option value="CHECK">CHECK</option>
+              <option value="CASH">CASH</option>
+              <option value="CREDIT">CREDIT</option>
+            </select>
+            <label class="a2k-label">Reference</label>
+            <input class="a2k-input" name="reference"/>
+            <span></span>
+          </div>
+          <!-- legacy frmARPayMult: one payment allocated across
+               multiple invoices (repeatable invoice/amount rows) -->
+          <div class="a2k-fieldrow" style="margin-top:6px;">
+            <span class="a2k-label">Invoice allocations</span>
+            <span id="allocRows">
+              <span class="alloc-row">
+                <input class="a2k-input" style="width:110px"
+                       name="invoiceId" placeholder="invoice id"/>
+                <input class="a2k-input" style="width:100px"
+                       name="allocAmount" placeholder="alloc amount"/>
+              </span>
+            </span>
+            <button class="a2k-toolbtn" type="button"
+                    onclick="addAllocRow()">+ Add invoice</button>
+            <span></span>
+            <button class="a2k-btn" type="submit">Post payment</button>
+          </div>
         </form>
+        <script>
+          function addAllocRow() {
+            var wrap = document.getElementById('allocRows');
+            var row = wrap.querySelector('.alloc-row').cloneNode(true);
+            row.querySelectorAll('input').forEach(function (i) {
+              i.value = '';
+            });
+            wrap.appendChild(row);
+          }
+        </script>
         <div class="a2k-maroon-band">Refund / credit</div>
         <form method="post"
               th:action="@{/accounting/ar/{id}/refund(id=${customerId})}"

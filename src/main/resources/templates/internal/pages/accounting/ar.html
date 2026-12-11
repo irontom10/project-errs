@@ -8,6 +8,15 @@
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Accounts Receivable')}"></div>
       <div class="a2k-toolbar">
+        <!-- legacy frmARCustomerSearch: find the customer whose AR
+             detail to open (id or name fragment) -->
+        <form method="get" th:action="@{/accounting/ar}"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label" for="arq">Customer search:</label>
+          <input class="a2k-input" style="width:220px" id="arq" name="q"
+                 th:value="${q}" placeholder="id or name fragment"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
         <span class="a2k-label">Balances are engine-computed (ArService.customerBalance).</span>
       </div>
       <div class="a2k-gridwrap">
