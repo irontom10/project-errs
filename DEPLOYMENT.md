@@ -247,3 +247,45 @@ instance against HIST is read-mostly and low-risk.
   legacy plaintext passwords (`tblSecUsers`) are deliberately not
   imported. Permissions are module-granular (legacy `tblSec` is
   menu-head/item-granular); the difference is documented in §4.
+
+## Hardening migration (011)
+
+Stop the application and back up the database. Apply db/auth-migration-011.sql
+exactly once using the normal migration process, before starting this revision.
+Review the migrated owner accounts; fresh user accounts default to no access.
+First setup never reopens. Recover an owner through a controlled offline
+administrator procedure, not by exposing setup. Use explicit dev profile:
+`./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`.
+
+Tests require the dedicated local database on 127.0.0.1:33080. Create this marker
+ONLY in the disposable test database:
+
+```sql
+CREATE TABLE errs_test_environment (marker VARCHAR(32) PRIMARY KEY);
+INSERT INTO errs_test_environment VALUES ('DISPOSABLE');
+```
+
+Run engine tests after provisioning and applying all migrations. Never add
+the marker to a live or shared database.
+
+
+### Review and verification
+
+Production first-time setup additionally requires a one-time operator-configured
+`ERRS_SETUP_TOKEN` (choose a high-entropy random value; remove it after setup).
+Development is explicitly loopback-only. Existing restricted users must be
+granted financial action permissions (edit/delete/close/reverse) in addition to
+module read access. Owner access bypasses these grants. The action classifier is
+a preliminary guard; review each financial route, including service-layer calls,
+before relying on it for a production authorization boundary.
+
+The common list form is initially used by Work Orders (open/closed) and Customers.
+CSV export includes the complete filtered result (up to 100,000 rows); print covers the displayed page. Monetary filtering and
+sorting compute the authoritative engine totals for all matching WOs; benchmark
+before enabling this for very large historical result sets. No client-side
+accounting or filtering is introduced.
+
+The branch needs compilation, migration and browser tests on the disposable
+database. Use the existing engine suite and test both app and dev profiles.
+
+Authenticated requests with writes through EngineDb.exec/insertReturnKey append an actor/operation event in the same transaction. Permission and account activation/employee changes also record before/after values. This is an initial transactional audit hook, not complete field-level coverage: direct JDBC writes and non-web clients still need explicit instrumentation. Give the production application INSERT/SELECT but not UPDATE/DELETE privileges on errs_audit_events.

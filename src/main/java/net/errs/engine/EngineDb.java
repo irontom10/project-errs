@@ -31,7 +31,18 @@ public final class EngineDb {
     }
 
     private static final class TxHolder {
-        static final ThreadLocal<Connection> CURRENT = new ThreadLocal<>();
+        static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
+    }
+
+    private static final class Scope {
+        final DataSource source;
+        final Connection connection;
+        boolean rollbackOnly;
+        boolean wrote;
+        Scope(DataSource source, Connection connection) {
+            this.source = source;
+            this.connection = connection;
+        }
     }
 
     private final DataSource dataSource;
@@ -54,49 +65,72 @@ public final class EngineDb {
      * scope, joins it (no new connection, no independent commit).
      */
     public <T> T inTx(TxWork<T> work) {
-        Connection outer = TxHolder.CURRENT.get();
+        Scope outer = TxHolder.CURRENT.get();
         if (outer != null) {
             try {
-                return work.run(outer);
+                if (outer.source != dataSource) {
+                    throw new ErrsException.Invariant("nested transaction uses a different DataSource");
+                }
+                return work.run(outer.connection);
             } catch (SQLException e) {
+                outer.rollbackOnly = true;
                 throw sql(e);
+            } catch (RuntimeException | Error e) {
+                outer.rollbackOnly = true;
+                throw e;
             }
         }
         Connection conn = null;
+        boolean transactionStarted = false;
+        boolean discard = false;
         try {
             conn = dataSource.getConnection();
             conn.setAutoCommit(false);
-            TxHolder.CURRENT.set(conn);
+            transactionStarted = true;
+            Scope scope = new Scope(dataSource, conn);
+            TxHolder.CURRENT.set(scope);
             T result = work.run(conn);
+            if (scope.rollbackOnly) {
+                throw new ErrsException.Invariant("nested transaction failed; rollback required");
+            }
+            if (scope.wrote) EngineAudit.append(conn);
             conn.commit();
             return result;
         } catch (SQLException e) {
-            rollbackQuietly(conn);
+            discard = !transactionStarted || !rollback(conn, e);
             throw sql(e);
-        } catch (RuntimeException e) {
-            rollbackQuietly(conn);
+        } catch (RuntimeException | Error e) {
+            discard = !transactionStarted || !rollback(conn, e);
             throw e;
         } finally {
             TxHolder.CURRENT.remove();
-            closeQuietly(conn);
+            // Never toggle autoCommit: JDBC may implicitly commit pending work.
+            // A connection whose rollback failed must not be reused.
+            if (conn != null) {
+                if (discard) {
+                    try { conn.abort(Runnable::run); }
+                    catch (SQLException | RuntimeException failure) {
+                        java.util.logging.Logger.getLogger(EngineDb.class.getName())
+                                .log(java.util.logging.Level.SEVERE, "connection abort failed", failure);
+                    }
+                }
+                try { conn.close(); }
+                catch (SQLException failure) {
+                    java.util.logging.Logger.getLogger(EngineDb.class.getName())
+                            .log(java.util.logging.Level.WARNING, "connection close failed", failure);
+                }
+            }
         }
     }
 
-    private static void rollbackQuietly(Connection conn) {
-        if (conn == null) return;
+    private static boolean rollback(Connection conn, Throwable original) {
+        if (conn == null) return false;
         try {
             conn.rollback();
-        } catch (SQLException ignored) {
-            // connection is being discarded anyway
-        }
-    }
-
-    private static void closeQuietly(Connection conn) {
-        if (conn == null) return;
-        try {
-            conn.setAutoCommit(true);
-            conn.close();
-        } catch (SQLException ignored) {
+            return true;
+        } catch (SQLException | RuntimeException failure) {
+            original.addSuppressed(failure);
+            return false;
         }
     }
 
@@ -149,8 +183,13 @@ public final class EngineDb {
             throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             bind(ps, args);
-            ps.executeUpdate();
+            if (ps.executeUpdate() > 0) markWrite(conn);
         }
+    }
+
+    private static void markWrite(Connection conn) {
+        Scope scope = TxHolder.CURRENT.get();
+        if (scope != null && scope.connection == conn) scope.wrote = true;
     }
 
     /** INSERT returning the AUTO_INCREMENT key. */
@@ -159,7 +198,7 @@ public final class EngineDb {
         try (PreparedStatement ps = conn.prepareStatement(sql,
                 Statement.RETURN_GENERATED_KEYS)) {
             bind(ps, args);
-            ps.executeUpdate();
+            if (ps.executeUpdate() > 0) markWrite(conn);
             try (ResultSet rs = ps.getGeneratedKeys()) {
                 if (rs.next()) return rs.getLong(1);
                 throw new ErrsException.Invariant("insert produced no key: " + sql);

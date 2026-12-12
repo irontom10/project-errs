@@ -23,9 +23,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class SetupController {
 
     private final SystemService system;
+    private final org.springframework.core.env.Environment environment;
 
-    public SetupController(SystemService system) {
+    public SetupController(SystemService system, org.springframework.core.env.Environment environment) {
         this.system = system;
+        this.environment = environment;
     }
 
     @GetMapping("/setup")
@@ -34,6 +36,7 @@ public class SetupController {
             return "redirect:/login";
         }
         model.addAttribute("employees", system.employees());
+        model.addAttribute("tokenRequired", !environment.matchesProfiles("dev"));
         model.addAttribute("title", "First-Time Setup");
         return "internal/pages/system/setup";
     }
@@ -43,12 +46,22 @@ public class SetupController {
         if (!system.setupOpen()) {
             return "redirect:/login";
         }
+        if (!environment.matchesProfiles("dev")) {
+            String expected = environment.getProperty("errs.setup-token", "");
+            String supplied = form.getOrDefault("setupToken", "");
+            if (expected.isBlank() || !java.security.MessageDigest.isEqual(
+                    expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    supplied.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.FORBIDDEN, "Setup authorization required");
+            }
+        }
         String password = form.get("password");
         String confirm = form.get("confirm");
         if (password == null || !password.equals(confirm)) {
             return "redirect:/setup?error=confirm";
         }
-        system.createUser(form.get("username"), password,
+        system.bootstrap(form.get("username"), password,
                 form.get("employeeId") == null || form.get("employeeId").isBlank()
                         ? null : Long.parseLong(form.get("employeeId")));
         return "redirect:/login?setup=done";

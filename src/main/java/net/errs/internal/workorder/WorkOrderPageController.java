@@ -74,31 +74,31 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "internal/pages/workorder/splash";
     }
 
-    @GetMapping("/workorders")
-    public String open(@RequestParam(required = false) String q,
-                       Model model) {
-        model.addAttribute("mode", "open");
-        model.addAttribute("rows", view.openList(q, 200));
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("title", "Open Workorders");
-        return "internal/pages/workorder/list";
+    @GetMapping({"/workorders","/workorders/closed"})
+    public String list(@RequestParam Map<String,String> params, jakarta.servlet.http.HttpServletRequest servlet, Model model) {
+        boolean closed = servlet.getRequestURI().endsWith("/closed");
+        var normalized = new java.util.LinkedHashMap<>(params);
+        if (!normalized.containsKey("receivedMin") && normalized.containsKey("from")) normalized.put("receivedMin",normalized.get("from"));
+        if (!normalized.containsKey("receivedMax") && normalized.containsKey("to")) normalized.put("receivedMax",normalized.get("to"));
+        var request = net.errs.common.web.ListForm.request(normalized, WorkOrderViewService.LIST_COLUMNS, "number", true);
+        model.addAttribute("mode", closed ? "closed" : "open");
+        model.addAttribute("listPath",closed?"/workorders/closed":"/workorders");
+        model.addAttribute("listColumns",WorkOrderViewService.LIST_COLUMNS);
+        model.addAttribute("listRequest",request);
+        model.addAttribute("listResult",view.grid(request,closed));
+        model.addAttribute("title",closed?"Closed Workorders":"Open Workorders");
+        return "true".equals(servlet.getHeader("HX-Request"))
+                && "errs-list".equals(servlet.getHeader("HX-Target"))
+                && !"true".equals(servlet.getHeader("HX-History-Restore-Request"))
+                ? "internal/fragments/table/table :: listForm" : "internal/pages/workorder/list";
     }
 
-    @GetMapping("/workorders/closed")
-    public String closed(@RequestParam(required = false) String q,
-                         @RequestParam(required = false) String from,
-                         @RequestParam(required = false) String to,
-                         @RequestParam(required = false) String paid,
-                         Model model) {
-        model.addAttribute("mode", "closed");
-        model.addAttribute("rows",
-                view.closedList(q, from, to, paid, 500));
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("from", from == null ? "" : from);
-        model.addAttribute("to", to == null ? "" : to);
-        model.addAttribute("paid", paid == null ? "" : paid);
-        model.addAttribute("title", "Closed Workorders");
-        return "internal/pages/workorder/list";
+    @GetMapping(value={"/workorders","/workorders/closed"},params="export=csv")
+    public org.springframework.http.ResponseEntity<byte[]> export(@RequestParam Map<String,String> params,
+            jakarta.servlet.http.HttpServletRequest servlet) {
+        boolean closed=servlet.getRequestURI().endsWith("/closed");
+        var request=net.errs.common.web.ListForm.request(params,WorkOrderViewService.LIST_COLUMNS,"number",true);
+        return net.errs.common.web.ListForm.csv(WorkOrderViewService.LIST_COLUMNS,view.grid(request,closed),"workorders.csv");
     }
 
     @GetMapping("/workorders/new")

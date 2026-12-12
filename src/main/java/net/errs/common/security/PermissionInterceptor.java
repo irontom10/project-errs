@@ -37,14 +37,36 @@ public class PermissionInterceptor implements HandlerInterceptor {
                 || !(auth.getPrincipal() instanceof AuthUser user)) {
             return true;
         }
-        String module = UserPermissions.moduleOf(request.getRequestURI());
+        if (!permissions.active(user.userId())) {
+            if (request.getSession(false) != null) request.getSession(false).invalidate();
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            response.sendError(403, "account inactive");
+            return false;
+        }
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        // User administration is owner-only even when System read access is granted.
+        if ((path.startsWith("/system/users") || path.startsWith("/api/v1/system/users"))
+                && permissions.allowedModules(user.userId()) != null) {
+            response.sendError(403, "owner access required");
+            return false;
+        }
+        String module = UserPermissions.moduleOf(path);
         if (module.isEmpty()) {
             return true;
         }
-        if (!permissions.allows(user.userId(), module)) {
+        var allowed = permissions.allowedModules(user.userId());
+        String action = UserPermissions.actionPermission(module, request.getMethod(), path);
+        if (allowed != null && (!allowed.contains(module) || (!action.isEmpty() && !allowed.contains(action)))) {
             response.sendError(403, "not permitted for this account");
             return false;
         }
+        if (!java.util.List.of("GET","HEAD","OPTIONS").contains(request.getMethod())) {
+            net.errs.engine.EngineAudit.bind(new net.errs.engine.EngineAudit.Actor(user.shopId(),user.userId(),request.getMethod(),path));
+        }
         return true;
+    }
+
+    @Override public void afterCompletion(HttpServletRequest request,HttpServletResponse response,Object handler,Exception e) {
+        net.errs.engine.EngineAudit.clear();
     }
 }

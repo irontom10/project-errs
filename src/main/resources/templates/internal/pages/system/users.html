@@ -9,12 +9,11 @@
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Users')}"></div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
-          <thead><tr><th>User ID</th><th>Username</th><th>Employee</th>
+          <thead><tr><th>Username</th><th>Employee</th>
             <th>Active</th><th>Credentials</th><th>Created</th>
             <th>Actions</th></tr></thead>
           <tbody>
             <tr th:each="u : ${users}">
-              <td class="num" th:text="${u.id}">1</td>
               <td th:text="${u.username}">u</td>
               <td th:text="${u.employeeName}">e</td>
               <td th:text="${u.active} ? 'Y' : 'N'">Y</td>
@@ -55,7 +54,7 @@
           <label>
             <input type="checkbox" name="unrestricted"
                    th:checked="${perms.get(u.id) == null}"/>
-            Unrestricted (all modules — legacy Owner)
+            Owner (all permissions)
           </label>
           <span th:each="m : ${modules}" style="white-space:nowrap;">
             <input type="checkbox" name="modules" th:value="${m}"

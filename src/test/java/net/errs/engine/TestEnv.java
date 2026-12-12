@@ -40,7 +40,23 @@ public final class TestEnv {
     private TestEnv() {}
 
     public static DriverManagerDataSource dataSource() {
-        return new DriverManagerDataSource(URL, USER, PASS);
+        // No remote hosts or other database names, even via system properties.
+        if (!URL.equals("jdbc:mysql://127.0.0.1:33080/errs_db_2?useSSL=false&allowPublicKeyRetrieval=true")) {
+            throw new IllegalStateException("Tests require the disposable local errs_db_2 database");
+        }
+        DriverManagerDataSource source = new DriverManagerDataSource(URL, USER, PASS);
+        try (Connection c = source.getConnection()) {
+            if (!"errs_db_2".equals(c.getCatalog())) {
+                throw new IllegalStateException("Unexpected test catalog");
+            }
+            var marker = EngineDb.querySingle(c,
+                    "SELECT marker FROM errs_test_environment WHERE marker = 'DISPOSABLE'",
+                    rs -> rs.getString(1));
+            if (!"DISPOSABLE".equals(marker)) throw new IllegalStateException("Missing disposable marker");
+        } catch (Exception e) {
+            throw new IllegalStateException("Test database not verified; see DEPLOYMENT.md", e);
+        }
+        return source;
     }
 
     /**

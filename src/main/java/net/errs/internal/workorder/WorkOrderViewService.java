@@ -54,6 +54,71 @@ public class WorkOrderViewService {
             + " ON e.employee_id = w.assigned_employee_id"
             + " WHERE w.shop_id = ? AND w.deleted_at IS NULL";
 
+    public static final List<net.errs.common.web.ListForm.Column> LIST_COLUMNS = List.of(
+            new net.errs.common.web.ListForm.Column("number","WO #","text"),
+            new net.errs.common.web.ListForm.Column("customer","Customer","text"),
+            new net.errs.common.web.ListForm.Column("company","Company","text"),
+            new net.errs.common.web.ListForm.Column("received","Received","date"),
+            new net.errs.common.web.ListForm.Column("model","Model","text"),
+            new net.errs.common.web.ListForm.Column("status","Status","text"),
+            new net.errs.common.web.ListForm.Column("vehicle","Vehicle","text"),
+            new net.errs.common.web.ListForm.Column("total","Total","number"),
+            new net.errs.common.web.ListForm.Column("complaint","Complaint","text"));
+
+    public net.errs.common.web.ListForm.Result grid(net.errs.common.web.ListForm.Request request, boolean closed) {
+        var expressions = Map.of("number","w.work_order_number","customer","TRIM(CONCAT_WS(' ',c.company_name,c.first_name,c.last_name))",
+                "company","c.company_name","received","w.received_at","model","a.model","status","w.status",
+                "vehicle","COALESCE(a.unit_number,a.vin,'')","complaint","w.complaint");
+        StringBuilder sql = new StringBuilder(BASE).append(closed
+                ? " AND w.status IN ('completed','invoiced','closed')" : " AND w.status IN ('open','in_progress','waiting')");
+        List<Object> args = new java.util.ArrayList<>();
+        args.add(engines.engine().config().shopId());
+        for (var col : LIST_COLUMNS) {
+            if ("text".equals(col.type())) net.errs.common.web.ListForm.like(sql,args,expressions.get(col.key()),request.value(col.key()));
+        }
+        // Compatibility with existing links to closed balances and old searches.
+        if (!request.value("q").isBlank()) net.errs.common.web.ListForm.like(sql,args,
+                closed ? "w.work_order_number" : "CONCAT_WS(' ',w.work_order_number,c.company_name,c.last_name,c.first_name)",request.value("q"));
+        net.errs.common.web.ListForm.date(sql,args,"w.received_at",request.value("receivedMin").isBlank()?request.value("from"):request.value("receivedMin"),false);
+        net.errs.common.web.ListForm.date(sql,args,"w.received_at",request.value("receivedMax").isBlank()?request.value("to"):request.value("receivedMax"),true);
+        if (closed && List.of("paid","unpaid").contains(request.value("paid"))) {
+            sql.append(" AND EXISTS (SELECT 1 FROM invoices i WHERE i.work_order_id=w.work_order_id"
+                    + " AND i.invoice_id=(SELECT MAX(i2.invoice_id) FROM invoices i2 WHERE i2.work_order_id=w.work_order_id)"
+                    + " AND (SELECT COALESCE(SUM(a.amount),0) FROM customer_payment_allocations a WHERE a.invoice_id=i.invoice_id) ")
+                    .append("paid".equals(request.value("paid"))?">=":"<").append(" i.total_amount)");
+        }
+        BigDecimal min = request.amount("totalMin"), max = request.amount("totalMax");
+        boolean totalSort = "total".equals(request.sort());
+        boolean needsAllTotals = min != null || max != null || totalSort;
+        return engines.engine().readTx(conn -> {
+            String order = totalSort ? "w.work_order_id DESC" : expressions.get(request.sort()) + request.direction() + ", w.work_order_id DESC";
+            String filtered = sql.toString();
+            long count;
+            List<WoRow> rows;
+            if (needsAllTotals) {
+                // Totals are engine-owned. Never approximate them in list SQL.
+                rows = withTotals(conn, EngineDb.queryList(conn, filtered+" ORDER BY "+order, WorkOrderViewService::mapRow,args.toArray()));
+                rows.removeIf(row -> (min != null && row.total().compareTo(min)<0) || (max != null && row.total().compareTo(max)>0));
+                if (totalSort) {
+                    var cmp = java.util.Comparator.comparing(WoRow::total);
+                    rows.sort((request.descending()?cmp.reversed():cmp).thenComparing(WoRow::id));
+                }
+                count = rows.size();
+                request.checkExport(count);
+                rows = rows.subList(Math.min(request.offset(),rows.size()), Math.min(request.offset()+request.limit(),rows.size()));
+            } else {
+                count = EngineDb.querySingle(conn, "SELECT COUNT(*) FROM ("+filtered.replaceFirst("SELECT w.work_order_id,.*? FROM work_orders","SELECT w.work_order_id FROM work_orders")+") results",rs->rs.getLong(1),args.toArray());
+                var pageArgs = new java.util.ArrayList<>(args);
+                request.checkExport(count);
+                pageArgs.add(request.limit()); pageArgs.add(request.offset());
+                rows = withTotals(conn,EngineDb.queryList(conn,filtered+" ORDER BY "+order+" LIMIT ? OFFSET ?",WorkOrderViewService::mapRow,pageArgs.toArray()));
+            }
+            return new net.errs.common.web.ListForm.Result(rows.stream().map(row ->
+                new net.errs.common.web.ListForm.Row("/workorders/"+row.id(),"/customers/"+row.customerId(),
+                    java.util.stream.Stream.of(row.number(),row.customer(),row.company(),row.received(),row.model(),row.status(),row.vehicle(),row.total(),row.complaint()).map(net.errs.common.web.ListForm::text).toList())).toList(),count);
+        });
+    }
+
     public List<WoRow> openList(String q, int limit) {
         String like = "%" + (q == null ? "" : q.trim()) + "%";
         return engines.engine().readTx(conn -> {

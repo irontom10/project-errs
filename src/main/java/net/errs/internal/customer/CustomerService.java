@@ -86,6 +86,41 @@ public class CustomerService {
         }
     }
 
+    public static final List<net.errs.common.web.ListForm.Column> LIST_COLUMNS = List.of(
+            new net.errs.common.web.ListForm.Column("customer","Customer","text"),
+            new net.errs.common.web.ListForm.Column("company","Company","text"),
+            new net.errs.common.web.ListForm.Column("address","Address","text"),
+            new net.errs.common.web.ListForm.Column("city","City","text"),
+            new net.errs.common.web.ListForm.Column("region","ST","text"),
+            new net.errs.common.web.ListForm.Column("postal","ZIP","text"),
+            new net.errs.common.web.ListForm.Column("phone","Phone","text"),
+            new net.errs.common.web.ListForm.Column("email","Email","text"));
+    public net.errs.common.web.ListForm.Result grid(net.errs.common.web.ListForm.Request request) {
+        String addr = "(SELECT a.%s FROM customer_addresses a WHERE a.customer_id=c.customer_id ORDER BY (a.address_kind='billing') DESC,a.address_id LIMIT 1)";
+        String contact = "(SELECT p.%s FROM customer_contacts p WHERE p.customer_id=c.customer_id AND p.is_primary=TRUE LIMIT 1)";
+        String source = "SELECT c.customer_id AS internal_id, COALESCE(NULLIF(TRIM(CONCAT_WS(' ',c.first_name,c.last_name)),''),c.company_name,'') AS customer,"
+                + " COALESCE(c.company_name,'') AS company,"
+                + String.format(addr,"address_line1")+" AS address,"+String.format(addr,"city")+" AS city,"
+                + String.format(addr,"region")+" AS region,"+String.format(addr,"postal_code")+" AS postal,"
+                + String.format(contact,"phone")+" AS phone,"+String.format(contact,"email")+" AS email"
+                + " FROM customers c WHERE c.deleted_at IS NULL";
+        StringBuilder sql = new StringBuilder(" FROM ("+source+") listing WHERE 1=1");
+        List<Object> args = new java.util.ArrayList<>();
+        for(var column:LIST_COLUMNS) net.errs.common.web.ListForm.like(sql,args,column.key(),request.value(column.key()));
+        if (!request.value("q").isBlank()) net.errs.common.web.ListForm.like(sql,args,"CONCAT_WS(' ',customer,company)",request.value("q"));
+        return new EngineDb(ds).inTx(conn -> {
+            long count = EngineDb.querySingle(conn,"SELECT COUNT(*)"+sql,rs->rs.getLong(1),args.toArray());
+            request.checkExport(count);
+            args.add(request.limit()); args.add(request.offset());
+            var rows=EngineDb.queryList(conn,"SELECT *"+sql+" ORDER BY "+request.sort()+request.direction()+",internal_id LIMIT ? OFFSET ?",rs -> {
+                List<String> cells=new java.util.ArrayList<>();
+                for(var col:LIST_COLUMNS) cells.add(net.errs.common.web.ListForm.text(rs.getString(col.key())));
+                return new net.errs.common.web.ListForm.Row("/customers/"+rs.getLong("internal_id"),"",cells);
+            },args.toArray());
+            return new net.errs.common.web.ListForm.Result(rows,count);
+        });
+    }
+
     private static CustomerRow mapRow(java.sql.ResultSet rs)
             throws SQLException {
         return new CustomerRow(rs.getLong(1), rs.getString(2),

@@ -35,16 +35,31 @@ public class SystemService {
      *  set (first-run bootstrap window; see SetupController). */
     public boolean setupOpen() {
         try (Connection conn = ds.getConnection()) {
-            var row = EngineDb.queryRow(conn,
-                    "SELECT user_id FROM shop_users"
-                    + " WHERE active = TRUE AND shop_id = ?"
-                    + " AND password_hash IS NOT NULL AND password_hash <> ''"
-                    + " LIMIT 1",
-                    engines.engine().config().shopId());
-            return row == null;
+            Boolean initialized = EngineDb.querySingle(conn,
+                    "SELECT auth_initialized FROM shops WHERE shop_id = ?",
+                    rs -> rs.getBoolean(1), engines.engine().config().shopId());
+            return Boolean.FALSE.equals(initialized);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("setup check failed", e);
         }
+    }
+
+    /** Serialize first-owner creation on the shop row; never reopen initialized shops. */
+    public void bootstrap(String username, String password, Long employeeId) {
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            throw new ErrsException.Validation("username and password required");
+        }
+        new EngineDb(ds).inTx(conn -> {
+            long shopId = engines.engine().config().shopId();
+            Boolean initialized = EngineDb.querySingle(conn,
+                    "SELECT auth_initialized FROM shops WHERE shop_id = ? FOR UPDATE",
+                    rs -> rs.getBoolean(1), shopId);
+            if (!Boolean.FALSE.equals(initialized)) throw new ErrsException.State("setup closed");
+            EngineDb.exec(conn, "INSERT INTO shop_users (username,password_hash,employee_id,active,shop_id,is_owner)"
+                    + " VALUES (?,?,?,TRUE,?,TRUE)", username.trim(), encoder.encode(password), employeeId, shopId);
+            EngineDb.exec(conn, "UPDATE shops SET auth_initialized = TRUE WHERE shop_id = ?", shopId);
+            return null;
+        });
     }
 
     /** Shop settings for the current shop. */
@@ -180,15 +195,21 @@ public class SystemService {
 
     /** Update a user (active flag, employee link). Shop-scoped. */
     public void updateUser(long userId, boolean active, Long employeeId) {
-        try (Connection conn = ds.getConnection()) {
-            EngineDb.exec(conn,
-                    "UPDATE shop_users SET active = ?, employee_id = ?"
-                    + " WHERE user_id = ? AND shop_id = ?",
-                    active, employeeId, userId,
-                    engines.engine().config().shopId());
-        } catch (SQLException e) {
-            throw new ErrsException.Invariant("user update failed", e);
-        }
+        new EngineDb(ds).inTx(conn -> {
+            long shopId=engines.engine().config().shopId();
+            EngineDb.querySingle(conn,"SELECT shop_id FROM shops WHERE shop_id=? FOR UPDATE",rs->rs.getLong(1),shopId);
+            var old=EngineDb.queryRow(conn,"SELECT active,employee_id,is_owner FROM shop_users WHERE user_id=? AND shop_id=? FOR UPDATE",userId,shopId);
+            if(old==null)throw new ErrsException.NotFound("account not found");
+            if(!active && Boolean.TRUE.equals(EngineDb.querySingle(conn,"SELECT (active AND is_owner) FROM shop_users WHERE user_id=? AND shop_id=?",rs->rs.getBoolean(1),userId,shopId))){
+                long remaining=EngineDb.querySingle(conn,"SELECT COUNT(*) FROM shop_users WHERE shop_id=? AND user_id<>? AND active=TRUE AND is_owner=TRUE AND password_hash IS NOT NULL AND password_hash<>''",rs->rs.getLong(1),shopId,userId);
+                if(remaining==0)throw new ErrsException.State("Cannot deactivate the last active owner");
+            }
+            EngineDb.exec(conn,"UPDATE shop_users SET active=?,employee_id=? WHERE user_id=? AND shop_id=?",active,employeeId,userId,shopId);
+            net.errs.engine.EngineAudit.detail(conn,"ACCOUNT_UPDATE","shop_user/"+userId,
+                    "active="+old.get("active")+"; employee="+old.get("employee_id"),
+                    "active="+active+"; employee="+employeeId);
+            return null;
+        });
     }
 
     /** List employees (for user-employee linking). */
