@@ -210,6 +210,24 @@ class EnginePartsTest {
                 page.items().get(0).partNumber());
     }
 
+    @Test
+    void catalogSearchPagesPreserveTaxableFlag() throws Exception {
+        String prefix = "PAGE-" + random8();
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c, "INSERT INTO parts (part_number, description, stock_item, taxable)"
+                    + " VALUES (?, 'page test', TRUE, TRUE),"
+                    + " (?, 'page test', TRUE, FALSE)", prefix + "-1", prefix + "-2");
+        }
+        var filter = Map.of("partNumber", prefix);
+        var first = parts.searchPage(filter, true, 1, 1);
+        var last = parts.searchPage(filter, true, 99, 1);
+        org.junit.jupiter.api.Assertions.assertEquals(2, first.total());
+        org.junit.jupiter.api.Assertions.assertEquals(1, first.items().size());
+        org.junit.jupiter.api.Assertions.assertTrue(first.items().get(0).taxable());
+        org.junit.jupiter.api.Assertions.assertEquals(2, last.page());
+        org.junit.jupiter.api.Assertions.assertFalse(last.items().get(0).taxable());
+    }
+
     private static String random8() {
         return java.util.UUID.randomUUID().toString().substring(0, 8);
     }

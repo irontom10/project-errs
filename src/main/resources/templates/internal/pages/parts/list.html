@@ -32,6 +32,8 @@
 
       <form method="get" th:action="@{/parts}" id="parts-search-form">
         <input type="hidden" name="wo" th:if="${wo != null}" th:value="${wo}"/>
+        <input type="hidden" name="q" th:if="${form['q'] != null}" th:value="${form['q']}"/>
+        <input type="hidden" name="size" th:value="${pagination.size}"/>
         <!-- heading band: blue "Part Search" + Tire Estimate / Search -->
         <div style="display:flex; align-items:center; padding:4px 8px;
                     background:var(--a2k-body);">
@@ -176,6 +178,8 @@
                            th:value="${r.partNumber}"/>
                     <input type="hidden" name="description"
                            th:value="${r.description}"/>
+                    <input type="hidden" name="partId" th:value="${r.partId}"/>
+                    <input type="hidden" name="taxable" th:value="${r.taxable}"/>
                     <input type="hidden" name="quantity" value="1"/>
                     <input type="hidden" name="unitPrice"
                            th:value="${r.retailA}"/>
@@ -189,6 +193,15 @@
             </tbody>
           </table>
         </div>
+
+        <nav class="errs-record-pager" aria-label="Part search pages">
+          <span th:text="${#lists.size(rows)} + ' shown / ' + ${pagination.total} + ' matching parts'"></span>
+          <span th:text="'Page ' + ${pagination.page} + ' of ' + ${pagination.pages() == 0 ? 1 : pagination.pages()}"></span>
+          <button class="a2k-btn" type="submit" form="parts-search-form" name="page"
+                  th:if="${pagination.page > 1}" th:value="${pagination.page - 1}">Previous</button>
+          <button class="a2k-btn" type="submit" form="parts-search-form" name="page"
+                  th:if="${pagination.page < pagination.pages()}" th:value="${pagination.page + 1}">Next</button>
+        </nav>
 
         <!-- legacy detail panel: filled from the selected row -->
         <div class="part-selected-detail">

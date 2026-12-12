@@ -144,7 +144,8 @@ public class PartService {
             BigDecimal retailD, BigDecimal unitCost, BigDecimal hazard,
             BigDecimal fet, BigDecimal coreDep, String sku,
             String alternateNumber, String alternateSku, String tireSize,
-            BigDecimal onHand, BigDecimal onOrder, BigDecimal minQty) {}
+            BigDecimal onHand, BigDecimal onOrder, BigDecimal minQty,
+            boolean taxable) {}
 
     /** Legacy Part Search field set. Empty/missing guards are disabled;
      * beginsWith switches the Part Number field to a prefix match.
@@ -152,6 +153,12 @@ public class PartService {
      * ignored here. */
     public List<SearchRow> search(Map<String, String> f,
                                   boolean beginsWith) {
+        return searchPage(f, beginsWith, 1, 500).items();
+    }
+
+    public Page<SearchRow> searchPage(Map<String, String> f,
+                                     boolean beginsWith, int page, int size) {
+        int limit = Math.max(1, Math.min(500, size));
         List<LevelRow> levels = priceLevels();
         long a = levelId(levels, "A"), b = levelId(levels, "B"),
              c = levelId(levels, "C"), d = levelId(levels, "D");
@@ -163,7 +170,37 @@ public class PartService {
         String de = pat(f.get("description"), false);
         String ts = pat(f.get("tireSize"), false);
         String gr = f.get("groupId") == null ? "" : f.get("groupId").trim();
-        return db.inTx(conn -> EngineDb.queryList(conn,
+        String where = " WHERE (? = '' OR p.part_number LIKE ?"
+                + " OR p.description LIKE ?)"
+                + " AND (? = '' OR p.part_number LIKE ?)"
+                + " AND (? = '' OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alias_kind = 'alternate'"
+                + " AND al.alternate_number LIKE ?))"
+                + " AND (? = '' OR p.sku LIKE ?)"
+                + " AND (? = '' OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alias_kind = 'sku'"
+                + " AND al.alternate_number LIKE ?))"
+                + " AND (? = '' OR p.description LIKE ?)"
+                + " AND (? = '' OR p.tire_size LIKE ?)"
+                + " AND (? = '' OR p.group_id = ?)";
+        Object[] filterArgs = {q, q, q, pn, pn, an, an, sku, sku,
+                as, as, de, de, ts, ts, gr, gr};
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn, "SELECT COUNT(*) FROM parts p" + where,
+                    rs -> rs.getLong(1), filterArgs);
+            long total = n == null ? 0 : n;
+            int actual = (int) Math.max(1L, Math.min((long) page,
+                    Math.max(1L, (total + limit - 1) / limit)));
+            java.util.ArrayList<Object> args = new java.util.ArrayList<>();
+            args.add(shopId); // on hand
+            args.add(shopId); // on order
+            java.util.Collections.addAll(args, filterArgs);
+            args.add(limit);
+            args.add((long) (actual - 1) * limit);
+            args.add(shopId); // part group
+            List<SearchRow> rows = EngineDb.queryList(conn,
                 "SELECT p.part_id, p.part_number, p.description,"
                 + " COALESCE(g.description, ''),"
                 + " COALESCE((SELECT v.name FROM vendor_parts vp"
@@ -202,27 +239,13 @@ public class PartService {
                 + " JOIN purchase_orders po"
                 + " ON po.purchase_order_id = l.purchase_order_id"
                 + " WHERE l.part_id = p.part_id"
-                + " AND po.status = 'ordered'),"
-                + " p.minimum_quantity"
-                + " FROM parts p"
+                + " AND po.shop_id = ? AND po.status = 'ordered'),"
+                + " p.minimum_quantity, p.taxable"
+                + " FROM (SELECT p.* FROM parts p" + where
+                + " ORDER BY p.part_number, p.part_id LIMIT ? OFFSET ?) p"
                 + " LEFT JOIN part_groups g ON g.group_id = p.group_id"
                 + " AND g.shop_id = ?"
-                + " WHERE (? = '' OR p.part_number LIKE ?"
-                + " OR p.description LIKE ?)"
-                + " AND (? = '' OR p.part_number LIKE ?)"
-                + " AND (? = '' OR EXISTS (SELECT 1 FROM part_aliases al"
-                + " WHERE al.part_id = p.part_id"
-                + " AND al.alias_kind = 'alternate'"
-                + " AND al.alternate_number LIKE ?))"
-                + " AND (? = '' OR p.sku LIKE ?)"
-                + " AND (? = '' OR EXISTS (SELECT 1 FROM part_aliases al"
-                + " WHERE al.part_id = p.part_id"
-                + " AND al.alias_kind = 'sku'"
-                + " AND al.alternate_number LIKE ?))"
-                + " AND (? = '' OR p.description LIKE ?)"
-                + " AND (? = '' OR p.tire_size LIKE ?)"
-                + " AND (? = '' OR p.group_id = ?)"
-                + " ORDER BY p.part_number LIMIT 500",
+                + " ORDER BY p.part_number, p.part_id",
                 rs -> new SearchRow(rs.getLong(1), rs.getString(2),
                         rs.getString(3), rs.getString(4),
                         rs.getString(5), rs.getBigDecimal(6),
@@ -232,16 +255,10 @@ public class PartService {
                         rs.getBigDecimal(13), rs.getString(14),
                         rs.getString(15), rs.getString(16),
                         rs.getString(17), rs.getBigDecimal(18),
-                        rs.getBigDecimal(19), rs.getBigDecimal(20)),
-                shopId, shopId,
-                q, q, q,
-                pn, pn,
-                an, an,
-                sku, sku,
-                as, as,
-                de, de,
-                ts, ts,
-                gr, gr));
+                        rs.getBigDecimal(19), rs.getBigDecimal(20),
+                        rs.getBoolean(21)), args.toArray());
+            return new Page<>(rows, total, actual, limit);
+        });
     }
 
     private static long levelId(List<LevelRow> levels, String code) {
