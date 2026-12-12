@@ -15,6 +15,23 @@
         });
     }
 
+    function restorePreference() {
+        var next;
+        try { next = localStorage.getItem(key) === 'native' ? 'native' : 'legacy'; }
+        catch (_) { return; }
+        if (next === mode) return;
+        mode = next;
+        root.setAttribute('data-errs-theme', mode);
+        refresh();
+        document.dispatchEvent(new Event('errs:themechange'));
+    }
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) restorePreference();
+    });
+    window.addEventListener('storage', function (event) {
+        if (event.key === key || event.key === null) restorePreference();
+    });
+
     document.addEventListener('click', function (event) {
         var button = event.target.closest('[data-errs-theme-choice]');
         if (!button) return;
