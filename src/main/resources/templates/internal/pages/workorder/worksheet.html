@@ -3,7 +3,14 @@
 <head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title th:text="${title}">Mechanic Worksheet</title><link rel="stylesheet" th:href="@{/css/errs-paper.css}"/></head>
 <body><nav class="doc-actions"><strong>ERRS / MECHANIC WORKSHEET</strong><form method="get" th:action="@{/workorders/{id}/worksheet(id=${id})}"><label>Worksheet <select name="details"><option value="true" th:selected="${includeDetails}">With parts / labor</option><option value="false" th:selected="${!includeDetails}">Blank parts / labor</option></select></label><button type="submit">Apply</button></form><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/workorders/{id}(id=${id})}">Back to work order</a></nav>
 <main class="paper worksheet">
-<header class="doc-head"><div><h1>MECHANIC WORKSHEET</h1><p th:if="${documentShop != null}" th:text="${documentShop.name}"></p><p th:if="${documentShop != null and !#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p></div><div class="doc-meta"><p><b>Work order #</b> <span th:text="${number}"></span></p><p><b>Received:</b> <span th:text="${received}"></span></p></div></header>
+<header class="doc-head"><div><h1>MECHANIC WORKSHEET</h1><div th:if="${documentShop != null and documentShop.printHeader}" class="doc-shop-identity">
+  <img th:if="${!#strings.isEmpty(documentShop.logo)}" class="doc-company-logo" th:src="'data:image/png;base64,' + ${documentShop.logo}" alt="Company logo"/>
+  <p th:text="${documentShop.name}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.address_line1)}" th:text="${documentShop.address_line1}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.address_line2)}" th:text="${documentShop.address_line2}"></p>
+  <p><span th:text="${documentShop.city}"></span> <span th:text="${documentShop.region}"></span> <span th:text="${documentShop.postal_code}"></span></p>
+  <p th:if="${!#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p>
+</div></div><div class="doc-meta"><p><b>Work order #</b> <span th:text="${number}"></span></p><p><b>Received:</b> <span th:text="${received}"></span></p></div></header>
 <table class="doc-table"><tbody>
 <tr><th scope="row">Customer</th><td th:text="${customer}"></td><th scope="row">Mechanic</th><td th:text="${assignedEmployee}"></td></tr>
 <tr><th scope="row">Vehicle / unit</th><td th:text="${vehicle}"></td><th scope="row">Model</th><td th:text="${model}"></td></tr>
@@ -21,4 +28,5 @@
 <h2 class="doc-band">Comments / work performed</h2><div class="write-box"></div>
 <h2 class="doc-band">Recommendations</h2><div class="write-box" th:text="${recommendations}"></div>
 <div class="doc-sign">Mechanic signature: <span></span></div>
+<section class="doc-policy" th:if="${documentShop != null and !#strings.isEmpty(documentShop.prefs['workOrderComments'])}"><h2>Current shop work-order comments</h2><div th:text="${documentShop.prefs['workOrderComments']}"></div></section>
 </main></body></html>

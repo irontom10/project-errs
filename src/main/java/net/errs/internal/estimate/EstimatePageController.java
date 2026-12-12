@@ -98,6 +98,8 @@ public class EstimatePageController implements NavMenuContributor {
                          @RequestParam(required = false) String pq,
                          Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("defaultTaxRate", net.errs.internal.system.ShopPreferences
+                .taxFraction(wos.companyPreferences()));
         model.addAttribute("employees", wos.employees());
         // legacy frmQEPartsSearch: full-catalog fragment search for
         // the part datalist (empty = first 20 catalog rows)

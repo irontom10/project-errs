@@ -9,7 +9,14 @@
 <body>
 <nav class="doc-actions"><strong>ERRS / ESTIMATE</strong><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/estimates/{id}(id=${id})}">Back to estimate</a></nav>
 <main class="paper">
-<header class="doc-head"><div><h1>ESTIMATE</h1><p th:if="${documentShop != null}" th:text="${documentShop.name}"></p><p th:if="${documentShop != null and !#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p></div><div class="doc-meta"><p><b>Estimate #</b> <span th:text="${number}"></span></p><p th:if="${!#strings.isEmpty(validUntil)}"><b>Valid until:</b> <span th:text="${validUntil}"></span></p><p><b>Status:</b> <span th:text="${status}"></span></p></div></header>
+<header class="doc-head"><div><h1>ESTIMATE</h1><div th:if="${documentShop != null and documentShop.printHeader}" class="doc-shop-identity">
+  <img th:if="${!#strings.isEmpty(documentShop.logo)}" class="doc-company-logo" th:src="'data:image/png;base64,' + ${documentShop.logo}" alt="Company logo"/>
+  <p th:text="${documentShop.name}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.address_line1)}" th:text="${documentShop.address_line1}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.address_line2)}" th:text="${documentShop.address_line2}"></p>
+  <p><span th:text="${documentShop.city}"></span> <span th:text="${documentShop.region}"></span> <span th:text="${documentShop.postal_code}"></span></p>
+  <p th:if="${!#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p>
+</div></div><div class="doc-meta"><p><b>Estimate #</b> <span th:text="${number}"></span></p><p th:if="${!#strings.isEmpty(validUntil)}"><b>Valid until:</b> <span th:text="${validUntil}"></span></p><p><b>Status:</b> <span th:text="${status}"></span></p></div></header>
 <div class="doc-info"><div class="doc-box"><b>Customer</b><span th:text="${customer}"></span></div><div class="doc-box"><b>Vehicle / equipment</b><span th:text="${vehicle}"></span></div></div>
 <h2 class="doc-band">Problem / complaint</h2><div class="doc-box doc-complaint" th:text="${problem}"></div>
 <section th:if="${!#lists.isEmpty(lines.?[#this['kind'] == 'part'])}">
@@ -35,18 +42,20 @@
  </tr></tbody></table></section>
 
 <p class="doc-note">Quick estimate: tax is not calculated until a tax rate is applied to the work order.</p>
-<table class="doc-total"><tr><td>Parts</td><td th:text="${estimateTotals.partsTotal == null ? '' : '<td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
-<div class="doc-sign">Authorization signature: <span></span></div>
-</main>
-</body>
-</html>
- + #numbers.formatDecimal(estimateTotals.partsTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr><td>Labor</td><td th:text="${estimateTotals.laborTotal == null ? '' : '<td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
-<div class="doc-sign">Authorization signature: <span></span></div>
-</main>
-</body>
-</html>
- + #numbers.formatDecimal(estimateTotals.laborTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr><td>Estimate total</td><td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
-<div class="doc-sign">Authorization signature: <span></span></div>
+<table class="doc-total">
+  <tr><td>Parts</td><td th:text="${estimateTotals.partsTotal == null ? '' : '$' + #numbers.formatDecimal(estimateTotals.partsTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+  <tr><td>Labor</td><td th:text="${estimateTotals.laborTotal == null ? '' : '$' + #numbers.formatDecimal(estimateTotals.laborTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+  <tr><td>Estimate total</td><td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+</table>
+<section class="doc-policy" th:if="${documentShop != null and !#strings.isEmpty(documentShop.prefs['estimatePolicy'])}"><h2>Current shop estimate policy</h2><div th:text="${documentShop.prefs['estimatePolicy']}"></div></section>
+<section class="doc-policy" th:if="${documentShop != null and !#strings.isEmpty(documentShop.prefs['partsDisclaimer'])}"><h2>Current shop parts disclaimer</h2><div th:text="${documentShop.prefs['partsDisclaimer']}"></div></section>
+<section class="doc-policy" th:if="${documentShop != null and (!#strings.isEmpty(documentShop.prefs['warrantyPolicy']) or !#strings.isEmpty(documentShop.prefs['warrantyTitle']) or !#strings.isEmpty(documentShop.prefs['warrantySubtitle']) or !#strings.isEmpty(documentShop.prefs['warrantyMiles']) or !#strings.isEmpty(documentShop.prefs['warrantyMonths']))}">
+  <h2>Current shop warranty information (not a historical warranty record)</h2>
+  <div th:text="${documentShop.prefs['warrantyTitle']}"></div><div th:text="${documentShop.prefs['warrantySubtitle']}"></div>
+  <p><span th:if="${!#strings.isEmpty(documentShop.prefs['warrantyMiles'])}">Default miles: <span th:text="${documentShop.prefs['warrantyMiles']}"></span> </span><span th:if="${!#strings.isEmpty(documentShop.prefs['warrantyMonths'])}">Default months: <span th:text="${documentShop.prefs['warrantyMonths']}"></span></span></p>
+  <div th:text="${documentShop.prefs['warrantyPolicy']}"></div>
+</section>
+<div class="doc-sign" th:if="${documentShop == null or documentShop.printSignature}">Authorization signature: <span></span></div>
 </main>
 </body>
 </html>

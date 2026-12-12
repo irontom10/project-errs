@@ -33,7 +33,7 @@
                   th:text="${e.name}"></option>
         </select>
         <label class="a2k-label">Tax rate:</label>
-        <input class="a2k-input" style="width:70px" name="taxRate"
+        <input class="a2k-input" style="width:70px" name="taxRate" th:value="${defaultTaxRate}"
                placeholder="0.07"/>
         <button class="a2k-toolbtn" type="submit">Convert to Work Order</button>
       </form>

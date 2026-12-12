@@ -22,7 +22,7 @@
                      + ' would you like to continue.'">msg</span>
               </p>
               <div style="display:flex; gap:8px; justify-content:center;">
-                <form method="post" action="/workorders">
+                <form method="post" th:action="@{/workorders}">
                   <input type="hidden" name="confirmMileage" value="true"/>
                   <input type="hidden" th:each="e : ${form}"
                          th:name="${e.key}" th:value="${e.value}"/>

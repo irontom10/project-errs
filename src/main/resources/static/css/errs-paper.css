@@ -63,3 +63,8 @@ html,body { margin:0; background:#1f2937; color:#111; font:10pt Arial, sans-seri
 .stock-count th:nth-child(4),.stock-count th:nth-child(5),.stock-count th:nth-child(6) { width:11%; }
 .stock-count th:nth-child(7) { width:17%; }
 .stock-count td { height:28px; }
+
+.doc-company-logo { display:block; max-width:2.5in; max-height:1in; object-fit:contain; margin-bottom:5px; }
+.doc-policy { margin-top:12px; border-top:1px solid #bbb; padding-top:5px; font:9pt Arial,sans-serif; white-space:pre-wrap; overflow-wrap:anywhere; }
+.doc-policy h2 { font: bold 10pt Arial,sans-serif; margin:0 0 5px; break-after:avoid; }
+.doc-policy p { margin:3px 0; }

@@ -40,8 +40,8 @@ public final class ShopPreferences {
                 new Field("multipleCompanyNames", "Have multiple company names", "yesno", false, List.of())
             )),
             new Tab("defaults", "Invoice Defaults", List.of(
-                new Field("paymentTerms", "Payment terms code", "text", false, List.of()),
-                new Field("invoiceDescription", "Invoice description", "textarea", false, List.of()),
+                new Field("paymentTerms", "Payment terms code", "text", true, List.of()),
+                new Field("invoiceDescription", "Invoice description", "textarea", true, List.of()),
                 new Field("invoiceNumberType", "Invoice number type", "select", false, List.of("Auto number", "Manual number")),
                 new Field("startWorkOrder", "Start work order #", "integer", false, List.of()),
                 new Field("counterNumber", "Counter #", "integer", false, List.of()),
@@ -96,18 +96,18 @@ public final class ShopPreferences {
                 new Field("invoicePolicy", "Default invoice policy", "textarea", true, List.of())
             )),
             new Tab("warranty", "Warranty Policy", List.of(
-                new Field("warrantyTitle", "Warranty title / selection", "text", false, List.of()),
-                new Field("warrantySubtitle", "Warranty subtitle", "text", false, List.of()),
-                new Field("warrantyMiles", "Default miles", "integer", false, List.of()),
-                new Field("warrantyMonths", "Default months", "integer", false, List.of()),
-                new Field("warrantyPolicy", "Default warranty policy", "textarea", false, List.of())
+                new Field("warrantyTitle", "Warranty title / selection", "text", true, List.of()),
+                new Field("warrantySubtitle", "Warranty subtitle", "text", true, List.of()),
+                new Field("warrantyMiles", "Default miles", "integer", true, List.of()),
+                new Field("warrantyMonths", "Default months", "integer", true, List.of()),
+                new Field("warrantyPolicy", "Default warranty policy", "textarea", true, List.of())
             )),
             new Tab("counter", "Counter Policy", List.of(
                 new Field("counterPolicy", "Counter sale disclaimer", "textarea", false, List.of())
             )),
             new Tab("more", "More Policies", List.of(
-                new Field("partsDisclaimer", "Parts disclaimer", "textarea", false, List.of()),
-                new Field("workOrderComments", "Extra comments on work order", "textarea", false, List.of()),
+                new Field("partsDisclaimer", "Parts disclaimer", "textarea", true, List.of()),
+                new Field("workOrderComments", "Extra comments on work order", "textarea", true, List.of()),
                 new Field("declinedEstimate", "Work declined for estimate", "textarea", false, List.of()),
                 new Field("declinedEstimateContinued", "Work declined for estimate continued", "textarea", false, List.of())
             )),
@@ -199,6 +199,13 @@ public final class ShopPreferences {
             values.put(field.key(), value);
         }
         return values;
+    }
+
+    /** Stored UI percentages are converted to the engine's fractional rate. */
+    public static String taxFraction(Map<String, String> prefs) {
+        String value = prefs.get("salesTaxRate");
+        return value == null || value.isBlank() ? ""
+                : new BigDecimal(value).movePointLeft(2).stripTrailingZeros().toPlainString();
     }
 
     public static void write(Connection conn, long shopId, Map<String, String> values)

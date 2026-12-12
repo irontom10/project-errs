@@ -2,7 +2,14 @@
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title th:text="${title}">Work Order Estimate</title><link rel="stylesheet" th:href="@{/css/errs-paper.css}"/></head>
 <body><nav class="doc-actions"><strong>ERRS / WORK ORDER ESTIMATE</strong><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/workorders/{id}(id=${id})}">Back to work order</a></nav>
-<main class="paper"><header class="doc-head"><div><h1>WORK ORDER ESTIMATE</h1><p th:if="${documentShop != null}" th:text="${documentShop.name}"></p><p th:if="${documentShop != null and !#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p></div><div class="doc-meta"><p>WO # <b th:text="${number}"></b></p><p>Received: <span th:text="${received}"></span></p><p>Status: <span th:text="${status}"></span></p></div></header>
+<main class="paper"><header class="doc-head"><div><h1>WORK ORDER ESTIMATE</h1><div th:if="${documentShop != null and documentShop.printHeader}" class="doc-shop-identity">
+  <img th:if="${!#strings.isEmpty(documentShop.logo)}" class="doc-company-logo" th:src="'data:image/png;base64,' + ${documentShop.logo}" alt="Company logo"/>
+  <p th:text="${documentShop.name}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.address_line1)}" th:text="${documentShop.address_line1}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.address_line2)}" th:text="${documentShop.address_line2}"></p>
+  <p><span th:text="${documentShop.city}"></span> <span th:text="${documentShop.region}"></span> <span th:text="${documentShop.postal_code}"></span></p>
+  <p th:if="${!#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p>
+</div></div><div class="doc-meta"><p>WO # <b th:text="${number}"></b></p><p>Received: <span th:text="${received}"></span></p><p>Status: <span th:text="${status}"></span></p></div></header>
 <p class="doc-note">Estimate based on the current work order. Not a posted invoice or payment request.</p>
 <div class="doc-info"><div class="doc-box"><b>Customer</b><span th:text="${customer}"></span></div><div class="doc-box"><b>Vehicle / equipment</b><span th:text="${vehicle}"></span> <span th:text="${model}"></span><p>VIN: <span th:text="${vin}"></span></p></div></div>
 <h2 class="doc-band">Customer complaint</h2><div class="doc-box doc-complaint" th:text="${complaint}"></div>
@@ -20,4 +27,17 @@
 <tr><td>Discount (deduct)</td><td th:text="${totals.discountTotal == null ? '' : '$' + #numbers.formatDecimal(totals.discountTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr>
 <tr><td>Sales tax</td><td th:text="${totals.taxAmount == null ? '' : '$' + #numbers.formatDecimal(totals.taxAmount, 1, 'COMMA', 2, 'POINT')}"></td></tr>
 <tr><td>Estimated total</td><td th:text="${totals.grandTotal == null ? '' : '$' + #numbers.formatDecimal(totals.grandTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
-<div class="doc-sign">Authorization signature: <span></span></div></main></body></html>
+<section class="doc-policy" th:if="${documentShop != null and !#strings.isEmpty(documentShop.prefs['estimatePolicy'])}"><h2>Current shop estimate policy</h2><div th:text="${documentShop.prefs['estimatePolicy']}"></div></section>
+<section class="doc-policy" th:if="${documentShop != null and !#strings.isEmpty(documentShop.prefs['partsDisclaimer'])}"><h2>Current shop parts disclaimer</h2><div th:text="${documentShop.prefs['partsDisclaimer']}"></div></section>
+<section class="doc-policy" th:if="${documentShop != null and !#strings.isEmpty(documentShop.prefs['workOrderComments'])}"><h2>Current shop work-order comments</h2><div th:text="${documentShop.prefs['workOrderComments']}"></div></section>
+<section class="doc-policy" th:if="${documentShop != null and (!#strings.isEmpty(documentShop.prefs['warrantyPolicy']) or !#strings.isEmpty(documentShop.prefs['warrantyTitle']) or !#strings.isEmpty(documentShop.prefs['warrantySubtitle']) or !#strings.isEmpty(documentShop.prefs['warrantyMiles']) or !#strings.isEmpty(documentShop.prefs['warrantyMonths']))}">
+  <h2>Current shop warranty information (not a historical warranty record)</h2>
+  <div th:text="${documentShop.prefs['warrantyTitle']}"></div><div th:text="${documentShop.prefs['warrantySubtitle']}"></div>
+  <p><span th:if="${!#strings.isEmpty(documentShop.prefs['warrantyMiles'])}">Default miles: <span th:text="${documentShop.prefs['warrantyMiles']}"></span> </span><span th:if="${!#strings.isEmpty(documentShop.prefs['warrantyMonths'])}">Default months: <span th:text="${documentShop.prefs['warrantyMonths']}"></span></span></p>
+  <div th:text="${documentShop.prefs['warrantyPolicy']}"></div>
+</section>
+<div class="doc-sign" th:if="${documentShop == null or documentShop.printSignature}">Authorization signature: <span></span></div>
+</main>
+</body>
+</html>
+

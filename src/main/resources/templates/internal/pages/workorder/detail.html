@@ -181,6 +181,7 @@
           <label class="a2k-label">Terms:</label>
           <select class="a2k-select" style="width:90px" name="terms">
             <option th:each="t : ${terms}" th:value="${t.code}"
+                    th:selected="${t.code == companyPrefs['paymentTerms']}"
                     th:text="${t.code}">13</option>
           </select>
           <button class="a2k-toolbtn" type="submit">Complete</button>
@@ -197,6 +198,7 @@
               style="display:flex; gap:4px; align-items:center;">
           <select class="a2k-select" style="width:90px" name="terms">
             <option th:each="t : ${terms}" th:value="${t.code}"
+                    th:selected="${t.code == companyPrefs['paymentTerms']}"
                     th:text="${t.code}">13</option>
           </select>
           <button class="a2k-toolbtn" type="submit">Re-close</button>
@@ -328,8 +330,8 @@
                 <input class="a2k-input" name="unitPrice"/>
                 <label class="a2k-label">Taxable</label>
                 <select class="a2k-select" name="taxable">
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
+                  <option value="true" th:selected="${companyPrefs['taxParts'] != 'false'}">Yes</option>
+                  <option value="false" th:selected="${companyPrefs['taxParts'] == 'false'}">No</option>
                 </select>
                 <span></span>
                 <button class="a2k-btn" type="submit">Add part</button>
@@ -382,11 +384,11 @@
                 <label class="a2k-label">Hours</label>
                 <input class="a2k-input" name="hours"/>
                 <label class="a2k-label">Rate</label>
-                <input class="a2k-input" name="rate"/>
+                <input class="a2k-input" name="rate" th:value="${companyPrefs['laborRateA']}" inputmode="decimal"/>
                 <label class="a2k-label">Taxable</label>
                 <select class="a2k-select" name="taxable">
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
+                  <option value="true" th:selected="${companyPrefs['taxLabor'] != 'false'}">Yes</option>
+                  <option value="false" th:selected="${companyPrefs['taxLabor'] == 'false'}">No</option>
                 </select>
                 <label class="a2k-label">Technician</label>
                 <select class="a2k-select" name="employeeId">

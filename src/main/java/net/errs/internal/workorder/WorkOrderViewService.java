@@ -422,16 +422,29 @@ public class WorkOrderViewService {
         });
     }
 
-    /** Identity from the active shop, rather than a hardcoded business. */
+    public Map<String, String> companyPreferences() {
+        return engines.engine().readTx(conn ->
+                net.errs.internal.system.ShopPreferences.read(conn,
+                        engines.engine().config().shopId(), false).values());
+    }
+
+    /** Current print identity and presentation settings. These are not
+     * historical invoice snapshots and do not alter posted amounts. */
     public Map<String, Object> documentShop() {
-        return engines.engine().readTx(conn -> EngineDb.querySingle(conn,
-                "SELECT name, phone FROM shops WHERE shop_id = ?",
-                rs -> {
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("name", rs.getString(1));
-                    m.put("phone", rs.getString(2));
-                    return m;
-                }, engines.engine().config().shopId()));
+        return engines.engine().readTx(conn -> {
+            long shopId = engines.engine().config().shopId();
+            Map<String, Object> identity = EngineDb.queryRow(conn,
+                    "SELECT name, phone, address_line1, address_line2, city,"
+                    + " region, postal_code FROM shops WHERE shop_id = ?", shopId);
+            if (identity == null) throw new ErrsException.NotFound("shop not found");
+            var prefs = net.errs.internal.system.ShopPreferences.read(conn, shopId, true).values();
+            identity.put("printHeader", !"false".equals(prefs.get("printHeader")));
+            identity.put("printSignature", !"false".equals(prefs.get("printSignature")));
+            identity.put("logo", "true".equals(prefs.get("logoEnabled"))
+                    ? prefs.getOrDefault("logoData", "") : "");
+            identity.put("prefs", prefs);
+            return identity;
+        });
     }
 
     /** Invoice + lines for the print view (latest invoice of the WO). */

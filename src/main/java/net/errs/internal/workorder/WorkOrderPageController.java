@@ -113,6 +113,8 @@ public class WorkOrderPageController implements NavMenuContributor {
                          Model model) {
         String customerId = params.get("customerId");
         model.addAttribute("nextNumber", view.nextWoNumber());
+        model.addAttribute("defaultTaxRate", net.errs.internal.system.ShopPreferences
+                .taxFraction(view.companyPreferences()));
         model.addAttribute("customers", view.customerSearch(params, 50));
         for (String k : new String[]{"q", "lastName", "company", "phone",
                 "license", "vin", "make", "model"}) {
@@ -188,6 +190,8 @@ public class WorkOrderPageController implements NavMenuContributor {
                             : te != null
                             && ((Number) te).intValue() != 0);
         }
+        var preferences = view.companyPreferences();
+        model.addAttribute("companyPrefs", preferences);
         model.addAttribute("terms", view.terms());
         model.addAttribute("employees", view.employees());
         // partCatalog feeds the datalist picker; "parts" stays the WO's
