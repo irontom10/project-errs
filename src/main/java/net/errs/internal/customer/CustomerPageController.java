@@ -55,12 +55,14 @@ public class CustomerPageController implements NavMenuContributor {
                        Model model) {
         int size = 25;
         String s = sort == null || sort.isBlank() ? "lastName" : sort;
+        long total = customers.count(q);
+        long pages = Math.max(1L, (total + size - 1) / size);
+        page = (int) Math.max(0L, Math.min((long) page, pages - 1));
         model.addAttribute("rows", customers.list(q, s, page, size));
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("sort", s);
         model.addAttribute("page", page);
-        long total = customers.count(q);
-        model.addAttribute("pages", (total + size - 1) / size);
+        model.addAttribute("pages", pages);
         model.addAttribute("title", "Customer Maintenance");
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
@@ -102,7 +104,7 @@ public class CustomerPageController implements NavMenuContributor {
             return EngineDb.queryList(c,
                     "SELECT work_order_id, work_order_number, status,"
                     + " COALESCE(received_at, '') FROM work_orders"
-                    + " WHERE customer_id = ? AND deleted_at IS NULL"
+                    + " WHERE customer_id = ? AND shop_id = ? AND deleted_at IS NULL"
                     + " ORDER BY work_order_id DESC LIMIT 100",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -111,7 +113,7 @@ public class CustomerPageController implements NavMenuContributor {
                         m.put("status", rs.getString(3));
                         m.put("received", rs.getString(4));
                         return m;
-                    }, customerId);
+                    }, customerId, engines.engine().config().shopId());
         } catch (java.sql.SQLException e) {
             throw new ErrsException.Invariant("WO list failed", e);
         }
@@ -122,7 +124,7 @@ public class CustomerPageController implements NavMenuContributor {
             return EngineDb.queryList(c,
                     "SELECT customer_payment_id, payment_method, amount,"
                     + " COALESCE(received_at, ''), COALESCE(reference, '')"
-                    + " FROM customer_payments WHERE customer_id = ?"
+                    + " FROM customer_payments WHERE customer_id = ? AND shop_id = ?"
                     + " ORDER BY customer_payment_id DESC LIMIT 100",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -132,7 +134,7 @@ public class CustomerPageController implements NavMenuContributor {
                         m.put("received", rs.getString(4));
                         m.put("ref", rs.getString(5));
                         return m;
-                    }, customerId);
+                    }, customerId, engines.engine().config().shopId());
         } catch (java.sql.SQLException e) {
             throw new ErrsException.Invariant("payment list failed", e);
         }

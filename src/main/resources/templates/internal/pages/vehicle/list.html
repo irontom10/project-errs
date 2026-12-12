@@ -1,20 +1,24 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Vehicles')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Vehicles')}"></head>
+<body class="errs-adaptive errs-vehicle-maintenance">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vehicle Search')}"></div>
       <div class="a2k-toolbar">
-        <form method="get" action="/vehicles"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label">Find:</label>
-          <input class="a2k-input" style="width:220px" name="q"
+        <form method="get" th:action="@{/vehicles}" class="errs-search-bar" th:if="${cid == null}">
+          <label class="a2k-label" for="vehicle-search">Find:</label>
+          <input id="vehicle-search" class="a2k-input" name="q"
                  th:value="${q}" placeholder="VIN, unit, make, model ..."/>
           <button class="a2k-toolbtn" type="submit">Search</button>
         </form>
+        <th:block th:if="${cid != null}">
+          <a class="a2k-toolbtn" th:href="@{/customers/{id}(id=${cid})}">Customer detail</a>
+          <a class="a2k-toolbtn" th:href="@{/vehicles}">All vehicles</a>
+          <span class="a2k-label">Customer # <span th:text="${cid}"></span></span>
+        </th:block>
         <button class="a2k-toolbtn" type="button"
                 onclick="document.getElementById('add-veh').classList.toggle('a2k-hidden')">
           Add Vehicle</button>
@@ -22,7 +26,7 @@
 
       <div id="add-veh" class="a2k-hidden" style="padding:6px;">
         <div class="a2k-maroon-band">Add Vehicle</div>
-        <form method="post" action="/vehicles" class="a2k-fieldrow">
+        <form method="post" th:action="@{/vehicles}" class="a2k-fieldrow">
           <label class="a2k-label">Unit number</label>
           <input class="a2k-input" name="unitNumber"/>
           <label class="a2k-label">VIN</label>
@@ -38,13 +42,13 @@
           <label class="a2k-label">License plate</label>
           <input class="a2k-input" name="plate"/>
           <label class="a2k-label">Owner customer ID</label>
-          <input class="a2k-input" name="customerId"/>
+          <input class="a2k-input" name="customerId" type="number" min="1" th:value="${cid}"/>
           <span></span>
           <button class="a2k-btn" type="submit">Save</button>
         </form>
       </div>
 
-      <div class="a2k-gridwrap">
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
           <thead>
             <tr>
@@ -57,7 +61,7 @@
               <td class="num"><a class="a2k-link"
                      th:href="@{/vehicles/{id}(id=${r.id})}"
                      th:text="${r.id}">1</a></td>
-              <td th:text="${r.unit}">u</td>
+              <td><a class="a2k-link" th:href="@{/vehicles/{id}(id=${r.id})}" th:text="${#strings.isEmpty(r.unit) ? r.id : r.unit}">u</a></td>
               <td th:text="${r.vin}">v</td>
               <td th:text="${r.make}">m</td>
               <td th:text="${r.model}">mo</td>
@@ -70,6 +74,17 @@
           </tbody>
         </table>
       </div>
+      <nav class="errs-record-pager" aria-label="Vehicle pages">
+        <span th:text="'Page ' + (${page} + 1) + ' of ' + ${pages}">Page 1</span>
+        <th:block th:if="${cid == null}">
+          <a class="a2k-toolbtn" th:if="${page > 0}" th:href="@{/vehicles(q=${q},page=${page - 1})}">Previous</a>
+          <a class="a2k-toolbtn" th:if="${page + 1 < pages}" th:href="@{/vehicles(q=${q},page=${page + 1})}">Next</a>
+        </th:block>
+        <th:block th:if="${cid != null}">
+          <a class="a2k-toolbtn" th:if="${page > 0}" th:href="@{/customers/{id}/vehicles(id=${cid},page=${page - 1})}">Previous</a>
+          <a class="a2k-toolbtn" th:if="${page + 1 < pages}" th:href="@{/customers/{id}/vehicles(id=${cid},page=${page + 1})}">Next</a>
+        </th:block>
+      </nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

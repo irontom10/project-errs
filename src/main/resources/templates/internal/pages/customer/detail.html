@@ -1,15 +1,14 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Customer')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Customer')}"></head>
+<body class="errs-adaptive errs-customer-maintenance">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer')}"></div>
       <div class="a2k-toolbar">
-        <button class="a2k-toolbtn" type="button" onclick="history.back()">
-          Back</button>
+        <a class="a2k-toolbtn" th:href="@{/customers}">Customer List</a>
         <a class="a2k-toolbtn"
            th:href="@{/customers/{id}/vehicles(id=${customer.id})}">
           Vehicles</a>
@@ -18,7 +17,7 @@
         <span class="a2k-heading-blue"
               th:text="${customer.company} + ' ' + ${customer.first} + ' ' + ${customer.last}">
           name</span>
-        <span class="a2k-note">AR balance:
+        <span class="a2k-note errs-record-balance">AR balance:
           <span th:text="${balance}">0.00</span></span>
       </div>
 
@@ -42,7 +41,7 @@
           <input class="a2k-input" name="lastName"
                  th:value="${customer.last}"/>
           <label class="a2k-label">Since</label>
-          <input class="a2k-input" name="customerSince"
+          <input class="a2k-input" type="date" name="customerSince"
                  th:value="${customer.since}"/>
           <label class="a2k-label">Credit limit</label>
           <input class="a2k-input" name="creditLimit"
@@ -85,11 +84,12 @@
         </form>
       </div>
 
-      <div class="a2k-gridwrap">
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
           <thead><tr><th>Contacts</th><th>Role</th><th>Phone</th>
             <th>Email</th><th></th></tr></thead>
           <tbody>
+            <tr th:if="${#lists.isEmpty(contacts)}"><td colspan="5">No contacts.</td></tr>
             <tr th:each="c : ${contacts}">
               <td th:text="${c.name}">n</td>
               <td th:text="${c.role}">r</td>
@@ -110,23 +110,24 @@
               th:action="@{/customers/{id}/contacts(id=${customer.id})}"
               class="a2k-fieldrow">
           <label class="a2k-label">Name</label>
-          <input class="a2k-input" name="name"/>
+          <input class="a2k-input" name="name" required/>
           <label class="a2k-label">Role</label>
           <input class="a2k-input" name="roleName"/>
           <label class="a2k-label">Phone</label>
-          <input class="a2k-input" name="phone"/>
+          <input class="a2k-input" type="tel" name="phone"/>
           <label class="a2k-label">Email</label>
-          <input class="a2k-input" name="email"/>
+          <input class="a2k-input" name="email" type="email"/>
           <span></span>
           <button class="a2k-btn" type="submit">Add contact</button>
         </form>
       </div>
 
-      <div class="a2k-gridwrap">
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
           <thead><tr><th>Address kind</th><th>Line 1</th><th>City</th>
             <th>Region</th><th>Postal</th><th></th></tr></thead>
           <tbody>
+            <tr th:if="${#lists.isEmpty(addresses)}"><td colspan="6">No addresses.</td></tr>
             <tr th:each="a : ${addresses}">
               <td th:text="${a.kind}">k</td>
               <td th:text="${a.line1}">l1</td>
@@ -155,7 +156,7 @@
             <option value="other">Other</option>
           </select>
           <label class="a2k-label">Line 1</label>
-          <input class="a2k-input" name="line1"/>
+          <input class="a2k-input" name="line1" required/>
           <label class="a2k-label">City</label>
           <input class="a2k-input" name="city"/>
           <label class="a2k-label">Region</label>
@@ -167,10 +168,12 @@
         </form>
       </div>
 
-      <div class="a2k-gridwrap">
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
+          <caption class="errs-table-caption">Recent work orders (up to 100)</caption>
           <thead><tr><th>Work orders</th><th>Status</th><th>Received</th></tr></thead>
           <tbody>
+            <tr th:if="${#lists.isEmpty(workOrders)}"><td colspan="3">No work orders in this shop.</td></tr>
             <tr th:each="w : ${workOrders}">
               <td><a class="a2k-link" th:href="@{/workorders/{id}(id=${w.id})}"
                      th:text="${w.number}">wo</a></td>
@@ -180,11 +183,13 @@
           </tbody>
         </table>
       </div>
-      <div class="a2k-gridwrap">
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
+          <caption class="errs-table-caption">Recent payments (up to 100)</caption>
           <thead><tr><th>Payments</th><th>Method</th><th>Amount</th>
             <th>Received</th><th>Reference</th></tr></thead>
           <tbody>
+            <tr th:if="${#lists.isEmpty(payments)}"><td colspan="5">No payments in this shop.</td></tr>
             <tr th:each="p : ${payments}">
               <td class="num" th:text="${p.id}">1</td>
               <td th:text="${p.method}">m</td>

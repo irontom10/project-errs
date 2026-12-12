@@ -62,3 +62,19 @@ html:not([data-errs-theme="native"]) .part-number-search { background:#ffff00; }
   html:not([data-errs-theme="native"]) .errs-adaptive .a2k-dropdown a,
   html:not([data-errs-theme="native"]) .errs-adaptive .a2k-dropdown .off { white-space:normal; }
 }
+
+/* Customer and vehicle maintenance. Keep their tables independently scrollable. */
+.errs-adaptive .errs-search-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; max-width:100%; }
+.errs-adaptive .errs-search-bar input { flex:1 1 180px; min-width:0; max-width:100%; }
+.errs-adaptive .errs-search-bar select { min-width:0; max-width:100%; }
+.errs-adaptive .a2k-fieldrow textarea { width:100%; min-width:0; max-width:100%; }
+.errs-adaptive .errs-record-pager { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px; background:var(--a2k-body); }
+.errs-adaptive .errs-table-caption { padding:6px; text-align:left; font-weight:bold; background:var(--a2k-body); }
+.errs-adaptive .errs-record-balance { margin-left:auto; }
+.errs-adaptive .cl-delete-form { margin:0; }
+.errs-adaptive #cl-delete-status { display:inline-block; margin:4px; }
+.errs-adaptive .a2k-grid td form input[type=date] { max-width:150px; }
+@media(max-width:720px) {
+  .errs-adaptive .errs-search-bar { flex:1 1 100%; }
+  .errs-adaptive .errs-record-balance { margin-left:0; }
+}

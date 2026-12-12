@@ -80,7 +80,7 @@ public class CustomerService {
                     + orderBy(sort)
                     + " LIMIT ? OFFSET ?",
                     rs -> mapRow(rs),
-                    like, like, like, size, page * size);
+                    like, like, like, size, (long) page * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer list failed: " + e.getMessage(), e);
         }
@@ -237,7 +237,7 @@ public class CustomerService {
 
     public void addContact(long customerId, Map<String, String> f) {
         String name = blank(f.get("name"));
-        if (name.isEmpty()) {
+        if (name == null) {
             throw new ErrsException.Validation("contact name required");
         }
         try (Connection c = ds.getConnection()) {
@@ -293,7 +293,7 @@ public class CustomerService {
     public void addAddress(long customerId, Map<String, String> f) {
         String l1 = blank(f.get("line1"));
         String kind = f.getOrDefault("kind", "billing");
-        if (l1.isEmpty()) {
+        if (l1 == null) {
             throw new ErrsException.Validation("address line 1 required");
         }
         if (!List.of("billing", "shipping", "service", "other")

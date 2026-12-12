@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Customer List')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Customer List')}"></head>
+<body class="errs-adaptive errs-customer-maintenance">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -38,14 +38,12 @@
       <!-- legacy sort band + delete instruction -->
       <div style="background:var(--a2k-body); padding:4px 8px;
                 border-bottom:1px solid var(--a2k-chrome-dark);">
-        <form method="get" action="/customers" id="cl-sort"
-              style="display:flex; gap:6px; align-items:center;">
+        <form method="get" th:action="@{/customers}" id="cl-sort" class="errs-search-bar">
           <label class="a2k-label" for="customer-search">Search:</label>
           <input id="customer-search" class="a2k-input" name="q" th:value="${q}"/>
           <button type="submit" class="a2k-toolbtn">Find</button>
-          <label class="a2k-label" style="font-weight:bold;">
-            Sort Customers by:</label>
-          <select class="a2k-select" name="sort" style="width:120px"
+          <label class="a2k-label" for="customer-sort">Sort by:</label>
+          <select class="a2k-select" id="customer-sort" name="sort"
                   onchange="this.form.submit()">
             <option value="lastName" th:selected="${sort == 'lastName'}">Last Name</option>
             <option value="company" th:selected="${sort == 'company'}">Company</option>
@@ -54,14 +52,15 @@
           </select>
         </form>
         <div style="font-weight:bold; font-size:12px; margin-top:2px;">
-          To Delete a Customer Click on the little box on the LEFT and
-          then hit the Delete key on your keyboard.
+          Select customers using the checkboxes, then choose Delete selected.
+          <button type="button" class="a2k-toolbtn" id="cl-delete" disabled>Delete selected</button>
+          <span id="cl-delete-status" role="status" aria-live="polite"></span>
         </div>
       </div>
 
       <div id="add-cust" class="a2k-hidden" style="padding:6px;">
         <div class="a2k-maroon-band">Add Customer</div>
-        <form method="post" action="/customers" class="a2k-fieldrow">
+        <form method="post" th:action="@{/customers}" class="a2k-fieldrow">
           <label class="a2k-label">Type</label>
           <select class="a2k-select" name="customerKind">
             <option value="business">Business</option>
@@ -74,7 +73,7 @@
           <label class="a2k-label">Last name</label>
           <input class="a2k-input" name="lastName"/>
           <label class="a2k-label">Customer since</label>
-          <input class="a2k-input" name="customerSince" placeholder="YYYY-MM-DD"/>
+          <input class="a2k-input" type="date" name="customerSince"/>
           <label class="a2k-label">Credit limit</label>
           <input class="a2k-input" name="creditLimit"/>
           <label class="a2k-label">Tax exempt</label>
@@ -93,7 +92,7 @@
 
       <!-- legacy white datasheet: delete box, ID, Customer, Company,
            Spouse, Address, City, ST, Zip, Phone Num, Email Address, = -->
-      <div class="a2k-gridwrap-light" style="padding:0;">
+      <div class="a2k-gridwrap-light" style="padding:0;" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid a2k-grid-light">
           <thead>
             <tr>
@@ -106,7 +105,9 @@
           <tbody>
             <tr th:each="r : ${rows}" th:data-id="${r.id}">
               <td class="a2k-center">
-                <input type="checkbox" class="delbox" th:data-id="${r.id}"/>
+                <form method="post" th:action="@{/customers/{id}/delete(id=${r.id})}" class="cl-delete-form">
+                  <input type="checkbox" class="delbox" th:data-id="${r.id}" th:attr="aria-label=${'Select customer ' + r.id}"/>
+                </form>
               </td>
               <td class="num"><a class="a2k-link"
                      th:href="@{/customers/{id}(id=${r.id})}"
@@ -133,7 +134,7 @@
       </div>
       <div style="background:var(--a2k-body); padding:2px 8px;
                 font-size:12px;">
-        <span th:text="'page ' + (${page} + 1)">page 1</span>
+        <span th:text="'Page ' + (${page} + 1) + ' of ' + ${pages}">Page 1</span>
         <a th:if="${page > 0}"
            th:href="@{/customers(page=${page - 1},sort=${sort},q=${q})}">
           prev</a>
@@ -144,34 +145,6 @@
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
-<script>
-(function () {
-  var det = document.getElementById('cl-detail');
-  if (det) det.addEventListener('click', function () {
-    var r = document.querySelector('.a2k-grid tbody tr.sel');
-    if (r) location.href = '/customers/' + r.getAttribute('data-id');
-  });
-  // legacy delete: check the left box, hit Delete
-  document.addEventListener('keydown', function (ev) {
-    if (ev.key !== 'Delete') return;
-    var boxes = document.querySelectorAll('.delbox:checked');
-    if (!boxes.length) return;
-    if (!window.confirm('Delete ' + boxes.length + ' customer(s)?')) {
-      return;
-    }
-    var ids = [];
-    boxes.forEach(function (b) { ids.push(b.getAttribute('data-id')); });
-    var chain = Promise.resolve();
-    ids.forEach(function (id) {
-      chain = chain.then(function () {
-        var fd = new URLSearchParams();
-        return fetch('/customers/' + id + '/delete',
-          { method: 'POST', body: fd });
-      });
-    });
-    chain.then(function () { location.reload(); });
-  });
-})();
-</script>
+<script th:src="@{/scripts/errs-customer-list.js}"></script>
 </body>
 </html>

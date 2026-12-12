@@ -1,12 +1,17 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Vehicle')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Vehicle')}"></head>
+<body class="errs-adaptive errs-vehicle-maintenance">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vehicle')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" th:href="@{/vehicles}">Vehicle Search</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/vehicle-history(asset=${vehicle.id})}">Service History</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/print/vehicle-history(asset=${vehicle.id})}">Print History</a>
+      </div>
       <div class="a2k-plain">
         <form method="post" th:action="@{/vehicles/{id}(id=${vehicle.id})}"
               class="a2k-fieldrow">
@@ -50,21 +55,21 @@
         </form>
       </div>
 
-      <div class="a2k-gridwrap">
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
           <thead><tr><th>Ownership / relation</th><th>Customer</th>
             <th>From</th><th>Until</th><th>End</th></tr></thead>
           <tbody>
+            <tr th:if="${#lists.isEmpty(links)}"><td colspan="5">No ownership links.</td></tr>
             <tr th:each="l : ${links}">
               <td th:text="${l.kind}">owner</td>
               <td th:text="${l.who}">c</td>
               <td th:text="${l.from}">f</td>
               <td th:text="${l.until} ?: '(open)'">u</td>
               <td>
-                <form method="post"
+                <form method="post" th:if="${l.until == null}"
                       th:action="@{/vehicles/{id}/links/{lid}/end(id=${vehicle.id},lid=${l.id})}">
-                  <input class="a2k-input" style="width:110px" name="until"
-                         placeholder="YYYY-MM-DD"/>
+                  <input class="a2k-input" type="date" name="until" aria-label="End date" required/>
                   <button class="a2k-toolbtn" type="submit">End link</button>
                 </form>
               </td>
@@ -77,7 +82,7 @@
               th:action="@{/vehicles/{id}/links(id=${vehicle.id})}"
               class="a2k-fieldrow">
           <label class="a2k-label">Customer ID</label>
-          <input class="a2k-input" name="customerId"/>
+          <input class="a2k-input" name="customerId" type="number" min="1" required/>
           <label class="a2k-label">Kind</label>
           <select class="a2k-select" name="kind">
             <option value="owner">Owner</option>
@@ -86,30 +91,31 @@
             <option value="other">Other</option>
           </select>
           <label class="a2k-label">Valid from</label>
-          <input class="a2k-input" name="from" placeholder="YYYY-MM-DD"/>
+          <input class="a2k-input" name="from" type="date"/>
           <label class="a2k-label">Valid until</label>
-          <input class="a2k-input" name="until" placeholder="YYYY-MM-DD"/>
+          <input class="a2k-input" name="until" type="date"/>
           <span></span>
           <button class="a2k-btn" type="submit">Add link</button>
         </form>
         <!-- legacy frmVehicleTransfer -->
-        <form method="post"
+        <form method="post" onsubmit="return confirm('Transfer vehicle ownership to the specified customer?')"
               th:action="@{/vehicles/{id}/transfer(id=${vehicle.id})}"
               class="a2k-fieldrow">
           <label class="a2k-label">Transfer to customer</label>
-          <input class="a2k-input" name="customerId"/>
+          <input class="a2k-input" name="customerId" type="number" min="1" required/>
           <label class="a2k-label">Transfer date</label>
-          <input class="a2k-input" name="from" placeholder="YYYY-MM-DD"/>
+          <input class="a2k-input" name="from" type="date"/>
           <span></span>
           <button class="a2k-btn" type="submit">Transfer Vehicle</button>
         </form>
       </div>
 
-      <div class="a2k-gridwrap">
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
           <thead><tr><th>Service history</th><th>Status</th>
             <th>Received</th><th>Complaint</th></tr></thead>
           <tbody>
+            <tr th:if="${#lists.isEmpty(history)}"><td colspan="4">No service history.</td></tr>
             <tr th:each="h : ${history}">
               <td><a class="a2k-link" th:href="@{/workorders/{id}(id=${h.id})}"
                      th:text="${h.number}">wo</a></td>
@@ -120,11 +126,12 @@
           </tbody>
         </table>
       </div>
-      <div class="a2k-gridwrap">
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
           <thead><tr><th>Preventive maintenance</th><th>Next due</th>
             <th>Mileage</th><th>Hours</th><th>Status</th></tr></thead>
           <tbody>
+            <tr th:if="${#lists.isEmpty(reminders)}"><td colspan="5">No maintenance reminders.</td></tr>
             <tr th:each="r : ${reminders}">
               <td th:text="${r.plan}">p</td>
               <td th:text="${r.due}">d</td>

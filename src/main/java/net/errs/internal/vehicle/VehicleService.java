@@ -48,16 +48,43 @@ public class VehicleService {
                     + " OR serial_number LIKE ?) ORDER BY asset_id DESC"
                     + " LIMIT ? OFFSET ?",
                     VehicleService::map, like, like, like, like, like,
-                    size, page * size);
+                    size, (long) page * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("vehicle search failed", e);
+        }
+    }
+
+    public long count(String q) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM assets WHERE deleted_at IS NULL"
+                    + " AND (vin LIKE ? OR unit_number LIKE ?"
+                    + " OR manufacturer LIKE ? OR model LIKE ?"
+                    + " OR serial_number LIKE ?)",
+                    rs -> rs.getLong(1), like, like, like, like, like);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vehicle count failed", e);
+        }
+    }
+
+    public long countByCustomer(long customerId) {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.querySingle(c,
+                    "SELECT COUNT(DISTINCT a.asset_id) FROM assets a"
+                    + " JOIN asset_customer_links l ON l.asset_id = a.asset_id"
+                    + " WHERE a.deleted_at IS NULL AND l.customer_id = ?"
+                    + " AND (l.valid_until IS NULL OR l.valid_until > CURRENT_DATE)",
+                    rs -> rs.getLong(1), customerId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("customer vehicle count failed", e);
         }
     }
 
     public List<VehicleRow> byCustomer(long customerId, int page, int size) {
         try (Connection c = ds.getConnection()) {
             return EngineDb.queryList(c,
-                    "SELECT a.asset_id, a.asset_kind,"
+                    "SELECT DISTINCT a.asset_id, a.asset_kind,"
                     + " COALESCE(a.unit_number, ''), COALESCE(a.vin, ''),"
                     + " COALESCE(a.serial_number, ''), COALESCE(a.manufacturer,"
                     + " ''), COALESCE(a.model, ''), COALESCE(a.model_year, ''),"
@@ -71,7 +98,7 @@ public class VehicleService {
                     + " AND (l.valid_until IS NULL OR l.valid_until >"
                     + " CURRENT_DATE) ORDER BY a.asset_id DESC"
                     + " LIMIT ? OFFSET ?",
-                    VehicleService::map, customerId, size, page * size);
+                    VehicleService::map, customerId, size, (long) page * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("vehicles by customer failed",
                     e);
