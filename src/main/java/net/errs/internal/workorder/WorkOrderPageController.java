@@ -76,9 +76,13 @@ public class WorkOrderPageController implements NavMenuContributor {
 
     @GetMapping("/workorders")
     public String open(@RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "50") int size,
                        Model model) {
         model.addAttribute("mode", "open");
-        model.addAttribute("rows", view.openList(q, 200));
+        var result = view.openPage(q, page, size);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("title", "Open Workorders");
         return "internal/pages/workorder/list";
@@ -89,10 +93,13 @@ public class WorkOrderPageController implements NavMenuContributor {
                          @RequestParam(required = false) String from,
                          @RequestParam(required = false) String to,
                          @RequestParam(required = false) String paid,
+                         @RequestParam(defaultValue = "1") int page,
+                         @RequestParam(defaultValue = "50") int size,
                          Model model) {
         model.addAttribute("mode", "closed");
-        model.addAttribute("rows",
-                view.closedList(q, from, to, paid, 500));
+        var result = view.closedPage(q, from, to, paid, page, size);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("from", from == null ? "" : from);
         model.addAttribute("to", to == null ? "" : to);

@@ -54,23 +54,31 @@ public class WorkOrderViewService {
             + " ON e.employee_id = w.assigned_employee_id"
             + " WHERE w.shop_id = ? AND w.deleted_at IS NULL";
 
+    public record WoPage(List<WoRow> items, long total, int page, int size) {
+        public long pages() { return Math.max(1L, (total + size - 1) / size); }
+    }
+
+    private static final String SEARCH =
+            " AND (? = '' OR w.work_order_number LIKE ?"
+            + " OR c.company_name LIKE ? OR c.last_name LIKE ?"
+            + " OR c.first_name LIKE ? OR a.unit_number LIKE ? OR a.vin LIKE ?)";
+
     public List<WoRow> openList(String q, int limit) {
-        String like = "%" + (q == null ? "" : q.trim()) + "%";
-        return engines.engine().readTx(conn -> {
-            List<WoRow> rows = EngineDb.queryList(conn,
-                    BASE + " AND w.status IN ('open', 'in_progress',"
-                    + " 'waiting') AND (w.work_order_number LIKE ?"
-                    + " OR c.company_name LIKE ? OR c.last_name LIKE ?)"
-                    + " ORDER BY w.work_order_id DESC LIMIT ?",
-                    WorkOrderViewService::mapRow, engines.engine()
-                            .config().shopId(), like, like, like, limit);
-            return withTotals(conn, rows);
-        });
+        return openPage(q, 1, limit).items();
     }
 
     public List<WoRow> closedList(String q, String from, String to,
                                   String paid, int limit) {
-        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        return closedPage(q, from, to, paid, 1, limit).items();
+    }
+
+    public WoPage openPage(String q, int page, int size) {
+        return listPage(q, " AND w.status IN ('open','in_progress','waiting')",
+                "", new Object[0], page, size);
+    }
+
+    public WoPage closedPage(String q, String from, String to,
+                             String paid, int page, int size) {
         // frmOCPaidList / frmOCUnPaidList parity: filter closed WOs by
         // the latest invoice's payment balance (allocated >= total ->
         // paid; allocated < total -> unpaid). "" = no filter.
@@ -90,19 +98,44 @@ public class WorkOrderViewService {
         } else {
             payCond = "";
         }
+        String first = from == null ? "" : from.trim();
+        String last = to == null ? "" : to.trim();
+        try {
+            if (!first.isEmpty()) java.time.LocalDate.parse(first);
+            if (!last.isEmpty()) java.time.LocalDate.parse(last);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ErrsException.Validation("Dates must use YYYY-MM-DD");
+        }
+        return listPage(q, " AND w.status IN ('completed','invoiced','closed')",
+                " AND (? = '' OR w.received_at >= ?)"
+                + " AND (? = '' OR w.received_at < DATE_ADD(?, INTERVAL 1 DAY))"
+                + payCond, new Object[]{first, first, last, last}, page, size);
+    }
+
+    private WoPage listPage(String q, String status, String extra,
+                            Object[] extraArgs, int page, int size) {
+        String query = q == null ? "" : q.trim();
+        String like = "%" + query + "%";
+        int s = Math.max(1, Math.min(500, size));
+        String filter = status + SEARCH + extra;
+        java.util.ArrayList<Object> args = new java.util.ArrayList<>(
+                java.util.List.of(engines.engine().config().shopId(),
+                        query, like, like, like, like, like, like));
+        java.util.Collections.addAll(args, extraArgs);
         return engines.engine().readTx(conn -> {
+            Long count = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + BASE.substring(BASE.indexOf(" FROM work_orders w"))
+                    + filter, rs -> rs.getLong(1), args.toArray());
+            long total = count == null ? 0 : count;
+            int actual = (int) Math.max(1L, Math.min((long) page,
+                    Math.max(1L, (total + s - 1) / s)));
+            java.util.ArrayList<Object> rowArgs = new java.util.ArrayList<>(args);
+            rowArgs.add(s);
+            rowArgs.add((long) (actual - 1) * s);
             List<WoRow> rows = EngineDb.queryList(conn,
-                    BASE + " AND w.status IN ('completed', 'invoiced',"
-                    + " 'closed') AND w.work_order_number LIKE ?"
-                    + " AND (? = '' OR w.received_at >= ?)"
-                    + " AND (? = '' OR w.received_at <= ?)"
-                    + payCond
-                    + " ORDER BY w.work_order_id DESC LIMIT ?",
-                    WorkOrderViewService::mapRow, engines.engine()
-                            .config().shopId(), like,
-                    from == null ? "" : from, from == null ? "" : from,
-                    to == null ? "" : to, to == null ? "" : to, limit);
-            return withTotals(conn, rows);
+                    BASE + filter + " ORDER BY w.work_order_id DESC LIMIT ? OFFSET ?",
+                    WorkOrderViewService::mapRow, rowArgs.toArray());
+            return new WoPage(withTotals(conn, rows), total, actual, s);
         });
     }
 
