@@ -7,7 +7,6 @@
   <main class="system-wrap">
     <div class="a2k-window">
       <h1 class="a2k-titlebar">Company Information</h1>
-      <div class="a2k-toolbar"><a class="a2k-toolbtn" th:href="@{/system}">System Utilities</a><a class="a2k-toolbtn" th:href="@{/system/users}">Setup Security</a></div>
       <nav class="system-tabs" aria-label="Company settings sections">
         <a th:each="t : ${tabs}" th:href="@{/system/settings(tab=${t.key})}"
            th:text="${t.label}" th:classappend="${t.key == tab.key ? ' active' : ''}"
