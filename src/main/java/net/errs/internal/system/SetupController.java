@@ -26,10 +26,14 @@ public class SetupController {
 
     private final SystemService system;
     private final org.springframework.core.env.Environment environment;
+    private final boolean experiment;
 
-    public SetupController(SystemService system, org.springframework.core.env.Environment environment) {
+    public SetupController(SystemService system,
+                           org.springframework.core.env.Environment environment,
+                           org.springframework.boot.ApplicationArguments args) {
         this.system = system;
         this.environment = environment;
+        this.experiment = args.containsOption("experiment");
     }
 
     @GetMapping("/setup")
@@ -39,6 +43,14 @@ public class SetupController {
         }
         model.addAttribute("employees", system.employees());
         model.addAttribute("tokenRequired", !environment.matchesProfiles("dev"));
+        if (experiment) {
+            // Disposable in-memory shop: prefill the form so a tester can
+            // click through. Never exposed outside experiment mode.
+            model.addAttribute("demoUser", "admin");
+            model.addAttribute("demoPassword", "password123");
+            model.addAttribute("demoToken",
+                    environment.getProperty("errs.setup-token", ""));
+        }
         model.addAttribute("title", "First-Time Setup");
         return "internal/pages/system/setup";
     }

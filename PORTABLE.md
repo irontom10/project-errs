@@ -14,7 +14,7 @@ After portable setup, ERRS signs in the new owner and offers to import a copy of
 
 ## Experiment mode
 
-Run `java -jar errs.jar --experiment`, `./errs --experiment`, or `errs.cmd --experiment` with ERRS_SETUP_TOKEN set. Every launch starts with a new in-memory database, including first-owner setup and the import choice. Stopping ERRS discards the experimental shop. Use an ordinary launch to return to your saved shop. Do not combine this switch with a data directory or a server profile. Documents and cache files are outside the database and remain on disk.
+Run `java -jar errs.jar --experiment`, `./errs --experiment`, or `errs.cmd --experiment` with ERRS_SETUP_TOKEN set. Every launch starts with a new in-memory database, including first-owner setup and the import choice. In experiment mode the setup form is prefilled with a demo administrator (admin / password123) and the configured setup token so testing can click through; the prefill never appears outside experiment mode. Stopping ERRS discards the experimental shop. Use an ordinary launch to return to your saved shop. Do not combine this switch with a data directory or a server profile. Documents and cache files are outside the database and remain on disk.
 
 ## Offline exchange
 

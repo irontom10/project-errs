@@ -22,17 +22,17 @@
       <form method="post" th:action="@{/setup}">
         <div th:if="${tokenRequired}">
           <label for="setupToken">Setup authorization</label>
-          <input id="setupToken" name="setupToken" type="password" autocomplete="off" required/>
+          <input id="setupToken" name="setupToken" type="password" autocomplete="off" required th:value="${demoToken}"/>
         </div>
         <label for="shopName">Shop name</label>
         <input id="shopName" name="shopName" type="text" maxlength="200" placeholder="Keep current name"/>
         <label for="username">User name</label>
         <input id="username" name="username" type="text" autocomplete="username"
-               autocapitalize="none" spellcheck="false" required autofocus/>
+               autocapitalize="none" spellcheck="false" required autofocus th:value="${demoUser}"/>
         <label for="password">Password</label>
-        <input id="password" type="password" name="password" autocomplete="new-password" required/>
+        <input id="password" type="password" name="password" autocomplete="new-password" required th:value="${demoPassword}"/>
         <label for="confirm">Confirm password</label>
-        <input id="confirm" type="password" name="confirm" autocomplete="new-password" required/>
+        <input id="confirm" type="password" name="confirm" autocomplete="new-password" required th:value="${demoPassword}"/>
         <label for="employeeId">Employee (optional)</label>
         <select id="employeeId" name="employeeId">
           <option value="">(none)</option>

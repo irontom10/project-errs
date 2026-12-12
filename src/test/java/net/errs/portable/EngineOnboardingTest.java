@@ -82,6 +82,8 @@ class EngineOnboardingTest {
         fixture.dir = dir;
         fixture.fixture();
         try (var context=launch("--errs.data-dir="+fixture.shop); var client=browser) {
+            // Prefill is experiment-only; a saved shop must not expose it.
+            assertFalse(get("/setup").contains("password123"));
             String csrf=setup();
             assertTrue(upload(csrf,new byte[]{0,1,2}).body().contains("Import failed"));
             assertEquals(302,upload(csrf, Files.readAllBytes(fixture.source)).statusCode());
@@ -107,7 +109,11 @@ class EngineOnboardingTest {
             checkNumbering();
         }
         try (var context=launch("--experiment"); var client=browser) {
-            assertTrue(get("/setup").contains("First-time setup"));
+            String html=get("/setup");
+            assertTrue(html.contains("First-time setup"));
+            assertTrue(html.contains("value=\"admin\""));
+            assertTrue(html.contains("value=\"password123\""));
+            assertTrue(html.contains("value=\"" + token + "\""));
         }
     }
 
