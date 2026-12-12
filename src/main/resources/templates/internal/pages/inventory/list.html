@@ -25,6 +25,9 @@
         <a class="a2k-toolbtn" href="/inventory/on-order">On Order</a>
         <a class="a2k-toolbtn" href="/inventory/adjust">Stock Adjustment</a>
         <a class="a2k-toolbtn" href="/inventory/history">Inventory History</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/inventory-complete-list}">Inventory Valuation</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/inventory-worksheet}">Count Worksheet</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/parts-list}">Parts Catalog Report</a>
         <span class="a2k-hint-onblack" style="margin-left:auto;">
           Current inventory value:
           <span th:text="'$' + ${#numbers.formatDecimal(value, 1, 2)}">$0.00</span>

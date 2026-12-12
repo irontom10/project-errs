@@ -55,3 +55,11 @@ html,body { margin:0; background:#1f2937; color:#111; font:10pt Arial, sans-seri
 .doc-actions select { font:inherit; padding:4px; }
 .customer-directory { font-size:8pt; }
 .customer-directory td { padding:3px 4px; }
+
+.stock-count { table-layout:fixed; }
+.stock-count th:nth-child(1) { width:10%; }
+.stock-count th:nth-child(2) { width:15%; }
+.stock-count th:nth-child(3) { width:25%; }
+.stock-count th:nth-child(4),.stock-count th:nth-child(5),.stock-count th:nth-child(6) { width:11%; }
+.stock-count th:nth-child(7) { width:17%; }
+.stock-count td { height:28px; }

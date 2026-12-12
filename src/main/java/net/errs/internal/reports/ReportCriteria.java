@@ -1,0 +1,65 @@
+package net.errs.internal.reports;
+
+import java.util.List;
+
+/** Presentation metadata only: criteria actually consumed by report families.
+ * Request values remain validated and bound by the report implementation. */
+public final class ReportCriteria {
+    private ReportCriteria() {}
+
+    public record Choice(String value, String label) {}
+    public record Field(String key, String label, String type,
+                        String defaultValue, List<Choice> options) {}
+
+    private static Field text(String key, String label) {
+        return new Field(key, label, "text", "", List.of());
+    }
+    private static Field number(String key, String label) {
+        return new Field(key, label, "number", "", List.of());
+    }
+    private static Choice choice(String value, String label) {
+        return new Choice(value, label);
+    }
+    private static Field select(String key, String label, String defaultValue,
+                                Choice... choices) {
+        return new Field(key, label, "select", defaultValue, List.of(choices));
+    }
+
+    public static List<Field> forReport(String reportId) {
+        return switch (reportId) {
+            case "inventory-complete-list" -> List.of(
+                    select("scope", "Catalog scope", "stock",
+                            choice("stock", "Stock items"), choice("all", "All parts")),
+                    text("q", "Description"));
+            case "inventory-worksheet" -> List.of(
+                    text("location", "Location code"), text("q", "Part number"));
+            case "inventory-part-history" -> List.of(
+                    text("part", "Part ID / number"), text("q", "Reference / WO"));
+            case "inventory-onorder" -> List.of(
+                    text("vendor", "Vendor ID / name"), text("part", "Part ID / number"));
+            case "parts-list" -> List.of(
+                    text("category", "Group name / code"),
+                    select("mode", "Group membership", "with",
+                            choice("with", "In group"), choice("without", "Outside group")),
+                    text("q", "Part number / description"));
+            case "inventory-selector" -> List.of(
+                    text("q", "Part search"), text("category", "Category"),
+                    select("stockOnly", "Stock scope", "0",
+                            choice("0", "All parts"), choice("1", "Stock only")));
+            case "ar-aging-detail" -> List.of(
+                    number("customer", "Customer ID"),
+                    select("bucket", "Age bucket", "", choice("", "All buckets"),
+                            choice("0-30", "0–30 days"), choice("31-60", "31–60 days"),
+                            choice("61-90", "61–90 days"), choice("90+", "90+ days")));
+            case "ar-statements" -> List.of(number("customer", "Customer ID"));
+            case "ap-payments" -> List.of(number("vendor", "Vendor ID"));
+            case "gl-general-journal", "gl-balance-sheet", "gl-income-statement" ->
+                    List.of(number("account", "Account ID"));
+            case "gl-trial-balance" -> List.of(
+                    select("rollup", "Account grouping", "detail",
+                            choice("detail", "Detail"), choice("parent", "Parent account"),
+                            choice("type", "Account type")));
+            default -> List.of();
+        };
+    }
+}

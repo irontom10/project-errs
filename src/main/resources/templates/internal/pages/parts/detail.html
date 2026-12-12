@@ -11,6 +11,8 @@
         <a class="a2k-toolbtn" href="/parts">Part Search</a>
         <a class="a2k-toolbtn" th:href="@{'/parts/' + ${part.partId} + '/edit'}">Edit Part</a>
         <a class="a2k-toolbtn" href="/parts/categories">Categories</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/inventory-part-history(part=${part.partId})}">Movement History</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/inventory-onorder(part=${part.partId})}">Open Purchase Orders</a>
         <span class="a2k-hint-onblack" style="margin-left:auto;">
           On hand (this shop):
           <span th:text="${#numbers.formatDecimal(part.onHand, 1, 2)}">0</span>

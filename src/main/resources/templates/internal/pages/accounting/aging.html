@@ -7,6 +7,10 @@
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('AR Aging')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" th:href="@{/reports/view/ar-aging-detail}">Full Aging Detail</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/ar-aging-summary}">Aging Summary</a>
+      </div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
           <thead><tr><th>Customer</th><th>Invoice</th><th>Issued</th>

@@ -110,6 +110,10 @@ public class ReportPageController implements NavMenuContributor {
         model.addAttribute("result", result);
         model.addAttribute("columns", family.columns());
         model.addAttribute("params", params);
+        List<ReportCriteria.Field> extraCriteria = ReportCriteria.forReport(reportId);
+        model.addAttribute("extraCriteria", extraCriteria);
+        model.addAttribute("extraCriteriaKeys", extraCriteria.stream()
+                .map(ReportCriteria.Field::key).toList());
         model.addAttribute("title", family.reportName());
         return "internal/pages/reports/view";
     }

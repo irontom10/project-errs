@@ -17,6 +17,8 @@
           <input class="a2k-input" style="width:110px" name="to"
                  th:value="${to}" placeholder="YYYY-MM-DD"/>
           <button class="a2k-toolbtn" type="submit">Search</button>
+          <button class="a2k-toolbtn" type="submit" th:formaction="@{/reports/view/gl-general-journal}">Report</button>
+          <button class="a2k-toolbtn" type="submit" th:formaction="@{/reports/print/gl-general-journal}">Print</button>
         </form>
       </div>
       <div class="a2k-gridwrap">

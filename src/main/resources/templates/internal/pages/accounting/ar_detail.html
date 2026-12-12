@@ -11,6 +11,8 @@
       <!-- legacy frmARCustomerPayments toolbar (vm/shots/apg10.png):
            Apply Payments / Exit Payments, right aligned -->
       <div class="a2k-toolbar" style="gap:2px;">
+        <a class="a2k-toolbtn" th:href="@{/reports/view/ar-statements(customer=${customerId})}">Statement Report</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/ar-aging-detail(customer=${customerId})}">Customer Aging</a>
         <span style="margin-left:auto; display:flex; gap:2px;">
           <button type="submit" form="ar-pay" class="a2k-tbbtn">
             <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="14" width="16" height="6" fill="#c0c0c0" stroke="#666"/><path d="M8 12 L12 4 L16 12 Z" fill="#c0c0c0" stroke="#666"/></svg>
