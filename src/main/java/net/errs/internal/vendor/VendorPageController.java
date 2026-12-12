@@ -39,13 +39,16 @@ public class VendorPageController implements NavMenuContributor {
                        @RequestParam(defaultValue = "1") int page,
                        @RequestParam(defaultValue = "50") int size,
                        @RequestParam java.util.Map<String,String> form, Model model) {
+        var filters = new java.util.LinkedHashMap<>(form);
+        if ("id:asc".equals(filters.get("sort")) || "id:desc".equals(filters.get("sort"))) filters.put("sort","name:asc");
+        if ("id:asc".equals(filters.get("order")) || "id:desc".equals(filters.get("order"))) filters.remove("order");
         var columns = vendors.listColumns();
-        var result = vendors.gridPage(q,page,size,form);
+        var result = vendors.gridPage(q,page,size,filters);
         model.addAttribute("rows",result.items());
         model.addAttribute("pagination",result);
         model.addAttribute("columns",columns);
-        model.addAttribute("sort",net.errs.common.web.ListGrid.sort(form,columns,"id"));
-        model.addAttribute("form",form);
+        model.addAttribute("sort",net.errs.common.web.ListGrid.sort(filters,columns,"name"));
+        model.addAttribute("form",filters);
         model.addAttribute("q",q == null ? "" : q);
         model.addAttribute("title","Vendor Maintenance");
         return "internal/pages/vendor/list";
@@ -72,7 +75,7 @@ public class VendorPageController implements NavMenuContributor {
         model.addAttribute("bills", vendors.bills(id));
         model.addAttribute("payments", vendors.payments(id));
         model.addAttribute("catalog", vendors.catalog(id));
-        model.addAttribute("title", "Vendor " + id);
+        model.addAttribute("title", "Vendor");
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
         return "internal/pages/vendor/detail";
@@ -81,7 +84,7 @@ public class VendorPageController implements NavMenuContributor {
     @GetMapping("/vendors/{id}/edit")
     public String formEdit(@PathVariable long id, Model model) {
         model.addAttribute("vendor", vendors.get(id));
-        model.addAttribute("title", "Edit Vendor " + id);
+        model.addAttribute("title", "Edit Vendor");
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
         return "internal/pages/vendor/form";

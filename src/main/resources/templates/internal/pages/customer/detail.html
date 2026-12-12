@@ -187,12 +187,11 @@
       <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
           <caption class="errs-table-caption">Recent payments (up to 100)</caption>
-          <thead><tr><th>Payments</th><th>Method</th><th>Amount</th>
+          <thead><tr><th>Method</th><th>Amount</th>
             <th>Received</th><th>Reference</th></tr></thead>
           <tbody>
-            <tr th:if="${#lists.isEmpty(payments)}"><td colspan="5">No payments in this shop.</td></tr>
+            <tr th:if="${#lists.isEmpty(payments)}"><td colspan="4">No payments in this shop.</td></tr>
             <tr th:each="p : ${payments}">
-              <td class="num" th:text="${p.id}">1</td>
               <td th:text="${p.method}">m</td>
               <td class="num" th:text="${p.amount}">a</td>
               <td th:text="${p.received}">r</td>

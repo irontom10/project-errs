@@ -63,7 +63,6 @@ public class VendorService {
 
     public List<ListGrid.Column> listColumns() {
         return List.of(
-                new ListGrid.Column("id","ID","number","v.vendor_id"),
                 new ListGrid.Column("code","Code","text","COALESCE(v.vendor_code,'')"),
                 new ListGrid.Column("name","Name","text","v.name"),
                 new ListGrid.Column("contact","Contact","text","COALESCE(v.contact_name,'')"),
@@ -77,7 +76,7 @@ public class VendorService {
     public ListGrid.Page<VendorRow> gridPage(String q,int page,int size,Map<String,String> form) {
         int limit = ListGrid.size(size);
         var columns = listColumns();
-        var sort = ListGrid.sort(form,columns,"id");
+        var sort = ListGrid.sort(form,columns,"name");
         var filters = ListGrid.filters(form,columns);
         String order = ListGrid.orderBy(columns,sort,"v.vendor_id");
         String like = "%" + (q == null ? "" : q.trim()) + "%";

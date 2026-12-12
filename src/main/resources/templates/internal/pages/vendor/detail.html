@@ -6,7 +6,7 @@
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vendor ' + ${vendor.id})}"></div>
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vendor — ' + ${vendor.name})}"></div>
       <div class="a2k-toolbar">
         <span class="a2k-label">Code:</span>
         <span class="a2k-note" th:text="${vendor.code}">code</span>
@@ -31,7 +31,7 @@
         <table class="a2k-grid">
           <thead>
             <tr>
-              <th>Bill ID</th><th>Invoice #</th><th>Bill date</th>
+              <th>Invoice</th><th>Bill date</th>
               <th>Due date</th><th>Age (days)</th><th>Status</th>
               <th>Total</th><th>Paid</th><th>Balance</th>
             </tr>
@@ -40,8 +40,7 @@
             <tr th:each="b : ${bills}">
               <td class="num"><a class="a2k-link"
                      th:href="@{/ap/bills/{id}(id=${b.id})}"
-                     th:text="${b.id}">1</a></td>
-              <td th:text="${b.invoiceNumber}">inv</td>
+                     th:text="${#strings.isEmpty(b.invoiceNumber) ? 'View bill' : b.invoiceNumber}">Invoice</a></td>
               <td th:text="${b.billDate}">date</td>
               <td th:text="${b.dueDate}">due</td>
               <td class="num" th:text="${b.ageDays}">0</td>
@@ -51,7 +50,7 @@
               <td class="num" th:text="${b.balance}">0.00</td>
             </tr>
             <tr th:if="${#lists.isEmpty(bills)}">
-              <td colspan="9" class="a2k-center">No bills for this vendor.</td>
+              <td colspan="8" class="a2k-center">No bills for this vendor.</td>
             </tr>
           </tbody>
         </table>
@@ -62,20 +61,19 @@
         <table class="a2k-grid">
           <thead>
             <tr>
-              <th>Payment ID</th><th>Paid at</th><th>Method</th>
+              <th>Paid at</th><th>Method</th>
               <th>Reference</th><th>Amount</th>
             </tr>
           </thead>
           <tbody>
             <tr th:each="p : ${payments}">
-              <td class="num" th:text="${p.id}">1</td>
               <td th:text="${p.paidAt}">date</td>
               <td th:text="${p.method}">CHECK</td>
               <td th:text="${p.reference}">ref</td>
               <td class="num" th:text="${p.amount}">0.00</td>
             </tr>
             <tr th:if="${#lists.isEmpty(payments)}">
-              <td colspan="5" class="a2k-center">No payments for this vendor.</td>
+              <td colspan="4" class="a2k-center">No payments for this vendor.</td>
             </tr>
           </tbody>
         </table>

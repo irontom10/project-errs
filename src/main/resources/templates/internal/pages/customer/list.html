@@ -88,10 +88,9 @@
           <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'cl-sort',${form},true)}"></thead>
           <tbody>
             <tr th:each="r : ${rows}" th:data-id="${r.id}">
-              <td class="num"><a class="a2k-link" th:href="@{/customers/{id}(id=${r.id})}" th:text="${r.id}"></a></td>
               <td th:text="${r.first}"></td>
-              <td th:text="${r.last}"></td>
-              <td th:text="${r.company}"></td>
+              <td><a class="a2k-link" th:if="${!#strings.isEmpty(r.last)}" th:href="@{/customers/{id}(id=${r.id})}" th:text="${r.last}"></a></td>
+              <td><a class="a2k-link" th:if="${!#strings.isEmpty(r.company)}" th:href="@{/customers/{id}(id=${r.id})}" th:text="${r.company}"></a></td>
               <td th:text="${r.address}"></td>
               <td th:text="${r.city}"></td>
               <td th:text="${r.region}"></td>
@@ -102,13 +101,13 @@
               <td class="num" th:text="${r.creditLimit}"></td>
               <td class="a2k-center">
                 <form method="post" th:action="@{/customers/{id}/delete(id=${r.id})}" class="cl-delete-form">
-                  <input type="checkbox" class="delbox" th:data-id="${r.id}" th:attr="aria-label=${'Select customer ' + r.id}"/>
+                  <input type="checkbox" class="delbox" th:data-id="${r.id}" th:attr="aria-label=${'Select ' + (#strings.isEmpty(r.company) ? #strings.trim(r.first + ' ' + r.last) : r.company)}"/>
                 </form>
                 <a class="a2k-link" th:href="@{/customers/{id}(id=${r.id})}">Detail</a>
               </td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="13" class="a2k-center">No customers match.</td>
+              <td colspan="12" class="a2k-center">No customers match.</td>
             </tr>
           </tbody>
         </table>

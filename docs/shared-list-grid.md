@@ -20,3 +20,6 @@ dependencies are imported. Search is submitted explicitly, not on every
 keystroke.
 
 Customer and vendor maintenance also use the shared grid, including customer date and credit ranges, vendor balance ranges, and stable sorting. The vendor balance expression is centralized in ApService and now explicitly scopes bills and payments to the served shop; no posted transaction is changed. Existing customer and vendor list API methods remain available.
+
+## User-visible identifiers
+Database primary keys are internal routing, selection and persistence values only. Do not show them as list columns, search fields, headings, labels or editable user inputs. Use business identifiers (part number, work-order number, invoice number, vendor code) or names and contextual descriptions. Keep IDs in links and hidden form values; use the unique internal key as a deterministic SQL tie breaker. Do not replace a surrogate key with a fabricated business identifier. This is a UI convention, not an authorization mechanism.

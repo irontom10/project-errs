@@ -597,11 +597,10 @@
                the WO invoices -->
           <div class="a2k-gridwrap" th:if="${!#lists.isEmpty(woPayments)}">
             <table class="a2k-grid a2k-grid-light">
-              <thead><tr><th>Payment</th><th>Method</th><th>Amount</th>
+              <thead><tr><th>Method</th><th>Amount</th>
                 <th>Received</th><th>Reference</th></tr></thead>
               <tbody>
                 <tr th:each="p : ${woPayments}">
-                  <td class="num" th:text="${p.id}">1</td>
                   <td th:text="${p.method}">m</td>
                   <td class="num"
                       th:text="'$' + ${#numbers.formatDecimal(

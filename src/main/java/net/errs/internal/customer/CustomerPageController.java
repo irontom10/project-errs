@@ -56,10 +56,12 @@ public class CustomerPageController implements NavMenuContributor {
         // Accept old bookmarked sort names, but render only the shared grid contract.
         var filters = new LinkedHashMap<>(form);
         String legacy = filters.get("sort");
+        if ("id:asc".equals(legacy) || "id:desc".equals(legacy)) filters.put("sort","last:asc");
+        if ("id:asc".equals(filters.get("order")) || "id:desc".equals(filters.get("order"))) filters.remove("order");
         if (legacy != null && !legacy.contains(":")) {
             filters.put("sort", switch (legacy) {
                 case "company" -> "company:asc";
-                case "id" -> "id:desc";
+                case "id" -> "last:asc";
                 case "since" -> "since:desc";
                 default -> "last:asc";
             });
@@ -96,7 +98,7 @@ public class CustomerPageController implements NavMenuContributor {
         model.addAttribute("customerSources", List.of(
                 "Newspaper Flyer", "Catalog", "Magazine", "Referral",
                 "Walk-In"));
-        model.addAttribute("title", "Customer " + id);
+        model.addAttribute("title", "Customer");
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
         return "internal/pages/customer/detail";
