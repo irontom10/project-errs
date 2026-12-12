@@ -100,7 +100,7 @@ public class ReportPdfService {
 
             PageState state = new PageState(doc, page, headers, keys, money,
                     widths, tableWidth);
-            int n = Math.max(1, copies);
+            int n = Math.min(5, Math.max(1, copies));
             for (int copy = 0; copy < n; copy++) {
                 if (copy > 0) {
                     // copy boundary: fresh page, title again (no header
@@ -127,6 +127,7 @@ public class ReportPdfService {
             }
 
             state.close();
+            addFooters(doc);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             doc.save(out);
             return out.toByteArray();
@@ -161,17 +162,32 @@ public class ReportPdfService {
         }
     }
 
-    /** PDFDocEncoding escaping for text inside literal strings. */
+    /** PDFBox escapes literal PDF syntax itself. Normalize control
+     * characters that the single-line table renderer cannot display. */
     private static String escape(String text) {
-        StringBuilder sb = new StringBuilder(text.length() + 8);
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            if (ch == '\\' || ch == '(' || ch == ')') {
-                sb.append('\\');
+        return text.replaceAll("[\\p{Cntrl}]", " ");
+    }
+
+    private void addFooters(PDDocument doc) throws IOException {
+        int total = doc.getNumberOfPages();
+        for (int i = 0; i < total; i++) {
+            PDPage p = doc.getPage(i);
+            String label = "Page " + (i + 1) + " of " + total;
+            try (PDPageContentStream footer = new PDPageContentStream(doc, p,
+                    PDPageContentStream.AppendMode.APPEND, true, true)) {
+                float width = p.getMediaBox().getWidth();
+                footer.setLineWidth(LINE_WIDTH);
+                footer.moveTo(MARGIN, 27);
+                footer.lineTo(width - MARGIN, 27);
+                footer.stroke();
+                footer.beginText();
+                footer.setFont(font, META_SIZE);
+                footer.newLineAtOffset(width - MARGIN
+                        - textWidth(font, label, META_SIZE), 16);
+                footer.showText(label);
+                footer.endText();
             }
-            sb.append(ch);
         }
-        return sb.toString();
     }
 
     /** Mutable page/content-stream state for one PDF render. */

@@ -90,10 +90,7 @@ public class ReportPageController implements NavMenuContributor {
         }
         
         // Convert Map<String,String> to Map<String,Object>
-        Map<String, Object> filterMap = new java.util.HashMap<>();
-        if (filters != null) {
-            filterMap.putAll(filters);
-        }
+        Map<String, Object> filterMap = ReportService.reportFilters(filters);
         
         ReportService.ReportParams params = new ReportService.ReportParams(
                 from != null && !from.isBlank() 
@@ -102,7 +99,7 @@ public class ReportPageController implements NavMenuContributor {
                         ? java.time.LocalDate.parse(to) : null,
                 filterMap,
                 page,
-                size,
+                ReportService.interactiveSize(size),
                 "",
                 "asc");
         
@@ -132,10 +129,7 @@ public class ReportPageController implements NavMenuContributor {
         }
         
         // Convert Map<String,String> to Map<String,Object>
-        Map<String, Object> filterMap = new java.util.HashMap<>();
-        if (filters != null) {
-            filterMap.putAll(filters);
-        }
+        Map<String, Object> filterMap = ReportService.reportFilters(filters);
         
         ReportService.ReportParams params = new ReportService.ReportParams(
                 from != null && !from.isBlank() 
@@ -144,11 +138,11 @@ public class ReportPageController implements NavMenuContributor {
                         ? java.time.LocalDate.parse(to) : null,
                 filterMap,
                 0,
-                1000, // maximum supported by ReportParams; truncation is shown
+                ReportService.MAX_EXPORT_ROWS,
                 "",
                 "asc");
         
-        ReportService.ReportResult result = family.execute(params);
+        ReportService.ReportResult result = ReportService.export(family, params);
         
         model.addAttribute("reportId", reportId);
         model.addAttribute("reportName", family.reportName());
