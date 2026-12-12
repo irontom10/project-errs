@@ -76,8 +76,11 @@ public class WorkOrderPageController implements NavMenuContributor {
 
     @GetMapping({"/workorders","/workorders/closed"})
     public String list(@RequestParam Map<String,String> params, jakarta.servlet.http.HttpServletRequest servlet, Model model) {
-        boolean closed = servlet.getServletPath().endsWith("/closed");
-        var request = net.errs.common.web.ListForm.request(params, WorkOrderViewService.LIST_COLUMNS, "number", true);
+        boolean closed = servlet.getRequestURI().endsWith("/closed");
+        var normalized = new java.util.LinkedHashMap<>(params);
+        if (!normalized.containsKey("receivedMin") && normalized.containsKey("from")) normalized.put("receivedMin",normalized.get("from"));
+        if (!normalized.containsKey("receivedMax") && normalized.containsKey("to")) normalized.put("receivedMax",normalized.get("to"));
+        var request = net.errs.common.web.ListForm.request(normalized, WorkOrderViewService.LIST_COLUMNS, "number", true);
         model.addAttribute("mode", closed ? "closed" : "open");
         model.addAttribute("listPath",closed?"/workorders/closed":"/workorders");
         model.addAttribute("listColumns",WorkOrderViewService.LIST_COLUMNS);

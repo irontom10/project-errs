@@ -82,7 +82,7 @@ public class CustomerPageController implements NavMenuContributor {
         model.addAttribute("customerSources", List.of(
                 "Newspaper Flyer", "Catalog", "Magazine", "Referral",
                 "Walk-In"));
-        model.addAttribute("title", "Customer " + id);
+        model.addAttribute("title", "Customer " + (customer.company().isBlank() ? customer.first()+" "+customer.last() : customer.company()));
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
         return "internal/pages/customer/detail";

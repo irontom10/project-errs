@@ -22,9 +22,9 @@
                      th:name="${col.key}" th:value="${listRequest.value(col.key)}" th:attr="aria-label=${'Search ' + col.label}" autocomplete="off"/>
               <div th:if="${col.type == 'date' or col.type == 'number'}" class="errs-range">
                 <input data-filter="1" class="a2k-input errs-filter" th:type="${col.type == 'date' ? 'date' : 'number'}" th:step="${col.type == 'number' ? '0.01' : null}"
-                       th:name="${col.key + 'Min'}" th:value="${listRequest.value(col.key + 'Min')}" th:attr="aria-label=${col.label + ' minimum'}" placeholder="Min"/>
+                       th:id="${'filter-min-' + col.key}" th:name="${col.key + 'Min'}" th:value="${listRequest.value(col.key + 'Min')}" th:attr="aria-label=${col.label + ' minimum'}" placeholder="Min"/>
                 <input data-filter="1" class="a2k-input errs-filter" th:type="${col.type == 'date' ? 'date' : 'number'}" th:step="${col.type == 'number' ? '0.01' : null}"
-                       th:name="${col.key + 'Max'}" th:value="${listRequest.value(col.key + 'Max')}" th:attr="aria-label=${col.label + ' maximum'}" placeholder="Max"/>
+                       th:id="${'filter-max-' + col.key}" th:name="${col.key + 'Max'}" th:value="${listRequest.value(col.key + 'Max')}" th:attr="aria-label=${col.label + ' maximum'}" placeholder="Max"/>
               </div>
             </th>
           </tr>
@@ -46,6 +46,7 @@
       <button type="button" class="a2k-btn" data-page="next" th:disabled="${(listRequest.page + 1) * 50 >= listResult.count}">Next</button>
       <button type="button" class="a2k-btn" data-clear="1">Clear filters</button>
       <button type="button" class="a2k-btn" data-print="1">Print page</button>
+      <button type="button" class="a2k-btn" data-export="1">Export page CSV</button>
     </div>
   </form>
 </section>

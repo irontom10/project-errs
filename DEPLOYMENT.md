@@ -267,3 +267,25 @@ INSERT INTO errs_test_environment VALUES ('DISPOSABLE');
 
 Run engine tests after provisioning and applying all migrations. Never add
 the marker to a live or shared database.
+
+
+### Review and verification
+
+Production first-time setup additionally requires a one-time operator-configured
+`ERRS_SETUP_TOKEN` (choose a high-entropy random value; remove it after setup).
+Development is explicitly loopback-only. Existing restricted users must be
+granted financial action permissions (edit/delete/close/reverse) in addition to
+module read access. Owner access bypasses these grants. The action classifier is
+a preliminary guard; review each financial route, including service-layer calls,
+before relying on it for a production authorization boundary.
+
+The common list form is initially used by Work Orders (open/closed) and Customers.
+CSV/print currently cover the displayed filtered page. Monetary filtering and
+sorting compute the authoritative engine totals for all matching WOs; benchmark
+before enabling this for very large historical result sets. No client-side
+accounting or filtering is introduced.
+
+The branch needs compilation, migration and browser tests on the disposable
+database. Use the existing engine suite and test both app and dev profiles.
+
+Authenticated write requests entering EngineDb.inTx append an actor/operation event in the same transaction. This is an initial transactional audit hook, not complete field-level before/after coverage: direct JDBC writes and non-web clients still need explicit instrumentation. Give the production application INSERT/SELECT but not UPDATE/DELETE privileges on errs_audit_events.

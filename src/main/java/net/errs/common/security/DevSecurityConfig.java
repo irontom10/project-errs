@@ -11,7 +11,11 @@ import org.springframework.security.web.SecurityFilterChain;
 public class DevSecurityConfig {
 
     @Bean
-    SecurityFilterChain devSecurityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain devSecurityFilterChain(HttpSecurity http,
+            @org.springframework.beans.factory.annotation.Value("${server.address:}") String address) throws Exception {
+        if (!java.util.Set.of("127.0.0.1","::1").contains(address)) {
+            throw new IllegalStateException("dev profile requires a loopback server.address");
+        }
         http
                 .headers(headers -> headers
                         .frameOptions(frameOptions -> frameOptions.sameOrigin())

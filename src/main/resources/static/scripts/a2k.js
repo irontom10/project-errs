@@ -105,7 +105,15 @@
     } else if (btn.dataset.clear) {
       f.querySelectorAll('[data-filter],input[name=q]').forEach(function(el){el.value='';});
       f.elements.page.value='0'; submit(f);
-    } else if (btn.dataset.print) window.print();
+     } else if (btn.dataset.print) window.print();
+    else if (btn.dataset.export) {
+      var table=f.querySelector('table'), data=[];
+      function quote(v){v=v.trim(); if(/^[=+@-]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';}
+      data.push(Array.from(table.tHead.rows[0].cells).map(c=>quote(c.innerText.replace(/ [▲▼]$/,''))).join(','));
+      table.querySelectorAll('tbody tr[data-href]').forEach(r=>data.push(Array.from(r.cells).map(c=>quote(c.innerText)).join(',')));
+      var url=URL.createObjectURL(new Blob([data.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+      var a=document.createElement('a');a.href=url;a.download='errs-list.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
   });
   document.addEventListener('dblclick', function(e) {
     var r=e.target.closest('#errs-list tr[data-href]'); if(r) location.href=r.dataset.href;
@@ -120,8 +128,15 @@
   });
   // Retain focus and caret when an HTMX response replaces the filter form.
   var focus;
+  var requests=new WeakMap();
+  document.addEventListener('htmx:beforeRequest',function(e){
+    if(e.detail.elt===form()) requests.set(e.detail.xhr,new URLSearchParams(new FormData(form())).toString());
+  });
   document.addEventListener('htmx:beforeSwap',function(e){
     var el=document.activeElement;
+    if(e.detail.target.id==='errs-list' && form() && requests.has(e.detail.xhr) && requests.get(e.detail.xhr)!==new URLSearchParams(new FormData(form())).toString()) {
+      e.detail.shouldSwap=false; return;
+    }
     if(e.detail.target.id==='errs-list' && el && el.matches('[data-filter]')) {
       focus={name:el.name,start:el.selectionStart,end:el.selectionEnd};
     } else focus=null;

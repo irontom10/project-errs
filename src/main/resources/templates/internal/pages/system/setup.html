@@ -12,6 +12,8 @@
         <p th:if="${param.error}" style="color:#c0392b;">
           Passwords did not match.</p>
         <form method="post" th:action="@{/setup}" class="a2k-fieldrow">
+          <label th:if="${tokenRequired}" class="a2k-label">Setup authorization</label>
+          <input th:if="${tokenRequired}" class="a2k-input" name="setupToken" type="password" required="required"/>
           <label class="a2k-label">User name</label>
           <input class="a2k-input" name="username" autofocus="autofocus"/>
           <label class="a2k-label">Password</label>

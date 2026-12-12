@@ -15,9 +15,8 @@ import org.springframework.stereotype.Component;
 /**
  * Per-user module permissions (legacy tblSec parity, module granularity).
  *
- * <p>Semantics: a user with no rows in shop_user_permissions may access
- * every module (legacy "Owner" semantics); the presence of rows restricts
- * the user to the modules with allowed=1. Baseline routes (home, login,
+ * <p>Semantics: only an explicit owner may access every module; other accounts
+ * require allowed permission rows. Baseline routes (home, login,
  * setup, logout, about, error, static) are always allowed and are never
  * stored here.</p>
  *
@@ -56,10 +55,16 @@ public class UserPermissions {
                 }
             }
         }
+        // Separate financial write rights from view access. Unknown actions
+        // require edit; destructive and posting operations require their own grant.
+        for (String module : List.of("workorders","accounting","ap","inventory","estimates","purchasing")) {
+            keys.add(module);
+            for (String action : List.of("edit","delete","close","reverse")) keys.add(module+"."+action);
+        }
         return List.copyOf(keys);
     }
 
-    /** Allowed module keys for the user; null = unrestricted (no rows).
+    /** Allowed module keys for the user; null = explicit owner.
      *  Rows existing with none allowed = deny-all (empty set). */
     public Set<String> allowedModules(long userId) {
         try (Connection conn = ds.getConnection()) {
@@ -122,6 +127,17 @@ public class UserPermissions {
             }
             return null;
         });
+    }
+
+    public static String actionPermission(String module, String method, String path) {
+        if (List.of("GET","HEAD","OPTIONS").contains(method)
+                || !List.of("workorders","accounting","ap","inventory","estimates","purchasing").contains(module)) return "";
+        String lower = path.toLowerCase(java.util.Locale.ROOT);
+        String operation = "edit";
+        if ("DELETE".equals(method) || lower.matches(".*(/delete|/remove)(/.*)?$")) operation = "delete";
+        else if (lower.matches(".*(/reopen|/reverse|/refund|/void)(/.*)?$")) operation = "reverse";
+        else if (lower.matches(".*(/complete|/reclose|/close|/closing|/payment|/payments|/post)(/.*)?$")) operation = "close";
+        return module+"."+operation;
     }
 
     /**

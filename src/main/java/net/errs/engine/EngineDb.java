@@ -92,6 +92,7 @@ public final class EngineDb {
             if (scope.rollbackOnly) {
                 throw new ErrsException.Invariant("nested transaction failed; rollback required");
             }
+            EngineAudit.append(conn);
             conn.commit();
             return result;
         } catch (SQLException e) {

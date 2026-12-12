@@ -41,7 +41,7 @@ public final class TestEnv {
 
     public static DriverManagerDataSource dataSource() {
         // No remote hosts or other database names, even via system properties.
-        if (!URL.matches("jdbc:mysql://127\\.0\\.0\\.1:33080/errs_db_2(?:\\?[^#;]*)?")) {
+        if (!URL.equals("jdbc:mysql://127.0.0.1:33080/errs_db_2?useSSL=false&allowPublicKeyRetrieval=true")) {
             throw new IllegalStateException("Tests require the disposable local errs_db_2 database");
         }
         DriverManagerDataSource source = new DriverManagerDataSource(URL, USER, PASS);
