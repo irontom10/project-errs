@@ -41,8 +41,6 @@
     </label>
   </div>
   <nav th:fragment="pager(formId,pagination,count)" id="errs-list-pager" class="errs-record-pager errs-list-pager" aria-label="Result pages" aria-live="polite">
-    <span th:text="${count} + ' shown / ' + ${pagination.total} + ' matching'"></span>
-    <span th:text="'Page ' + ${pagination.page} + ' of ' + ${pagination.pages() == 0 ? 1 : pagination.pages()}"></span>
     <button class="a2k-btn" type="submit" th:form="${formId}" name="page" value="1" th:disabled="${pagination.page <= 1}">First</button>
     <button class="a2k-btn" type="submit" th:form="${formId}" name="page" th:value="${pagination.page - 1}" th:disabled="${pagination.page <= 1}">Prev</button>
     <button th:each="n : ${#numbers.sequence(pagination.page > 2 ? pagination.page - 2 : 1, pagination.pages() > pagination.page + 2 ? pagination.page + 2 : (pagination.pages() == 0 ? 1 : pagination.pages()))}"

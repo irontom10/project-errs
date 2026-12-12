@@ -21,4 +21,24 @@
       </span>
     </div>
   </div>
+  <div class="errs-account">
+    <button type="button" class="errs-account-trigger" aria-label="Account menu"
+            title="Account menu" aria-expanded="false" aria-controls="errs-account-tray">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="10"/>
+        <circle cx="12" cy="9" r="3"/>
+        <path d="M5.5 19c.8-3 3.1-4.5 6.5-4.5s5.7 1.5 6.5 4.5"/>
+      </svg>
+    </button>
+    <div id="errs-account-tray" class="a2k-dropdown errs-account-tray" aria-label="Account">
+      <div class="errs-account-heading">Appearance</div>
+      <button type="button" data-errs-theme-choice="native" aria-pressed="false">ERRS</button>
+      <button type="button" data-errs-theme-choice="legacy" aria-pressed="false">Legacy</button>
+      <div class="sep" aria-hidden="true"></div>
+      <form th:action="@{/logout}" method="post">
+        <button type="submit">Log out</button>
+      </form>
+    </div>
+  </div>
 </div>

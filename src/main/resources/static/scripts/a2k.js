@@ -36,7 +36,8 @@
     dd.style.left = '4px';
     dd.style.top = '4px';
     var width = dd.getBoundingClientRect().width;
-    dd.style.left = Math.max(4, Math.min(rect.left, viewportWidth - width - 4)) + 'px';
+    var anchor = btn.classList.contains('errs-account-trigger') ? rect.right - width : rect.left;
+    dd.style.left = Math.max(4, Math.min(anchor, viewportWidth - width - 4)) + 'px';
     var below = viewportHeight - rect.bottom - 4;
     var above = rect.top - 4;
     var natural = dd.scrollHeight + 2;
@@ -55,8 +56,8 @@
   document.addEventListener('errs:themechange', function () { closeMenus(); });
 
   document.addEventListener('click', function (ev) {
-    var btn = ev.target.closest('.a2k-menubar button');
-    if (btn && !btn.closest('.errs-theme-switch')) {
+    var btn = ev.target.closest('.a2k-menubar > div > button');
+    if (btn) {
       var wasOpen = btn.classList.contains('open');
       closeMenus(btn);
       var dd = btn.parentElement.querySelector('.a2k-dropdown');
@@ -83,7 +84,9 @@
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
+      var account = document.querySelector('.errs-account-trigger.open');
       closeMenus();
+      if (account) account.focus();
       var open = document.querySelectorAll('.a2k-dialog-backdrop');
       // only close dialogs explicitly marked closable
       open.forEach(function (d) {

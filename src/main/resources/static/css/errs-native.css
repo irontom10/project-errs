@@ -59,11 +59,25 @@ html[data-errs-theme="native"] .a2k-statusbar.status-error { border-color:#f8717
 html[data-errs-theme="native"] .a2k-print { background:#fff; color:#111; color-scheme:light; }
 @media print {
   html[data-errs-theme="native"],html[data-errs-theme="native"] body { background:white!important; color:black!important; color-scheme:light; }
-  html[data-errs-theme="native"] .a2k-menubar,html[data-errs-theme="native"] .a2k-statusbar,html[data-errs-theme="native"] .a2k-titlebar,.errs-theme-switch { display:none!important; }
+  html[data-errs-theme="native"] .a2k-menubar,html[data-errs-theme="native"] .a2k-statusbar,html[data-errs-theme="native"] .a2k-titlebar,.errs-account { display:none!important; }
   html[data-errs-theme="native"] .a2k-window { border:0; box-shadow:none; }
 }
-.errs-theme-switch { margin-left:auto; flex:0 0 auto; }
-.errs-theme-switch button { cursor:pointer; }
+.errs-account { margin-left:auto; flex:0 0 auto; position:relative; }
+.a2k-menubar .errs-account-trigger { display:flex; align-items:center; justify-content:center; cursor:pointer; }
+.errs-account .errs-account-tray { left:auto; right:0; min-width:190px; padding:4px; }
+.errs-account-heading { padding:5px 12px; font-weight:bold; }
+.errs-account-tray form { margin:0; }
+.a2k-menubar .errs-account-tray button {
+  display:block; width:100%; text-align:left; padding:5px 12px; cursor:pointer;
+}
+.a2k-menubar .errs-account-tray button[data-errs-theme-choice]::after {
+  content:""; float:right; margin-left:20px; min-width:1em;
+}
+.a2k-menubar .errs-account-tray button[aria-pressed="true"]::after { content:"✓"; }
+html[data-errs-theme="native"] .a2k-menubar .errs-account-tray {
+  min-width:min(200px, calc(100vw - 8px));
+}
+html[data-errs-theme="native"] .errs-account-heading { color:#e5e7eb; }
 
 /* Native navigation: one scrollable row; dropdowns are positioned against
  * the viewport by a2k.js and are not clipped by the scrolling strip. */

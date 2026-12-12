@@ -9,39 +9,31 @@
     try { if (localStorage.getItem(key) === 'native') mode = 'native'; } catch (_) {}
     root.setAttribute('data-errs-theme', mode);
 
-    function mount() {
-        var nav = document.querySelector('.a2k-menubar');
-        if (!nav) return;
-        var group = nav.querySelector('[data-errs-theme-control]');
-        document.querySelectorAll('.errs-theme-switch').forEach(function (old) {
-            if (old !== group) old.remove();
+    function refresh() {
+        document.querySelectorAll('[data-errs-theme-choice]').forEach(function (button) {
+            button.setAttribute('aria-pressed', String(button.dataset.errsThemeChoice === mode));
         });
-        if (group) return;
-        group = document.createElement('div');
-        group.className = 'errs-theme-switch';
-        group.setAttribute('data-errs-theme-control', '');
-        var button = document.createElement('button');
-        button.type = 'button';
-        function refresh() {
-            button.textContent = mode === 'native' ? 'Theme: ERRS' : 'Theme: Legacy';
-            button.setAttribute('aria-pressed', mode === 'native' ? 'true' : 'false');
-        }
-        button.addEventListener('click', function () {
-            mode = mode === 'native' ? 'legacy' : 'native';
-            root.setAttribute('data-errs-theme', mode);
-            try { localStorage.setItem(key, mode); } catch (_) {}
-            refresh();
-            document.dispatchEvent(new Event('errs:themechange'));
-        });
-        refresh();
-        group.appendChild(button);
-        nav.appendChild(group);
     }
 
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-errs-theme-choice]');
+        if (!button) return;
+        var next = button.dataset.errsThemeChoice;
+        if (next !== 'native' && next !== 'legacy') return;
+        mode = next;
+        root.setAttribute('data-errs-theme', mode);
+        try { localStorage.setItem(key, mode); } catch (_) {}
+        refresh();
+        var trigger = button.closest('.errs-account').querySelector('.errs-account-trigger');
+        if (trigger) trigger.focus();
+        document.dispatchEvent(new Event('errs:themechange'));
+    });
+
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', mount, {once:true});
+        document.addEventListener('DOMContentLoaded', refresh, {once:true});
     } else {
-        mount();
+        refresh();
     }
-    document.addEventListener('htmx:afterSwap', mount);
+    document.addEventListener('htmx:afterSwap', refresh);
+    document.addEventListener('htmx:historyRestore', refresh);
 }());
