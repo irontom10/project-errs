@@ -21,8 +21,7 @@ html[data-errs-theme="native"] .a2k-menubar button:hover,html[data-errs-theme="n
 html[data-errs-theme="native"] .a2k-dropdown { background:#1f2937; border:1px solid #ffd700; box-shadow:3px 3px 0 #111827; }
 html[data-errs-theme="native"] .a2k-dropdown a { color:#ffd700; padding:7px 14px; }
 html[data-errs-theme="native"] .a2k-dropdown a:hover { color:#111827; background:#ffd700; }
-html[data-errs-theme="native"] .a2k-titlebar { color:#ffd700; padding:7px 9px; border-bottom:1px solid #ffd700; font-size:13px; }
-html[data-errs-theme="native"] .a2k-titlebar button { background:#374151; color:#e5e7eb; border:1px solid #64748b; padding:3px 6px; }
+html[data-errs-theme="native"] .a2k-titlebar { color:#ffd700; border-bottom-color:#596579; }
 html[data-errs-theme="native"] .a2k-toolbar,html[data-errs-theme="native"] .a2k-dialog-head { padding:6px 8px; border-bottom:1px solid #ffd700; }
 html[data-errs-theme="native"] .a2k-toolbar .a2k-label,html[data-errs-theme="native"] .a2k-toolbar .a2k-toolbtn { color:#ffd700; }
 html[data-errs-theme="native"] .a2k-btn,html[data-errs-theme="native"] .a2k-toolbtn { background:#1f2937; color:#ffd700; border:1px solid #bda523; padding:5px 9px; text-decoration:none; cursor:pointer; }

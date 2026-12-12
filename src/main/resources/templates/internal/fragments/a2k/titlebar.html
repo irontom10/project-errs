@@ -1,9 +1,1 @@
-<div class="a2k-titlebar" th:fragment="tb(title)">
-  <span><span class="a2k-titleicon"></span>
-    <span th:text="${title}">Window</span></span>
-  <span class="a2k-titlebtns">
-    <button type="button" tabindex="-1">_</button>
-    <button type="button" tabindex="-1">&#9633;</button>
-    <button type="button" tabindex="-1" class="close">&#215;</button>
-  </span>
-</div>
+<h1 class="a2k-titlebar" th:fragment="tb(title)" th:text="${title}">Page title</h1>

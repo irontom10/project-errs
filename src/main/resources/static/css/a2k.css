@@ -46,48 +46,22 @@ html, body {
 
 .a2k-window {
   background: var(--a2k-body);
-  border: 2px outset var(--a2k-chrome-light);
-  box-shadow: 1px 1px 0 var(--a2k-chrome-dark);
-}
-
-.a2k-titlebar {
-  background: var(--a2k-titlebar);
-  color: var(--a2k-black);
-  font-weight: bold;
-  font-size: 12px;
-  padding: 2px 6px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  user-select: none;
-}
-/* inactive-window variant (form window behind a modal dialog) */
-.a2k-titlebar.inactive { background: var(--a2k-titlebar-inactive); }
-
-/* small form icon at the left of the title bar (legacy window glyph) */
-.a2k-titleicon {
-  display: inline-block;
-  width: 14px;
-  height: 11px;
-  background: var(--a2k-white);
   border: 1px solid var(--a2k-chrome-dark);
-  border-top: 3px solid var(--a2k-titlebar);
-  vertical-align: -2px;
+  box-shadow: none;
 }
 
-.a2k-titlebar .a2k-titlebtns { display: flex; gap: 2px; }
-.a2k-titlebar button {
-  background: #dcdcdc;
-  border: 1px outset var(--a2k-chrome-light);
+/* Page title, not a simulated operating-system window caption. */
+.a2k-titlebar {
+  margin: 0;
+  background: var(--a2k-body);
   color: var(--a2k-black);
-  font-size: 10px;
-  line-height: 10px;
-  padding: 0 4px;
-  cursor: default;
+  font-size: 15px;
+  font-weight: bold;
+  line-height: 1.4;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--a2k-chrome-dark);
+  overflow-wrap: anywhere;
 }
-/* legacy caption buttons are uniform silver (sampled #dcdcdc,
-   vm/shots/custsearch.png close button) */
-.a2k-titlebar button.close { background: #dcdcdc; color: var(--a2k-black); }
 
 .a2k-menubar {
   background: var(--a2k-menubar);
