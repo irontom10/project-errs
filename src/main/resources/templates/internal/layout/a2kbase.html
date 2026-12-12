@@ -13,5 +13,9 @@
   <title th:text="${title}">ERRS</title>
   <link rel="stylesheet" th:href="@{/css/a2k.css}"/>
   <script th:src="@{/scripts/htmx.min.js}"></script>
+  <meta name="csrf-token" th:if="${_csrf != null}" th:content="${_csrf.token}"/>
+  <meta name="csrf-header" th:if="${_csrf != null}" th:content="${_csrf.headerName}"/>
+  <meta name="csrf-param" th:if="${_csrf != null}" th:content="${_csrf.parameterName}"/>
+  <script th:src="@{/scripts/htmx-ext-preload@2.1.2.js}"></script>
   <script th:src="@{/scripts/a2k.js}"></script>
 </head>

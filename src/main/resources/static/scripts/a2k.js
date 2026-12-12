@@ -82,3 +82,68 @@
     window.a2k.setStatus(msg);
   });
 })();
+/* Shared list behavior. All filters, sorting and pagination execute server-side. */
+(function () {
+  'use strict';
+  function form() { return document.getElementById('errs-list-filter'); }
+  function submit(f) { f.requestSubmit(); }
+  document.addEventListener('input', function(e) {
+    if (e.target.matches('#errs-list-filter [data-filter]')) form().elements.page.value = '0';
+  });
+  document.addEventListener('change', function(e) {
+    if (e.target.matches('#errs-list-filter [data-filter]')) form().elements.page.value = '0';
+  });
+  document.addEventListener('click', function(e) {
+    var btn=e.target.closest('#errs-list button');
+    if (!btn) return;
+    var f=form();
+    if (btn.dataset.sort) {
+      f.elements.dir.value = f.elements.sort.value === btn.dataset.sort && f.elements.dir.value === 'asc' ? 'desc' : 'asc';
+      f.elements.sort.value = btn.dataset.sort; f.elements.page.value='0'; submit(f);
+    } else if (btn.dataset.page) {
+      f.elements.page.value=String(Math.max(0,Number(f.elements.page.value)+(btn.dataset.page==='next'?1:-1))); submit(f);
+    } else if (btn.dataset.clear) {
+      f.querySelectorAll('[data-filter],input[name=q]').forEach(function(el){el.value='';});
+      f.elements.page.value='0'; submit(f);
+    } else if (btn.dataset.print) window.print();
+  });
+  document.addEventListener('dblclick', function(e) {
+    var r=e.target.closest('#errs-list tr[data-href]'); if(r) location.href=r.dataset.href;
+  });
+  document.addEventListener('keydown', function(e) {
+    var r=e.target.closest('#errs-list tr[data-href]'); if(!r) return;
+    if(e.key==='Enter') {e.preventDefault();location.href=r.dataset.href;}
+    if(e.key==='ArrowDown'||e.key==='ArrowUp') {
+      var next=e.key==='ArrowDown'?r.nextElementSibling:r.previousElementSibling;
+      if(next && next.dataset.href) {e.preventDefault();next.focus();next.click();}
+    }
+  });
+  // Retain focus and caret when an HTMX response replaces the filter form.
+  var focus;
+  document.addEventListener('htmx:beforeSwap',function(e){
+    var el=document.activeElement;
+    if(e.detail.target.id==='errs-list' && el && el.matches('[data-filter]')) {
+      focus={name:el.name,start:el.selectionStart,end:el.selectionEnd};
+    } else focus=null;
+  });
+  document.addEventListener('htmx:afterSwap',function(){
+    if(focus && form()) {var el=form().elements.namedItem(focus.name);
+      if(el){el.focus();if(focus.start!==null && el.setSelectionRange) try{el.setSelectionRange(focus.start,focus.end);}catch(ignored){}}
+      focus=null;
+    }
+  });
+  // CSRF for legacy literal-action forms and HTMX writes; never disable it in app profile.
+  function csrf() {
+    var token=document.querySelector('meta[name=csrf-token]');
+    return token?{token:token.content,header:document.querySelector('meta[name=csrf-header]').content,param:document.querySelector('meta[name=csrf-param]').content}:null;
+  }
+  document.addEventListener('submit',function(e){
+    var t=csrf(),f=e.target;
+    if(t && f.method.toLowerCase()==='post' && !f.elements.namedItem(t.param) && new URL(f.action,location.href).origin===location.origin){
+      var input=document.createElement('input');input.type='hidden';input.name=t.param;input.value=t.token;f.appendChild(input);
+    }
+  },true);
+  document.addEventListener('htmx:configRequest',function(e){
+    var t=csrf();if(t && !['get','head','options'].includes(e.detail.verb.toLowerCase()))e.detail.headers[t.header]=t.token;
+  });
+})();

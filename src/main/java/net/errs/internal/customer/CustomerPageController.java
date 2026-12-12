@@ -49,22 +49,19 @@ public class CustomerPageController implements NavMenuContributor {
     }
 
     @GetMapping("/customers")
-    public String list(@RequestParam(required = false) String q,
-                       @RequestParam(required = false) String sort,
-                       @RequestParam(defaultValue = "0") int page,
-                       Model model) {
-        int size = 25;
-        String s = sort == null || sort.isBlank() ? "lastName" : sort;
-        model.addAttribute("rows", customers.list(q, s, page, size));
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("sort", s);
-        model.addAttribute("page", page);
-        long total = customers.count(q);
-        model.addAttribute("pages", (total + size - 1) / size);
-        model.addAttribute("title", "Customer Maintenance");
-        model.addAttribute("userId", "dev");
-        model.addAttribute("shopName", "ERRS");
-        return "internal/pages/customer/list";
+    public String list(@RequestParam Map<String,String> params, jakarta.servlet.http.HttpServletRequest servlet, Model model) {
+        var normalized = new java.util.LinkedHashMap<>(params);
+        if (List.of("lastName","id","since").contains(normalized.getOrDefault("sort",""))) normalized.put("sort","customer");
+        var request = net.errs.common.web.ListForm.request(normalized,CustomerService.LIST_COLUMNS,"customer",false);
+        model.addAttribute("listPath","/customers");
+        model.addAttribute("listColumns",CustomerService.LIST_COLUMNS);
+        model.addAttribute("listRequest",request);
+        model.addAttribute("listResult",customers.grid(request));
+        model.addAttribute("title","Customer Maintenance");
+        return "true".equals(servlet.getHeader("HX-Request"))
+                && "errs-list".equals(servlet.getHeader("HX-Target"))
+                && !"true".equals(servlet.getHeader("HX-History-Restore-Request"))
+                ? "internal/fragments/table/table :: listForm" : "internal/pages/customer/list";
     }
 
     @GetMapping("/customers/{id}")
