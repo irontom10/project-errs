@@ -155,16 +155,21 @@ public final class ApService {
     public PaymentResult payBills(long vendorId, BigDecimal amount,
                                   String method, LocalDateTime paidAt,
                                   String reference, List<Allocation> allocations) {
-        if (amount == null || amount.signum() <= 0) {
+        if (amount == null || Money.round2(amount).signum() <= 0) {
             throw new ErrsException.Validation("payment amount must be > 0");
         }
         if (allocations == null || allocations.isEmpty()) {
             throw new ErrsException.Validation(
                     "payment requires at least one bill allocation");
         }
-        BigDecimal allocSum = allocations.stream()
-                .map(a -> Money.round2(a.amount())).reduce(BigDecimal.ZERO,
-                        BigDecimal::add);
+        BigDecimal allocSum = BigDecimal.ZERO;
+        for (Allocation allocation : allocations) {
+            if (allocation == null || allocation.amount() == null
+                    || Money.round2(allocation.amount()).signum() <= 0) {
+                throw new ErrsException.Validation("allocation amount must be > 0");
+            }
+            allocSum = allocSum.add(Money.round2(allocation.amount()));
+        }
         if (allocSum.compareTo(Money.round2(amount)) != 0) {
             throw new ErrsException.Validation(
                     "allocations sum " + allocSum + " != payment " + amount);
@@ -216,8 +221,8 @@ public final class ApService {
                               Allocation a) throws SQLException {
         var bill = EngineDb.queryRow(conn,
                 "SELECT vendor_bill_id, vendor_id, status, total_amount"
-                + " FROM vendor_bills WHERE vendor_bill_id = ? FOR UPDATE",
-                a.vendorBillId());
+                + " FROM vendor_bills WHERE shop_id = ? AND vendor_bill_id = ? FOR UPDATE",
+                shopId, a.vendorBillId());
         if (bill == null) {
             throw new ErrsException.Validation(
                     "unknown vendor bill " + a.vendorBillId());
@@ -233,10 +238,12 @@ public final class ApService {
                     + status + ")");
         }
         BigDecimal total = (BigDecimal) bill.get("total_amount");
-        BigDecimal already = EngineDb.querySingle(conn,
-                "SELECT COALESCE(SUM(amount), 0) FROM vendor_payment_allocations"
-                + " WHERE vendor_bill_id = ?", rs -> rs.getBigDecimal(1),
-                a.vendorBillId());
+        // The duplicate check may have established an older REPEATABLE READ
+        // snapshot. Read current allocations after locking the parent row.
+        BigDecimal already = EngineDb.queryList(conn,
+                "SELECT amount FROM vendor_payment_allocations"
+                + " WHERE vendor_bill_id = ? FOR UPDATE", rs -> rs.getBigDecimal(1),
+                a.vendorBillId()).stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal ceiling = total.subtract(Money.nz(already));
         if (Money.round2(a.amount()).compareTo(ceiling) > 0) {
             throw new ErrsException.Invariant(

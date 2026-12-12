@@ -75,16 +75,21 @@ public final class ArService {
                                      String method, LocalDateTime receivedAt,
                                      String reference,
                                      List<Allocation> allocations) {
-        if (amount == null || amount.signum() <= 0) {
+        if (amount == null || Money.round2(amount).signum() <= 0) {
             throw new ErrsException.Validation("payment amount must be > 0");
         }
         if (allocations == null || allocations.isEmpty()) {
             throw new ErrsException.Validation(
                     "payment requires at least one invoice allocation");
         }
-        BigDecimal allocSum = allocations.stream()
-                .map(a -> Money.round2(a.amount())).reduce(BigDecimal.ZERO,
-                        BigDecimal::add);
+        BigDecimal allocSum = BigDecimal.ZERO;
+        for (Allocation allocation : allocations) {
+            if (allocation == null || allocation.amount() == null
+                    || Money.round2(allocation.amount()).signum() <= 0) {
+                throw new ErrsException.Validation("allocation amount must be > 0");
+            }
+            allocSum = allocSum.add(Money.round2(allocation.amount()));
+        }
         if (allocSum.compareTo(Money.round2(amount)) != 0) {
             throw new ErrsException.Validation(
                     "allocations sum " + allocSum + " != payment " + amount
@@ -140,7 +145,8 @@ public final class ArService {
                              Allocation a) throws SQLException {
         var inv = EngineDb.queryRow(conn,
                 "SELECT invoice_id, customer_id, status, total_amount"
-                + " FROM invoices WHERE invoice_id = ? FOR UPDATE", a.invoiceId());
+                + " FROM invoices WHERE shop_id = ? AND invoice_id = ? FOR UPDATE",
+                shopId, a.invoiceId());
         if (inv == null) {
             throw new ErrsException.Validation(
                     "unknown invoice " + a.invoiceId());
@@ -156,10 +162,12 @@ public final class ArService {
                     + status + ")");
         }
         BigDecimal total = (BigDecimal) inv.get("total_amount");
-        BigDecimal already = EngineDb.querySingle(conn,
-                "SELECT COALESCE(SUM(amount), 0) FROM customer_payment_allocations"
-                + " WHERE invoice_id = ?", rs -> rs.getBigDecimal(1),
-                a.invoiceId());
+        // The duplicate check may have established an older REPEATABLE READ
+        // snapshot. Read current allocations after locking the parent row.
+        BigDecimal already = EngineDb.queryList(conn,
+                "SELECT amount FROM customer_payment_allocations"
+                + " WHERE invoice_id = ? FOR UPDATE", rs -> rs.getBigDecimal(1),
+                a.invoiceId()).stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal ceiling = total.subtract(Money.nz(already));
         if (Money.round2(a.amount()).compareTo(ceiling) > 0) {
             throw new ErrsException.Invariant(
@@ -184,12 +192,12 @@ public final class ArService {
         try {
             BigDecimal charges = EngineDb.querySingle(conn,
                     "SELECT COALESCE(SUM(total_amount), 0) FROM invoices"
-                    + " WHERE customer_id = ? AND status IN ('issued','paid')",
-                    rs -> rs.getBigDecimal(1), customerId);
+                    + " WHERE shop_id = ? AND customer_id = ? AND status IN ('issued','paid')",
+                    rs -> rs.getBigDecimal(1), shopId, customerId);
             BigDecimal payments = EngineDb.querySingle(conn,
                     "SELECT COALESCE(SUM(cp.amount), 0)"
-                    + " FROM customer_payments cp WHERE cp.customer_id = ?",
-                    rs -> rs.getBigDecimal(1), customerId);
+                    + " FROM customer_payments cp WHERE cp.shop_id = ? AND cp.customer_id = ?",
+                    rs -> rs.getBigDecimal(1), shopId, customerId);
             return Money.nz(charges).subtract(Money.nz(payments));
         } catch (Exception e) {
             throw new ErrsException.Invariant("balance query failed", e);
