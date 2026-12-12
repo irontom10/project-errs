@@ -10,7 +10,7 @@
 
       <!-- legacy frmPartsSearch toolbar (vm/shots/partsearch.png) -->
       <div class="a2k-toolbar" style="gap:2px;">
-        <button type="button" class="a2k-tbbtn" id="ps-detail">
+        <button type="button" class="a2k-tbbtn" id="ps-detail" disabled>
           <svg viewBox="0 0 24 24" width="20" height="20"><text x="12" y="19" font-size="18" font-weight="bold" fill="#e8c33d" text-anchor="middle">?</text></svg>
           <span class="cap">Part<br> Detail</span>
         </button>
@@ -20,7 +20,7 @@
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="6" width="18" height="12" fill="#fff" stroke="#888"/><path d="M6 6 V18 M9 6 V18 M13 6 V18 M17 6 V18" stroke="#000" stroke-width="2"/></svg>
           <span class="cap">Search<br> Mighty Catalog</span>
         </span>
-        <button type="button" class="a2k-tbbtn" id="ps-continue">
+        <button type="button" class="a2k-tbbtn" id="ps-continue" disabled>
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="14" width="16" height="6" fill="#c0c0c0" stroke="#666"/><path d="M8 12 L12 4 L16 12 Z" fill="#c0c0c0" stroke="#666"/></svg>
           <span class="cap">Continue</span>
         </button>
@@ -191,8 +191,16 @@
     return '$' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
   var sel = null;
+  var det = document.getElementById('ps-detail');
+  var cont = document.getElementById('ps-continue');
+  function refreshActions() {
+    var disabled = !sel || !sel.isConnected;
+    if (det) det.disabled = disabled;
+    if (cont) cont.disabled = disabled;
+  }
   function fill(row) {
     sel = row;
+    refreshActions();
     var d = row.dataset;
     document.getElementById('pd-num').value = d.num || '';
     document.getElementById('pd-desc').value = d.desc || '';
@@ -217,7 +225,6 @@
   if (grid) grid.addEventListener('click', function (ev) {
     var tr = ev.target.closest('tbody tr[data-id]');
     if (!tr) return;
-    if (ev.target.closest('button, a, input, select, form')) return;
     grid.querySelectorAll('tbody tr').forEach(function (r) {
       r.classList.remove('sel');
     });
@@ -226,6 +233,7 @@
   });
   document.addEventListener('errs:list-updated', function () {
     sel = null;
+    refreshActions();
     document.querySelectorAll('.part-selected-detail input, .part-selected-detail textarea')
       .forEach(function (field) { field.value = ''; });
   });
@@ -233,10 +241,9 @@
     if (!sel || !sel.isConnected) return;
     location.href = '/parts/' + sel.getAttribute('data-id');
   }
-  var det = document.getElementById('ps-detail');
   if (det) det.addEventListener('click', goDetail);
-  var cont = document.getElementById('ps-continue');
   if (cont) cont.addEventListener('click', goDetail);
+  refreshActions();
 })();
 </script>
 </body>
