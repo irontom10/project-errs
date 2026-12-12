@@ -27,6 +27,38 @@ class EnginePricingTest {
                         PricingService.parseMatrix("0,20"))));
     }
 
+    @Test void vendorNormalizesCostBeforeRetailMarkup() {
+        var imperial = PricingService.parseMatrix("0,100");
+        var retail = java.util.List.of(PricingService.parseMatrix("0,30"),
+                PricingService.parseMatrix("0,10"));
+        assertEquals(new BigDecimal("21.00"), PricingService.vendorAdjustedPrice(
+                new BigDecimal("7.50"), imperial, retail));
+        assertEquals(new BigDecimal("21.00"), PricingService.vendorAdjustedPrice(
+                new BigDecimal("15"), java.util.List.of(), retail));
+        assertEquals(new BigDecimal("15.00"), PricingService.vendorAdjustedPrice(
+                new BigDecimal("7.50"), imperial, java.util.List.of()));
+        var tiered = java.util.List.of(PricingService.parseMatrix("0,100\n10,40"));
+        // Retail tier selection uses normalized cost, not the raw vendor cost.
+        assertEquals(new BigDecimal("21.00"), PricingService.vendorAdjustedPrice(
+                new BigDecimal("7.50"), imperial, tiered));
+        // Do not round the intermediate vendor basis to cents.
+        assertEquals(new BigDecimal("2.01"), PricingService.vendorAdjustedPrice(
+                BigDecimal.ONE, PricingService.parseMatrix("0,0.4"),
+                java.util.List.of(PricingService.parseMatrix("0,100"))));
+    }
+
+    @Test void stagedPricesAreMonotoneAcrossVendorAndRetailThresholds() {
+        var vendor = PricingService.parseMatrix("0,100\n50,40\n100,20");
+        var retail = java.util.List.of(PricingService.parseMatrix("0,60\n75,30"),
+                PricingService.parseMatrix("0,30\n125,10"));
+        BigDecimal previous = BigDecimal.ZERO;
+        for (int i=0; i<=30000; i++) {
+            var price = PricingService.vendorAdjustedPrice(BigDecimal.valueOf(i,2), vendor, retail);
+            assertTrue(price.compareTo(previous)>=0, "cost cents " + i);
+            previous = price;
+        }
+    }
+
     @Test void combinedFloorUsesMergedThresholdsNotIndividualFloors() {
         var a = PricingService.parseMatrix("0,100\n100,0");
         var b = PricingService.parseMatrix("0,0\n100,50\n150,0");

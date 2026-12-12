@@ -39,16 +39,17 @@ class EnginePricingPersistenceTest {
         p.saveMatrix("B","category",category,tier("30"));
         amount("150",p.part(customer,part,vendor,n("100")).price());
         p.saveMatrix("B","vendor",vendor,tier("40"));
-        amount("190",p.part(customer,part,vendor,n("100")).price());
+        amount("210",p.part(customer,part,vendor,n("100")).price());
         p.saveMatrix("B","customer",customer,tier("50"));
         var stacked = p.part(customer,part,vendor,n("100"));
-        amount("240", stacked.price());
-        assertEquals("markup: level + category " + category + " + vendor " + vendor
+        amount("280", stacked.price());
+        amount("100", stacked.cost());
+        assertEquals("vendor basis 140; markup: level + category " + category
                 + " + customer " + customer, stacked.source());
         p.saveLevel("B","fixed",null);
-        amount("220",p.part(customer,part,vendor,n("100")).price());
+        amount("252",p.part(customer,part,vendor,n("100")).price());
         p.saveMatrix("B","customer",customer,List.of());
-        amount("170",p.part(customer,part,vendor,n("100")).price());
+        amount("182",p.part(customer,part,vendor,n("100")).price());
         p.saveMatrix("B","customer",customer,tier("50"));
         p.saveLevel("B","markup",null);
         String number = e.readTx(c -> EngineDb.querySingle(c,

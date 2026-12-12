@@ -52,6 +52,23 @@ public final class PricingService {
         bounded(cost, "cost");
         if (matrices.isEmpty())
             throw new ErrsException.Validation("At least one markup matrix required");
+        return Money.round2(markupExact(cost, matrices));
+    }
+
+    /** Vendor normalization precedes the additive retail markup stage.
+     * Retain full decimal precision between stages; only round the sale. */
+    public static BigDecimal vendorAdjustedPrice(BigDecimal cost, List<Tier> vendor,
+                                                  List<List<Tier>> retail) {
+        return Money.round2(markupExact(vendorBasis(cost, vendor), retail));
+    }
+
+    public static BigDecimal vendorBasis(BigDecimal cost, List<Tier> vendor) {
+        bounded(cost, "cost");
+        return vendor.isEmpty() ? cost : markupExact(cost, List.of(vendor));
+    }
+
+    private static BigDecimal markupExact(BigDecimal cost, List<List<Tier>> matrices) {
+        if (matrices.isEmpty()) return cost;
         var thresholds = new java.util.TreeSet<BigDecimal>();
         for (var matrix : matrices) {
             validateTiers(matrix);
@@ -73,7 +90,7 @@ public final class PricingService {
             }
             multiplier = BigDecimal.ONE.add(total.movePointLeft(2));
         }
-        return Money.round2(cost.multiply(multiplier).max(floor));
+        return cost.multiply(multiplier).max(floor);
     }
 
     public static void validateTiers(List<Tier> tiers) {
@@ -344,21 +361,22 @@ public final class PricingService {
                     sources.add("category " + category);
                 }
             }
-            if (vendor != null) {
-                var tiers = matrix(c, lv, "vendor", vendor);
-                if (!tiers.isEmpty()) {
-                    matrices.add(tiers);
-                    sources.add("vendor " + vendor);
-                }
-            }
+            List<Tier> vendorTiers = vendor == null ? List.of()
+                    : matrix(c, lv, "vendor", vendor);
             var customerTiers = matrix(c, lv, "customer", customerId);
             if (!customerTiers.isEmpty()) {
                 matrices.add(customerTiers);
                 sources.add("customer " + customerId);
             }
-            if (!matrices.isEmpty())
-                return new Quote(stackedMarkup(cost, matrices), cost, vendor, lv,
-                        "markup: " + String.join(" + ", sources));
+            if (!matrices.isEmpty() || !vendorTiers.isEmpty()) {
+                BigDecimal basis = vendorBasis(cost, vendorTiers);
+                String source = vendorTiers.isEmpty() ? "" :
+                        "vendor basis " + basis.stripTrailingZeros().toPlainString() + "; ";
+                source += matrices.isEmpty() ? "no retail markup"
+                        : "markup: " + String.join(" + ", sources);
+                return new Quote(vendorAdjustedPrice(cost, vendorTiers, matrices),
+                        cost, vendor, lv, source);
+            }
             // Fixed retail is the fallback only when no active matrix applies.
             BigDecimal fixed = EngineDb.querySingle(c, "SELECT pp.unit_price FROM part_prices pp"
                     + " JOIN price_levels pl ON pl.price_level_id = pp.price_level_id"

@@ -9,7 +9,7 @@
 <p th:unless="${installed}" role="alert">Apply pricing migration 012 before configuring rates.</p>
 <p th:if="${param.saved != null}" role="status">Pricing settings saved. Existing line prices are unchanged.</p>
 <section th:if="${installed}">
-<p>Manual and contracted prices override automatic pricing. Applicable level, category, vendor and customer markup percentages add together on the original acquisition cost (not compounded). Fixed retail is used only when no active matrix applies; the level matrix is active only in markup mode.</p>
+<p>Manual and contracted prices override automatic pricing. The vendor matrix first adjusts the pricing basis, without changing recorded acquisition cost. Applicable level, category and customer percentages then add together on that adjusted basis (not compounded with one another). Fixed retail is used only when no active matrix applies; the level matrix is active only in markup mode.</p>
 <form method="get" th:action="@{/system/pricing}" class="errs-search-bar">
 <label>Level <select class="a2k-select" name="level"><option th:each="l : ${levels}" th:value="${l}" th:text="${l}" th:selected="${l == level}"></option></select></label>
 <label>Matrix scope <select class="a2k-select" name="scope">
@@ -25,14 +25,14 @@
 <span></span><button type="submit" class="a2k-btn">Save level</button>
 </form>
 <h2>Markup matrix — <span th:text="${level}"></span> / <span th:text="${scope}"></span> #<span th:text="${subject}"></span></h2>
-<p>One tier per line: minimum acquisition cost, markup percent. Start at 0; use increasing thresholds. The final tier has no upper limit. Example: <code>0, 100</code> followed by <code>100, 45</code>. Blank removes this markup contribution. The combined selling price cannot fall at a tier boundary.</p>
+<p>One tier per line: minimum cost, markup percent. Vendor tiers use actual acquisition cost; other tiers use vendor-adjusted cost. Start at 0; use increasing thresholds. The final tier has no upper limit. Example: <code>0, 100</code> followed by <code>100, 45</code>. Blank removes this markup contribution. The combined selling price cannot fall at a tier boundary.</p>
 <form method="post" th:action="@{/system/pricing/matrix}">
 <input type="hidden" name="level" th:value="${level}"/><input type="hidden" name="scope" th:value="${scope}"/><input type="hidden" name="subject" th:value="${subject}"/>
 <label for="matrix">Minimum cost, markup %</label>
 <textarea class="a2k-textarea" id="matrix" name="matrix" rows="10" style="width:100%;max-width:480px;display:block" th:text="${matrix}"></textarea>
 <button class="a2k-btn" type="submit">Save matrix</button>
 </form>
-<h2>Test saved matrix in isolation</h2><p>For the complete stacked price, use the customer pricing preview below.</p>
+<h2>Test saved matrix in isolation</h2><p>For a vendor matrix this returns the adjusted pricing basis, not the final retail price. For the complete staged price, use the customer pricing preview below.</p>
 <form method="get" th:action="@{/system/pricing}" class="errs-search-bar">
 <input type="hidden" name="level" th:value="${level}"/><input type="hidden" name="scope" th:value="${scope}"/><input type="hidden" name="subject" th:value="${subject}"/>
 <label>Cost <input class="a2k-input" name="cost" type="number" min="0" step="0.0001" th:value="${cost}" required/></label>
