@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('User Management')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('User Management')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -23,12 +23,15 @@
               <td>
                 <form method="post" th:action="@{/system/users/{id}(id=${u.id})}"
                       style="display:inline;">
-                  <input type="hidden" name="active" th:value="${u.active}"/>
+                  <select class="a2k-select" style="width:85px" name="active" aria-label="Account active">
+                    <option value="true" th:selected="${u.active}">Active</option>
+                    <option value="false" th:selected="${!u.active}">Inactive</option>
+                  </select>
                   <select class="a2k-select" style="width:80px" name="employeeId">
                     <option value="">(none)</option>
                     <option th:each="e : ${employees}" th:value="${e.id}"
                             th:text="${e.name}"
-                            th:selected="${u.employeeName != null and u.employeeName == e.name}"></option>
+                            th:selected="${u.employeeId != null and u.employeeId == e.id}"></option>
                   </select>
                   <button class="a2k-toolbtn" type="submit">Update</button>
                 </form>
@@ -67,11 +70,11 @@
       </div>
       <div class="a2k-plain">
         <div class="a2k-maroon-band">Add user</div>
-        <form method="post" action="/system/users" class="a2k-fieldrow">
+        <form method="post" th:action="@{/system/users}" class="a2k-fieldrow">
           <label class="a2k-label">Username</label>
-          <input class="a2k-input" name="username"/>
+          <input class="a2k-input" name="username" autocomplete="username" required/>
           <label class="a2k-label">Password</label>
-          <input class="a2k-input" type="password" name="password"/>
+          <input class="a2k-input" type="password" name="password" autocomplete="new-password" required/>
           <label class="a2k-label">Employee</label>
           <select class="a2k-select" name="employeeId">
             <option value="">(none)</option>

@@ -158,7 +158,7 @@ public class SystemService {
     public List<Map<String, Object>> users() {
         return engines.engine().readTx(conn -> EngineDb.queryList(conn,
                 "SELECT u.user_id, u.username, u.active,"
-                + " u.created_at,"
+                + " u.created_at, u.employee_id,"
                 + " (u.password_hash IS NOT NULL AND u.password_hash <> '')"
                 + " AS has_password,"
                 + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
@@ -173,8 +173,9 @@ public class SystemService {
                     m.put("username", rs.getString(2));
                     m.put("active", rs.getBoolean(3));
                     m.put("created", rs.getString(4));
-                    m.put("hasPassword", rs.getBoolean(5));
-                    m.put("employeeName", rs.getString(6));
+                    m.put("employeeId", rs.getObject(5));
+                    m.put("hasPassword", rs.getBoolean(6));
+                    m.put("employeeName", rs.getString(7));
                     return m;
                 }, engines.engine().config().shopId()));
     }
