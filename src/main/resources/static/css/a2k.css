@@ -146,22 +146,36 @@ html, body {
   cursor: default;
 }
 
+/* Only visible when there is a status message. No permanent footer. */
 .a2k-statusbar {
-  margin-top: auto;
+  position: fixed;
+  z-index: 110;
+  right: 12px;
+  bottom: 12px;
+  width: min(460px, calc(100% - 24px));
+  max-height: 40vh;
+  overflow: auto;
+  box-sizing: border-box;
   background: var(--a2k-body);
-  border-top: 1px solid var(--a2k-chrome-light);
-  padding: 2px 8px;
+  color: var(--a2k-black);
+  border: 1px solid var(--a2k-chrome-dark);
+  box-shadow: 0 3px 12px rgba(0,0,0,.25);
+  padding: 12px;
   display: flex;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13px;
 }
-.a2k-statusbar .cell {
-  border: 1px inset var(--a2k-chrome-dark);
-  padding: 1px 8px;
-  background: var(--a2k-body);
+.a2k-statusbar[hidden] { display: none !important; }
+.a2k-statusbar .grow {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
-.a2k-statusbar .cell.grow { flex: 1; }
-.a2k-statusbar .grow { flex: 1; }
-.a2k-statusbar .cell.blank { min-width: 26px; padding: 1px 4px; }
+.a2k-statusbar .a2k-status-dismiss { flex: 0 0 auto; min-height: 32px; }
+.a2k-statusbar.status-error { border: 2px solid #a91b1b; }
+@media print { .a2k-statusbar { display: none !important; } }
 
 /* ---- panels, text, links -------------------------------------- */
 

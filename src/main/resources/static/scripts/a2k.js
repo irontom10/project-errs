@@ -106,21 +106,44 @@
       var el = document.getElementById(id);
       if (el) el.classList.add('a2k-hidden');
     },
-    setStatus: function (text) {
-      var cell = document.querySelector('.a2k-statusbar .cell.grow');
-      if (cell) cell.textContent = text;
+    setStatus: function (text, kind) {
+      var bar = document.querySelector('.a2k-statusbar');
+      if (!bar) return;
+      var cell = bar.querySelector('#status-message');
+      if (!cell) return;
+      var message = text == null ? '' : String(text);
+      bar.classList.toggle('status-error', kind === 'error');
+      cell.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+      cell.setAttribute('aria-live', kind === 'error' ? 'assertive' : 'polite');
+      bar.hidden = !message.trim();
+      cell.textContent = message;
     },
     confirmAction: function (msg) { return window.confirm(msg); }
   };
 
-  // htmx: surface engine errors into the status bar
+  // Dismiss explicitly; never auto-hide an error the operator must read.
+  document.addEventListener('click', function (ev) {
+    if (ev.target.closest('.a2k-status-dismiss')) window.a2k.setStatus('');
+  });
+
+  // HTMX response failures and transport failures share one message surface.
   document.addEventListener('htmx:responseError', function (ev) {
     var xhr = ev.detail && ev.detail.xhr;
-    var msg = 'request failed: HTTP ' + (xhr ? xhr.status : '?');
-    try {
-      var body = JSON.parse(xhr.responseText);
-      if (body && body.message) msg = body.message;
-    } catch (ignored) { /* non-JSON error body */ }
-    window.a2k.setStatus(msg);
+    var msg = 'Request failed: HTTP ' + (xhr ? xhr.status : '?');
+    if (xhr) {
+      try {
+        var body = JSON.parse(xhr.responseText);
+        if (body && typeof body.message === 'string' && body.message.trim()) {
+          msg += ' — ' + body.message;
+        }
+      } catch (ignored) { /* Keep the HTTP status for non-JSON bodies. */ }
+    }
+    window.a2k.setStatus(msg, 'error');
+  });
+  document.addEventListener('htmx:sendError', function () {
+    window.a2k.setStatus('Network request failed. Check the connection and retry.', 'error');
+  });
+  document.addEventListener('htmx:timeout', function () {
+    window.a2k.setStatus('Request timed out. Check the current record before retrying.', 'error');
   });
 })();
