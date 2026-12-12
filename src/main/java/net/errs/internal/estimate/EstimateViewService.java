@@ -184,11 +184,12 @@ public class EstimateViewService {
 
     public String nextEstimateNumber() {
         return engines.engine().readTx(conn -> {
-            Long max = EngineDb.querySingle(conn,
-                    "SELECT COALESCE(MAX(estimate_id), 0) FROM estimates"
-                    + " WHERE shop_id = ?", rs -> rs.getLong(1),
+            var max = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(MAX(CAST(estimate_number AS DECIMAL(50,0))), 0)"
+                    + " FROM estimates WHERE shop_id = ? AND estimate_number REGEXP '^[0-9]+$'",
+                    rs -> rs.getBigDecimal(1),
                     engines.engine().config().shopId());
-            return String.valueOf((max == null ? 0 : max) + 1);
+            return max.add(java.math.BigDecimal.ONE).toPlainString();
         });
     }
 }

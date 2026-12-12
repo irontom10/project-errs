@@ -23,7 +23,7 @@
             <tr th:each="c : ${customers}">
               <td>
                 <a class="a2k-link"
-                   th:href="@{/estimates/new(customerId=${c.id})}">Choose</a></td>
+                   th:href="@{/estimates/new(customerId=${c.id},q=${q})}">Choose</a></td>
               <td th:text="${c.company}">co</td>
               <td th:text="${c.first} + ' ' + ${c.last}">n</td>
             </tr>
@@ -33,19 +33,16 @@
       <!-- legacy frmQESelectVehicle + QE form: vehicle select and
            problem/valid-until once a customer is chosen -->
       <div th:if="${customerId != null}">
-        <div class="a2k-maroon-band">New Quick Estimate</div>
-        <form method="post" action="/estimates" class="a2k-fieldrow"
+        <div class="a2k-maroon-band" th:text="|New Quick Estimate · #${customerId} ${customerName}|"></div>
+        <form method="post" th:action="@{/estimates}" class="a2k-fieldrow"
               style="padding:6px;">
           <input type="hidden" name="customerId"
                  th:value="${customerId}"/>
-          <input type="hidden" name="estimateNumber"
-                 th:value="${nextNumber}"/>
           <label class="a2k-label">Vehicle</label>
           <select class="a2k-select" name="assetId">
             <option value="">(none)</option>
             <option th:each="v : ${vehicles}" th:value="${v.id}"
-                    th:text="${v.unit} + ' ' + ${v.make} + ' '
-                             + ${v.model}">v</option>
+                    th:text="|${v.unit} ${v.make} ${v.model} ${v.license} ${v.vin}|">v</option>
           </select>
           <label class="a2k-label">Problem</label>
           <input class="a2k-input" style="width:260px" name="problem"/>

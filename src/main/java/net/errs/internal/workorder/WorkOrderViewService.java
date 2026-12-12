@@ -606,25 +606,24 @@ public class WorkOrderViewService {
         });
     }
 
-    /** Next work order number (legacy sequential numbers preserved as
-     *  plain integers; numbering config lives in the System module). */
+    /** Keep numeric work orders and OC counter sales in independent shop sequences. */
     public String nextCounterNumber() {
-        return engines.engine().readTx(conn -> {
-            Long max=EngineDb.querySingle(conn,
-                    "SELECT COALESCE(MAX(CAST(SUBSTRING(work_order_number,3) AS UNSIGNED)),0)"
-                    + " FROM work_orders WHERE shop_id=? AND work_order_number REGEXP '^OC[0-9]+$'",
-                    rs->rs.getLong(1),engines.engine().config().shopId());
-            return "OC"+(max==null?1:max+1);
-        });
+        return nextTicketNumber(true);
     }
 
     public String nextWoNumber() {
+        return nextTicketNumber(false);
+    }
+
+    private String nextTicketNumber(boolean counter) {
+        String prefix = counter ? "OC" : "";
         return engines.engine().readTx(conn -> {
-            Long max = EngineDb.querySingle(conn,
-                    "SELECT COALESCE(MAX(work_order_id), 0) FROM work_orders"
-                    + " WHERE shop_id = ?", rs -> rs.getLong(1),
-                    engines.engine().config().shopId());
-            return String.valueOf((max == null ? 0 : max) + 1);
+            var max = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(MAX(CAST(SUBSTRING(work_order_number, ?) AS DECIMAL(50,0))), 0)"
+                    + " FROM work_orders WHERE shop_id = ? AND UPPER(work_order_number) REGEXP ?",
+                    rs -> rs.getBigDecimal(1), prefix.length() + 1,
+                    engines.engine().config().shopId(), "^" + prefix + "[0-9]+$");
+            return prefix + max.add(java.math.BigDecimal.ONE).toPlainString();
         });
     }
 

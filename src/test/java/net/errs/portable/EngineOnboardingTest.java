@@ -104,6 +104,7 @@ class EngineOnboardingTest {
             assertTrue(get("/workorders/closed?from=2026-12-12&to=2026-12-12&paid=unpaid")
                     .contains("No work orders."));
             checkReclose();
+            checkNumbering();
         }
         try (var context=launch("--experiment"); var client=browser) {
             assertTrue(get("/setup").contains("First-time setup"));
@@ -167,5 +168,22 @@ class EngineOnboardingTest {
         assertTrue(reopened.contains("action=\"/workorders/1/reclose\""));
         assertEquals(302,post(wo+"/reclose","_csrf="+csrf(reopened)+"&method=CASH").statusCode());
         assertTrue(get(wo+"/invoice").contains("101-C2"));
+    }
+
+    private void checkNumbering() throws Exception {
+        String counter = "/workorders/new?customerId=1&ticket=counter";
+        assertTrue(get(counter).contains("value=\"OC1\""));
+        assertEquals(302,post("/workorders","_csrf="+csrf(get(counter))
+                +"&customerId=1&ticket=counter&woNumber=OC9").statusCode());
+        assertTrue(get(counter).contains("value=\"OC10\""));
+        assertTrue(get("/workorders/new?customerId=1").contains("value=\"102\""));
+
+        String quick = get("/estimates/new?q=FleetTest&customerId=1");
+        assertTrue(quick.contains("#1 FleetTest"));
+        assertTrue(quick.contains("customerId=1&amp;q=FleetTest"));
+        var created = post("/estimates","_csrf="+csrf(quick)+"&customerId=1&problem=Replacement");
+        assertEquals(302,created.statusCode());
+        assertTrue(get(URI.create(created.headers().firstValue("location").orElseThrow())
+                .getPath()).contains("Estimate 202"));
     }
 }

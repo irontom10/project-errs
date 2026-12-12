@@ -9,6 +9,7 @@ import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
 import net.errs.engine.ErrsException;
 import net.errs.engine.estimate.EstimateService;
+import net.errs.internal.customer.CustomerService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,18 +22,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class EstimatePageController implements NavMenuContributor {
 
     private final EstimateViewService view;
+    private final CustomerService customers;
     private final net.errs.internal.workorder.WorkOrderViewService wos;
     private final net.errs.internal.labor.LaborService labor;
     private final EngineHolder engines;
     private final net.errs.internal.canned.CannedJobsService canned;
 
     public EstimatePageController(EstimateViewService view,
+                                  CustomerService customers,
                                   net.errs.internal.workorder
                                           .WorkOrderViewService wos,
                                   net.errs.internal.labor.LaborService labor,
                                   EngineHolder engines,
                                   net.errs.internal.canned.CannedJobsService canned) {
         this.view = view;
+        this.customers = customers;
         this.wos = wos;
         this.labor = labor;
         this.engines = engines;
@@ -66,18 +70,17 @@ public class EstimatePageController implements NavMenuContributor {
     public String form(@RequestParam(required = false) String q,
                        @RequestParam(required = false) String customerId,
                        Model model) {
-        model.addAttribute("nextNumber", view.nextEstimateNumber());
         model.addAttribute("customers",
                 wos.customerSearch(q, 50));
         model.addAttribute("q", q == null ? "" : q);
         // legacy frmQESelectVehicle: the QE wizard carries the
         // customer's vehicles once a customer is chosen
-        boolean hasCust = customerId != null && !customerId.isBlank();
-        model.addAttribute("customerId",
-                hasCust ? Long.parseLong(customerId.trim()) : null);
-        if (hasCust) {
-            model.addAttribute("vehicles",
-                    wos.vehiclesOf(Long.parseLong(customerId.trim())));
+        if (customerId != null && !customerId.isBlank()) {
+            var customer = customers.get(Long.parseLong(customerId.trim()));
+            model.addAttribute("customerId", customer.id());
+            model.addAttribute("customerName", customer.company().isBlank()
+                    ? (customer.first() + " " + customer.last()).trim() : customer.company());
+            model.addAttribute("vehicles", wos.vehiclesOf(customer.id()));
         }
         model.addAttribute("title", "New Estimate");
         return "internal/pages/estimate/new";
@@ -86,9 +89,9 @@ public class EstimatePageController implements NavMenuContributor {
     @PostMapping("/estimates")
     public String create(@RequestParam Map<String, String> form) {
         EstimateService est = engines.engine().estimates();
+        String number = form.get("estimateNumber");
         long id = est.createEstimate(
-                form.getOrDefault("estimateNumber",
-                        view.nextEstimateNumber()),
+                number == null || number.isBlank() ? view.nextEstimateNumber() : number.trim(),
                 Long.parseLong(form.get("customerId")),
                 form.get("assetId") == null || form.get("assetId").isBlank()
                         ? null : Long.parseLong(form.get("assetId")),

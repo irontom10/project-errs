@@ -169,7 +169,10 @@ public class WorkOrderPageController implements NavMenuContributor {
             }
         }
         boolean counter = "counter".equals(form.get("ticket"));
-        String number = form.getOrDefault("woNumber", counter ? view.nextCounterNumber() : view.nextWoNumber());
+        String number = form.get("woNumber");
+        if (number == null || number.isBlank()) {
+            number = counter ? view.nextCounterNumber() : view.nextWoNumber();
+        }
         if (counter && !number.toUpperCase(java.util.Locale.ROOT).contains("OC"))
             throw new ErrsException.Validation("Counter sale number must contain OC");
         long id = engines.engine().workOrders().createWo(
