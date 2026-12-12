@@ -11,13 +11,21 @@
   function selected() {
     return Array.from(document.querySelectorAll('.delbox:checked'));
   }
+  function detailLink() {
+    var row = document.querySelector('#errs-list-body tr.sel[data-id]');
+    return row && row.querySelector('a[href]');
+  }
   function refresh() {
+    if (detail) detail.disabled = busy || !detailLink();
     del.disabled = busy || !selected().length;
   }
   if (detail) detail.addEventListener('click', function () {
-    var row = document.querySelector('.a2k-grid tbody tr.sel[data-id]');
-    var link = row && row.querySelector('a[href]');
+    var link = detailLink();
     if (link) location.href = link.href;
+  });
+  // a2k.js applies the row highlight before this click listener runs.
+  document.addEventListener('click', function (event) {
+    if (event.target.closest('#errs-list-body')) refresh();
   });
   document.addEventListener('change', function (event) {
     if (event.target.matches('.delbox')) refresh();
