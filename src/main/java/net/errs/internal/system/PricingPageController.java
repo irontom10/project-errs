@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 import net.errs.common.engine.EngineHolder;
+import net.errs.common.web.RecordNames;
 import net.errs.engine.Money;
 import net.errs.engine.pricing.PricingService;
 import org.springframework.stereotype.Controller;
@@ -40,6 +41,8 @@ public class PricingPageController {
         model.addAttribute("level", PricingService.levelCode(level));
         model.addAttribute("scope", scope);
         model.addAttribute("subject", subject);
+        model.addAttribute("subjectLabel", "level".equals(scope) ? "Default price level" :
+                engines.engine().readTx(c -> RecordNames.label(c,scope,subject)));
         if (p.installed()) {
             var tiers = p.matrix(level, scope, subject);
             model.addAttribute("settings", p.level(level));
@@ -52,23 +55,36 @@ public class PricingPageController {
     }
 
     @GetMapping("/system/pricing/quote")
-    public String quote(@RequestParam long customerId,
+    public String quote(@RequestParam(required=false) Long customerId,
+                        @RequestParam(required=false) String customerName,
                         @RequestParam(required=false) String partNumber,
                         @RequestParam(required=false) Long vendorId,
+                        @RequestParam(required=false) String vendorName,
                         @RequestParam(required=false) String cost,
                         @RequestParam(required=false) Long laborCodeId,
+                        @RequestParam(required=false) String laborCode,
                         @RequestParam(defaultValue="part") String kind,
                         Model model) {
+        var engine = engines.engine();
         var p = pricing();
-        var quote = switch (kind) {
-            case "part" -> p.partNumber(customerId, partNumber, vendorId, amount(cost));
-            case "labor" -> p.labor(customerId, laborCodeId);
-            default -> throw new net.errs.engine.ErrsException.Validation("Unknown quote kind");
-        };
-        model.addAttribute("quote", quote);
-        model.addAttribute("customerId", customerId);
-        model.addAttribute("kind", kind);
-        return "internal/pages/system/pricing-quote";
+        return engine.readTx(c -> {
+            Long customer = RecordNames.resolveOrInternal(c,"customer",customerName,customerId);
+            if (customer == null) throw new net.errs.engine.ErrsException.Validation("Choose a customer");
+            var quote = switch (kind) {
+                case "part" -> p.partNumber(customer,partNumber,
+                        RecordNames.resolveOrInternal(c,"vendor",vendorName,vendorId),amount(cost));
+                case "labor" -> p.labor(customer,RecordNames.resolveOrInternal(c,"labor",laborCode,laborCodeId));
+                default -> throw new net.errs.engine.ErrsException.Validation("Unknown quote kind");
+            };
+            model.addAttribute("quote",quote);
+            model.addAttribute("customerId",customer);
+            model.addAttribute("customerLabel",RecordNames.label(c,"customer",customer));
+            model.addAttribute("vendorLabel",quote.vendorId()==null ? "" : RecordNames.label(c,"vendor",quote.vendorId()));
+            // The persisted audit source retains keys; the UI names the rule types.
+            model.addAttribute("sourceLabel",quote.source().replaceAll("(category|customer) [0-9]+","$1"));
+            model.addAttribute("kind",kind);
+            return "internal/pages/system/pricing-quote";
+        });
     }
 
     @PostMapping("/system/pricing/level")
@@ -88,6 +104,7 @@ public class PricingPageController {
     public String customer(@PathVariable long id, Model model) {
         var p = pricing();
         model.addAttribute("id", id);
+        model.addAttribute("customerLabel", engines.engine().readTx(c -> RecordNames.label(c,"customer",id)));
         model.addAttribute("installed", p.installed());
         model.addAttribute("levels", List.of("A","B","C","D"));
         if (p.installed()) {

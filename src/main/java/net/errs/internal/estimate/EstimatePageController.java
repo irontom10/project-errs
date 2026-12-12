@@ -150,7 +150,9 @@ public class EstimatePageController implements NavMenuContributor {
                 if ("labor".equals(kind)) quote = pricing.labor(customerId, code);
                 else if ("part".equals(kind)) {
                     String cost = form.get("unitCost");
-                    quote = pricing.part(customerId, selectedPart, blankId(form.get("vendorId")),
+                    quote = pricing.part(customerId, selectedPart,
+                            net.errs.common.web.RecordNames.resolveOrInternal(conn,"vendor",
+                                    form.get("vendorName"),blankId(form.get("vendorId"))),
                             cost == null || cost.isBlank() ? null : net.errs.engine.Money.parse(cost));
                 } else throw new net.errs.engine.ErrsException.Validation("Enter a line price");
                 price = quote.price();

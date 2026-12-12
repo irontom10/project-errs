@@ -282,7 +282,8 @@ public class WorkOrderPageController implements NavMenuContributor {
         final Long selectedPart = partId;
         var engine = engines.engine();
         engine.db().inTx(conn -> {
-            Long vendor = blankId(form.get("vendorId"));
+            Long vendor = net.errs.common.web.RecordNames.resolveOrInternal(conn, "vendor",
+                    form.get("vendorName"), blankId(form.get("vendorId")));
             BigDecimal price = optionalMoney(form.get("unitPrice"));
             BigDecimal cost = optionalMoney(form.get("unitCost"));
             net.errs.engine.pricing.PricingService.Quote quote = null;

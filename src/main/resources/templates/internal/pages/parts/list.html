@@ -98,7 +98,7 @@
                     <input type="hidden" name="partId" th:value="${r.partId}"/>
                     <input type="hidden" name="taxable" th:value="${r.taxable}"/>
                     <input type="hidden" name="quantity" value="1"/>
-                    <label>Vendor ID <input class="a2k-input" name="vendorId" type="number" min="1" placeholder="If multiple vendors"/></label>
+                    <label>Vendor <input class="a2k-input" name="vendorName" placeholder="Name or code"/></label>
                     <label>Cost <input class="a2k-input" name="unitCost" type="number" min="0" step="any" placeholder="Vendor cost"/></label>
                     <label>Price <input class="a2k-input" name="unitPrice" type="number" step="any" min="0" placeholder="Automatic"/></label>
                     <button class="a2k-btn" type="submit">Add to WO</button>

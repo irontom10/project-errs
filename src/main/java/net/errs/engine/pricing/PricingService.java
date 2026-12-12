@@ -331,7 +331,7 @@ public final class PricingService {
                         + " WHERE part_id = ? ORDER BY vendor_id LIMIT 2", rs -> rs.getLong(1), partId);
                 if (vendors.size() == 1) vendor = vendors.get(0);
                 else if (vendors.size() > 1)
-                    throw new ErrsException.Validation("Multiple vendors: specify the actual vendor ID");
+                    throw new ErrsException.Validation("Multiple vendors: specify the actual vendor by name or code");
             }
             if (cost == null && vendor != null) {
                 cost = EngineDb.querySingle(c, "SELECT last_unit_cost FROM vendor_parts"
