@@ -10,11 +10,11 @@
       <!-- legacy frmWorkOrderLabor toolbar (vm/shots/laborblowup.png):
            Quick List / Find Labor Type / Print Order / Close -->
       <div class="a2k-toolbar" style="gap:2px;">
-        <a class="a2k-tbbtn" href="/labor" title="labor type quick list">
+        <a class="a2k-tbbtn" th:href="@{/labor(wo=${woId})}" title="labor type quick list">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#ffff00" stroke="#888"/><path d="M7 9 H17 M7 13 H17 M7 17 H13" stroke="#555" stroke-width="2"/></svg>
           <span class="cap">Quick List</span>
         </a>
-        <a class="a2k-tbbtn" href="/labor" title="labor type search">
+        <a class="a2k-tbbtn" th:href="@{/labor(wo=${woId})}" title="labor type search">
           <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="10" cy="8" r="3" fill="#2244aa"/><path d="M5 18 Q10 12 15 18 Z" fill="#2244aa"/><circle cx="17" cy="8" r="3" fill="#2244aa"/><path d="M12 18 Q17 12 22 18 Z" fill="#2244aa"/></svg>
           <span class="cap">Find Labor Type</span>
         </a>

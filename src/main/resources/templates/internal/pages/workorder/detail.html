@@ -343,15 +343,15 @@
           </div>
           <div data-section="labor">
             <div class="a2k-tabbar">
-              <a class="a2k-tab open"
-                 th:href="@{/workorders/{id}/labor(id=${id})}"
-                 title="opens the legacy Work Order Labor window">Work Order Labor</a>
-              <a class="a2k-tab" href="/labor"
-                 title="labor type search (legacy Find Labor Type)">Labor Search</a>
+              <button type="button" class="a2k-tab open"
+                      data-pane="wo-labor" aria-pressed="true">Work Order Labor</button>
+              <button type="button" class="a2k-tab"
+                      data-pane="labor-search" aria-pressed="false">Labor Search</button>
               <span class="a2k-tab off" title="labor print order not
                     implemented in ERRS">Labor Print Order</span>
             </div>
-            <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order labor table">
+            <div class="a2k-plain" data-pane="wo-labor">
+              <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order labor table">
               <table class="a2k-grid">
                 <thead><tr><th>#</th><th>Labor</th><th>Hours</th>
                   <th>Rate</th><th>Taxable</th><th>Ext</th></tr></thead>
@@ -367,8 +367,13 @@
                   </tr>
                 </tbody>
               </table>
+              </div>
+              <a class="a2k-toolbtn" th:href="@{/workorders/{id}/labor(id=${id})}">Expanded labor detail</a>
             </div>
-            <div class="a2k-plain">
+            <div class="a2k-plain a2k-hidden" data-pane="labor-search">
+              <div class="a2k-toolbar">
+                <a class="a2k-toolbtn" th:href="@{/labor(wo=${id})}">Search full labor catalog</a>
+              </div>
               <form method="post"
                     th:action="@{/workorders/{id}/labor(id=${id})}"
                     class="a2k-fieldrow">

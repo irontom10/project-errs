@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Labor Type Search')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Labor Type Search')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -19,18 +19,20 @@
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#c9c9c9" stroke="#888"/><path d="M8 12 H16 M8 16 H13" stroke="#555" stroke-width="2"/></svg>
           <span class="cap">Continue</span>
         </button>
-        <a class="a2k-tbbtn" href="/" style="margin-left:auto;">
+        <a class="a2k-tbbtn" th:href="${wo != null} ? @{/workorders/{id}(id=${wo})} : @{/}" style="margin-left:auto;">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
-          <span class="cap">Exit</span>
+          <span class="cap" th:text="${wo != null ? 'Back to Work Order' : 'Exit'}">Exit</span>
         </a>
       </div>
 
       <div style="padding:6px 8px 0;">
         <div style="color:#0000ff; font-size:15px; font-weight:bold;">
           Labor Type Search By</div>
-        <form id="lt-search" method="get" action="/labor"
+        <form id="lt-search" method="get" th:action="@{/labor}"
               style="margin-top:4px;">
-          <div style="display:flex; gap:6px; align-items:center;">
+          <input type="hidden" name="wo" th:if="${wo != null}" th:value="${wo}"/>
+          <input type="hidden" name="track" th:value="${track}"/>
+          <div class="errs-search-bar">
             <label class="a2k-label">Labor Type ID</label>
             <input class="a2k-input" style="width:140px; background:#ffff00;"
                    name="q" th:value="${q}" placeholder="code or id"/>
@@ -46,7 +48,7 @@
           <thead>
             <tr><th>Labor Type ID</th><th>Code</th><th>Title</th>
                 <th>Description</th><th>Track</th><th>Default Hours</th>
-                <th>Taxable</th><th>Active</th><th>Edit</th></tr>
+                <th>Taxable</th><th>Active</th><th>Edit</th><th th:if="${wo != null}">Add to work order</th></tr>
           </thead>
           <tbody>
             <tr th:each="c : ${rows.items}" th:data-id="${c.laborCodeId}">
@@ -64,9 +66,20 @@
               <td th:text="${c.active ? 'Y' : 'N'}">A</td>
               <td><a class="a2k-link"
                      th:href="@{'/labor/' + ${c.laborCodeId}}">Edit</a></td>
+              <td th:if="${wo != null}">
+                <form th:if="${c.active}" method="post" th:action="@{/workorders/{id}/labor(id=${wo})}" class="errs-search-bar">
+                  <input type="hidden" name="laborCodeId" th:value="${c.laborCodeId}"/>
+                  <input type="hidden" name="description" th:value="${c.title}"/>
+                  <input type="hidden" name="taxable" th:value="${c.taxable}"/>
+                  <label>Hours <input class="a2k-input" name="hours" type="number" step="any" min="0" required th:value="${c.defaultHours}"/></label>
+                  <label>Rate <input class="a2k-input" name="rate" type="number" step="any" min="0" required/></label>
+                  <button class="a2k-btn" type="submit">Add labor</button>
+                </form>
+                <span th:unless="${c.active}">Inactive</span>
+              </td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows.items)}">
-              <td colspan="9">No labor types.</td>
+              <td th:colspan="${wo != null ? 10 : 9}">No labor types.</td>
             </tr>
           </tbody>
         </table>
@@ -91,19 +104,20 @@
         <span class="a2k-hint-onblack" style="margin-left:auto;">
           Page <span th:text="${rows.page}">1</span> of
           <span th:text="${rows.pages() == 0 ? 1 : rows.pages()}">1</span>
-          <a th:href="@{/labor(q=${q},title=${titleQ},track=${track},page=${rows.page - 1})}"
+          <a th:href="@{/labor(q=${q},title=${titleQ},track=${track},wo=${wo},page=${rows.page - 1})}"
              th:if="${rows.page > 1}">Prev</a>
-          <a th:href="@{/labor(q=${q},title=${titleQ},track=${track},page=${rows.page + 1})}"
+          <a th:href="@{/labor(q=${q},title=${titleQ},track=${track},wo=${wo},page=${rows.page + 1})}"
              th:if="${rows.page < rows.pages()}">Next</a>
         </span>
       </div>
-      <form id="lt-track" method="get" action="/labor" class="a2k-hidden">
+      <form id="lt-track" method="get" th:action="@{/labor}" class="a2k-hidden">
+        <input type="hidden" name="wo" th:if="${wo != null}" th:value="${wo}"/>
         <input type="hidden" name="q" th:value="${q}"/>
         <input type="hidden" name="title" th:value="${titleQ}"/>
       </form>
 
       <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Add Labor Type</div>
-      <form method="post" action="/labor/codes" class="a2k-fieldrow"
+      <form method="post" th:action="@{/labor/codes}" class="a2k-fieldrow"
             style="padding:6px;">
         <span class="a2k-label">Labor Type ID</span>
         <input class="a2k-input" name="code" required placeholder="code"/>
@@ -131,7 +145,7 @@
   var grid = document.getElementById('lt-grid');
   grid.addEventListener('click', function (ev) {
     var tr = ev.target.closest('tbody tr[data-id]');
-    if (!tr || ev.target.closest('a')) return;
+    if (!tr || ev.target.closest('a, button, input, select, form, label')) return;
     grid.querySelectorAll('tbody tr').forEach(function (r) {
       r.classList.remove('sel');
     });
