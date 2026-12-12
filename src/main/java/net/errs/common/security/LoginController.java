@@ -6,10 +6,10 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Serves the login page that {@link AppSecurityConfig} (profile !dev)
- * redirects unauthenticated users to. The POST itself is handled by
- * Spring Security's default form-login processing (POST /login with
- * username/password); this controller only renders the form.
+ * Renders the login page. Both security profiles register form-login
+ * processing for POST /login (username/password). The app profile requires
+ * authentication; dev permits anonymous local development requests but
+ * explicit sign-in still checks real credentials.
  */
 @Controller
 public class LoginController {

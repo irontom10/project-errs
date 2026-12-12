@@ -113,6 +113,10 @@ deployments run one instance per shop.
 ## 4. Profiles & security
 
 - **`dev`** (default): everything permitted, CSRF disabled. LOCAL USE ONLY.
+  Explicit sign-in uses the same database-backed credential validation as
+  `app`; POST `/login` is registered in both profiles. Failed credentials
+  redirect to `/login?error`. Anonymous dev access remains intentional for
+  disposable-database workflows; use `app` for enforced authentication.
 - **`app`** (any other profile, e.g. `SPRING_PROFILES_ACTIVE=app`):
   `AppSecurityConfig` — form login at `/login` (rendered by
   `LoginController`), all requests authenticated except `/login`,

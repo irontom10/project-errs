@@ -22,6 +22,20 @@ public class DevSecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .anyRequest().permitAll()
                 )
+                // Explicit sign-in still authenticates against the configured
+                // UserDetailsService and PasswordEncoder in local development.
+                // Keep permitAll for the existing disposable-DB test workflows.
+                .formLogin(form -> form
+                        .loginPage("/login")
+                        .loginProcessingUrl("/login")
+                        .failureUrl("/login?error")
+                        .defaultSuccessUrl("/", false)
+                        .permitAll()
+                )
+                .logout(logout -> logout
+                        .logoutUrl("/logout")
+                        .logoutSuccessUrl("/login?logout")
+                )
                 .csrf(csrf -> csrf.disable());
 
         return http.build();
