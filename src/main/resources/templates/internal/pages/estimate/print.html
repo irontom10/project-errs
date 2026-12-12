@@ -9,7 +9,7 @@
 <body>
 <nav class="doc-actions"><strong>ERRS / ESTIMATE</strong><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/estimates/{id}(id=${id})}">Back to estimate</a></nav>
 <main class="paper">
-<header class="doc-head"><div><h1>ESTIMATE</h1><p>ERRS</p></div><div class="doc-meta"><p><b>Estimate #</b> <span th:text="${number}"></span></p><p th:if="${!#strings.isEmpty(validUntil)}"><b>Valid until:</b> <span th:text="${validUntil}"></span></p><p><b>Status:</b> <span th:text="${status}"></span></p></div></header>
+<header class="doc-head"><div><h1>ESTIMATE</h1><p th:if="${documentShop != null}" th:text="${documentShop.name}"></p><p th:if="${documentShop != null and !#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p></div><div class="doc-meta"><p><b>Estimate #</b> <span th:text="${number}"></span></p><p th:if="${!#strings.isEmpty(validUntil)}"><b>Valid until:</b> <span th:text="${validUntil}"></span></p><p><b>Status:</b> <span th:text="${status}"></span></p></div></header>
 <div class="doc-info"><div class="doc-box"><b>Customer</b><span th:text="${customer}"></span></div><div class="doc-box"><b>Vehicle / equipment</b><span th:text="${vehicle}"></span></div></div>
 <h2 class="doc-band">Problem / complaint</h2><div class="doc-box doc-complaint" th:text="${problem}"></div>
 <section th:if="${!#lists.isEmpty(lines.?[#this['kind'] == 'part'])}">
@@ -34,7 +34,18 @@
  <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.amount == null ? '' : '$' + #numbers.formatDecimal(l.amount, 1, 'COMMA', 2, 'POINT')}"></td>
  </tr></tbody></table></section>
 
-<table class="doc-total"><tr><td>Estimate total</td><td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
+<p class="doc-note">Quick estimate: tax is not calculated until a tax rate is applied to the work order.</p>
+<table class="doc-total"><tr><td>Parts</td><td th:text="${estimateTotals.partsTotal == null ? '' : '<td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
+<div class="doc-sign">Authorization signature: <span></span></div>
+</main>
+</body>
+</html>
+ + #numbers.formatDecimal(estimateTotals.partsTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr><td>Labor</td><td th:text="${estimateTotals.laborTotal == null ? '' : '<td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
+<div class="doc-sign">Authorization signature: <span></span></div>
+</main>
+</body>
+</html>
+ + #numbers.formatDecimal(estimateTotals.laborTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr><td>Estimate total</td><td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
 <div class="doc-sign">Authorization signature: <span></span></div>
 </main>
 </body>

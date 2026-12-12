@@ -50,3 +50,8 @@ html,body { margin:0; background:#1f2937; color:#111; font:10pt Arial, sans-seri
 .worksheet .doc-table th,.worksheet .doc-table td { border:1px solid #111; padding:4px 5px; }
 .worksheet .doc-table .write-row td { height:27px; }
 .worksheet .write-box { border:1px solid #111; min-height:88px; padding:6px; white-space:pre-wrap; }
+
+.doc-note { font-size:9pt; color:#333; margin:10px 0; }
+.doc-actions select { font:inherit; padding:4px; }
+.customer-directory { font-size:8pt; }
+.customer-directory td { padding:3px 4px; }

@@ -103,7 +103,9 @@ public class EstimateViewService {
                                 rs.getBigDecimal(4), rs.getBigDecimal(5)));
                         return m;
                     }, estimateId));
-            head.put("total", estimateTotal(conn, estimateId));
+            WoCalculator.Totals totals = estimateTotals(conn, estimateId);
+            head.put("total", totals.grandTotal());
+            head.put("estimateTotals", totals);
             return head;
         });
     }
@@ -111,6 +113,10 @@ public class EstimateViewService {
     /** Estimate money total: engine WoCalculator over the line set. */
     public java.math.BigDecimal estimateTotal(Connection conn,
                                               long estimateId) {
+        return estimateTotals(conn, estimateId).grandTotal();
+    }
+
+    private WoCalculator.Totals estimateTotals(Connection conn, long estimateId) {
         try {
             List<WoCalculator.Line> lines = new java.util.ArrayList<>();
             for (Map<String, Object> l : EngineDb.queryList(conn,
@@ -141,7 +147,7 @@ public class EstimateViewService {
                 }
             }
             return WoCalculator.compute(lines, null,
-                    engines.engine().config().taxPolicy()).grandTotal();
+                    engines.engine().config().taxPolicy());
         } catch (SQLException e) {
             throw new ErrsException.Invariant("estimate total failed", e);
         }

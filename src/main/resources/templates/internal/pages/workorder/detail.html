@@ -132,9 +132,9 @@
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 20 L6 14 L16 4 L20 8 L10 18 Z" fill="#e8c33d" stroke="#8a6d1a"/><path d="M4 20 L7 17" stroke="#333"/></svg>
           <span class="cap">Payment</span>
         </a>
-        <a class="a2k-tbbtn" th:href="@{/workorders/{id}/worksheet(id=${id})}">
+        <a class="a2k-tbbtn" th:href="@{/workorders/{id}/estimate(id=${id})}">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><rect x="6" y="6" width="12" height="4" fill="#c00"/><g stroke="#444"><line x1="6" y1="13" x2="18" y2="13"/><line x1="6" y1="17" x2="14" y2="17"/></g></svg>
-          <span class="cap">Mechanic<br>Worksheet</span>
+          <span class="cap">Print<br>Estimate</span>
         </a>
         <a class="a2k-tbbtn" href="/workorders">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
@@ -208,6 +208,7 @@
                  placeholder="delete reason"/>
           <button class="a2k-toolbtn" type="submit">Delete</button>
         </form>
+        <a class="a2k-toolbtn" th:href="@{/workorders/{id}/estimate(id=${id})}">Print Estimate</a>
         <a class="a2k-toolbtn" th:href="@{/workorders/{id}/worksheet(id=${id})}">Print Worksheet</a>
         <a class="a2k-toolbtn" th:if="${invoice != null}" th:href="@{/workorders/{id}/invoice(id=${id})}">
           Print Invoice</a>

@@ -7,9 +7,9 @@
   <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
 </head>
 <body>
-<nav class="doc-actions"><strong>ERRS / INVOICE</strong><button type="button" onclick="window.print()">Print / Save PDF</button><button type="button" onclick="history.back()">Back</button></nav>
+<nav class="doc-actions"><strong>ERRS / INVOICE</strong><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/workorders/{id}(id=${workOrderId})}">Back to work order</a></nav>
 <main class="paper">
-<header class="doc-head"><div><h1>INVOICE</h1><p>ERRS</p></div><div class="doc-meta"><p><b>Invoice #</b> <span th:text="${number}"></span></p><p><b>Issued:</b> <span th:text="${issued}"></span></p><p><b>Status:</b> <span th:text="${status}"></span></p></div></header>
+<header class="doc-head"><div><h1>INVOICE</h1><p th:if="${documentShop != null}" th:text="${documentShop.name}"></p><p th:if="${documentShop != null and !#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p></div><div class="doc-meta"><p><b>Invoice #</b> <span th:text="${number}"></span></p><p><b>Issued:</b> <span th:text="${issued}"></span></p><p><b>Status:</b> <span th:text="${status}"></span></p></div></header>
 <div th:if="${status == 'void'}" class="doc-warning">VOID INVOICE — NOT PAYABLE</div>
 <div class="doc-info"><div class="doc-box"><b>Bill to</b><span th:if="${billTo != null and !#strings.isEmpty(billTo)}" th:text="${billTo}"></span><span th:unless="${billTo != null and !#strings.isEmpty(billTo)}" th:text="${currentCustomer}"></span><small th:unless="${billTo != null and !#strings.isEmpty(billTo)}"> (current customer record)</small></div>
 <div class="doc-box"><b>Document reference</b><span th:text="${number}"></span></div></div>
@@ -35,7 +35,15 @@
  <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.total == null ? '' : '$' + #numbers.formatDecimal(l.total, 1, 'COMMA', 2, 'POINT')}"></td>
  </tr></tbody></table></section>
 
-<table class="doc-total"><tr><td>Subtotal</td><td th:text="${subtotal == null ? '' : '$' + #numbers.formatDecimal(subtotal, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr><td>Sales tax</td><td th:text="${tax == null ? '' : '$' + #numbers.formatDecimal(tax, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr><td>Invoice total</td><td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
+<table class="doc-total"><tr><td>Subtotal</td><td th:text="${subtotal == null ? '' : '$' + #numbers.formatDecimal(subtotal, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr><td>Sales tax</td><td th:text="${tax == null ? '' : '$' + #numbers.formatDecimal(tax, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr><td>Invoice total</td><td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr th:unless="${status == 'void'}"><td>Allocated payments</td><td th:text="${allocated == null ? '' : ' <span></span></div>
+</main>
+</body>
+</html>
+ + #numbers.formatDecimal(allocated, 1, 'COMMA', 2, 'POINT')}"></td></tr><tr th:unless="${status == 'void'}"><td>Outstanding balance</td><td th:text="${balance == null ? '' : ' <span></span></div>
+</main>
+</body>
+</html>
+ + #numbers.formatDecimal(balance, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
 <div class="doc-sign">Signature: <span></span></div>
 </main>
 </body>

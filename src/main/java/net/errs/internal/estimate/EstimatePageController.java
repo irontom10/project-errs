@@ -160,6 +160,7 @@ public class EstimatePageController implements NavMenuContributor {
     @GetMapping("/estimates/{id}/print")
     public String print(@PathVariable long id, Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("documentShop", wos.documentShop());
         model.addAttribute("title", "Estimate Print");
         return "internal/pages/estimate/print";
     }

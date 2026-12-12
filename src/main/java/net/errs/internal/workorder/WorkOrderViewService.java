@@ -346,6 +346,61 @@ public class WorkOrderViewService {
         }
     }
 
+    /** Quote data uses the engine's estimated-hours basis, not actual
+     * hours from the technician worksheet. All amounts are read-only. */
+    public Map<String, Object> quote(long woId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> model = detail(woId);
+            model.put("quoteLabor", EngineDb.queryList(conn,
+                    "SELECT line_number, description, estimated_hours, hourly_rate"
+                    + " FROM work_order_labor WHERE work_order_id = ?"
+                    + " ORDER BY line_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("line", rs.getInt(1));
+                        m.put("description", rs.getString(2));
+                        m.put("qty", rs.getBigDecimal(3));
+                        m.put("price", rs.getBigDecimal(4));
+                        m.put("amount", net.errs.engine.Money.product(
+                                rs.getBigDecimal(3), rs.getBigDecimal(4)));
+                        return m;
+                    }, woId));
+            model.put("quoteParts", EngineDb.queryList(conn,
+                    "SELECT COALESCE(p.part_number, ''), w.description,"
+                    + " w.quantity, w.unit_price, w.core_charge,"
+                    + " w.hazardous_charge, w.federal_excise_tax"
+                    + " FROM work_order_parts w LEFT JOIN parts p"
+                    + " ON p.part_id = w.part_id WHERE w.work_order_id = ?"
+                    + " ORDER BY w.line_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("partNumber", rs.getString(1));
+                        m.put("description", rs.getString(2));
+                        m.put("qty", rs.getBigDecimal(3));
+                        m.put("price", rs.getBigDecimal(4));
+                        var extra = net.errs.engine.Money.sum(rs.getBigDecimal(5),
+                                rs.getBigDecimal(6), rs.getBigDecimal(7));
+                        m.put("extra", extra);
+                        m.put("amount", net.errs.engine.Money.product(
+                                rs.getBigDecimal(3), rs.getBigDecimal(4)).add(extra));
+                        return m;
+                    }, woId));
+            return model;
+        });
+    }
+
+    /** Identity from the active shop, rather than a hardcoded business. */
+    public Map<String, Object> documentShop() {
+        return engines.engine().readTx(conn -> EngineDb.querySingle(conn,
+                "SELECT name, phone FROM shops WHERE shop_id = ?",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("name", rs.getString(1));
+                    m.put("phone", rs.getString(2));
+                    return m;
+                }, engines.engine().config().shopId()));
+    }
+
     /** Invoice + lines for the print view (latest invoice of the WO). */
     public Map<String, Object> invoice(long woId) {
         return engines.engine().readTx(conn -> {
@@ -376,6 +431,13 @@ public class WorkOrderViewService {
                         "work order " + woId + " has no invoice");
             }
             long invoiceId = (Long) inv.get("id");
+            inv.put("workOrderId", woId);
+            BigDecimal paid = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(amount), 0) FROM customer_payment_allocations"
+                    + " WHERE invoice_id = ?", rs -> rs.getBigDecimal(1), invoiceId);
+            inv.put("allocated", net.errs.engine.Money.nz(paid));
+            inv.put("balance", ((BigDecimal) inv.get("total"))
+                    .subtract(net.errs.engine.Money.nz(paid)));
             inv.put("lines", EngineDb.queryList(conn,
                     "SELECT line_number, line_kind, description, quantity,"
                     + " unit_price, line_subtotal, tax_amount, line_total"

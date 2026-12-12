@@ -422,16 +422,29 @@ public class WorkOrderPageController implements NavMenuContributor {
 
     /** Price-free mechanic worksheet for one shop-scoped work order. */
     @GetMapping("/workorders/{id}/worksheet")
-    public String worksheet(@PathVariable long id, Model model) {
+    public String worksheet(@PathVariable long id,
+                            @RequestParam(defaultValue = "true") boolean details,
+                            Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
-        model.addAttribute("worksheetParts", view.partsWindow(id));
+        model.addAttribute("worksheetParts", details ? view.partsWindow(id) : List.of());
+        model.addAttribute("includeDetails", details);
+        model.addAttribute("documentShop", view.documentShop());
         model.addAttribute("title", "Mechanic Worksheet");
         return "internal/pages/workorder/worksheet";
+    }
+
+    @GetMapping("/workorders/{id}/estimate")
+    public String printEstimate(@PathVariable long id, Model model) {
+        view.quote(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("documentShop", view.documentShop());
+        model.addAttribute("title", "Work Order Estimate");
+        return "internal/pages/workorder/estimate";
     }
 
     @GetMapping("/workorders/{id}/invoice")
     public String invoice(@PathVariable long id, Model model) {
         view.invoice(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("documentShop", view.documentShop());
         model.addAttribute("title", "Invoice");
         return "internal/pages/workorder/invoice";
     }
