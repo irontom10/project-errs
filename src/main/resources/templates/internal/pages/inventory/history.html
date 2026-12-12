@@ -16,6 +16,7 @@
           <button class="a2k-toolbtn" type="submit">Find</button>
         </form>
         <a class="a2k-toolbtn" href="/inventory">Inventory List</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/inventory-part-history}">Movement Report</a>
         <span class="a2k-hint-onblack" style="margin-left:auto;">
           Page <span th:text="${page.page}">1</span> of
           <span th:text="${page.pages() == 0 ? 1 : page.pages()}">1</span>

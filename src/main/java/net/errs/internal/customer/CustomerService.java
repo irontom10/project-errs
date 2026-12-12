@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.engine.EngineDb;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.ErrsException;
 import org.springframework.stereotype.Service;
 
@@ -80,44 +81,72 @@ public class CustomerService {
                     + orderBy(sort)
                     + " LIMIT ? OFFSET ?",
                     rs -> mapRow(rs),
-                    like, like, like, size, page * size);
+                    like, like, like, size, (long) page * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer list failed: " + e.getMessage(), e);
         }
     }
 
-    public static final List<net.errs.common.web.ListForm.Column> LIST_COLUMNS = List.of(
-            new net.errs.common.web.ListForm.Column("customer","Customer","text"),
-            new net.errs.common.web.ListForm.Column("company","Company","text"),
-            new net.errs.common.web.ListForm.Column("address","Address","text"),
-            new net.errs.common.web.ListForm.Column("city","City","text"),
-            new net.errs.common.web.ListForm.Column("region","ST","text"),
-            new net.errs.common.web.ListForm.Column("postal","ZIP","text"),
-            new net.errs.common.web.ListForm.Column("phone","Phone","text"),
-            new net.errs.common.web.ListForm.Column("email","Email","text"));
-    public net.errs.common.web.ListForm.Result grid(net.errs.common.web.ListForm.Request request) {
-        String addr = "(SELECT a.%s FROM customer_addresses a WHERE a.customer_id=c.customer_id ORDER BY (a.address_kind='billing') DESC,a.address_id LIMIT 1)";
-        String contact = "(SELECT p.%s FROM customer_contacts p WHERE p.customer_id=c.customer_id AND p.is_primary=TRUE LIMIT 1)";
-        String source = "SELECT c.customer_id AS internal_id, COALESCE(NULLIF(TRIM(CONCAT_WS(' ',c.first_name,c.last_name)),''),c.company_name,'') AS customer,"
-                + " COALESCE(c.company_name,'') AS company,"
-                + String.format(addr,"address_line1")+" AS address,"+String.format(addr,"city")+" AS city,"
-                + String.format(addr,"region")+" AS region,"+String.format(addr,"postal_code")+" AS postal,"
-                + String.format(contact,"phone")+" AS phone,"+String.format(contact,"email")+" AS email"
-                + " FROM customers c WHERE c.deleted_at IS NULL";
-        StringBuilder sql = new StringBuilder(" FROM ("+source+") listing WHERE 1=1");
-        List<Object> args = new java.util.ArrayList<>();
-        for(var column:LIST_COLUMNS) net.errs.common.web.ListForm.like(sql,args,column.key(),request.value(column.key()));
-        if (!request.value("q").isBlank()) net.errs.common.web.ListForm.like(sql,args,"CONCAT_WS(' ',customer,company)",request.value("q"));
+    private static String gridAddress(String field) {
+        return "COALESCE((SELECT a." + field + " FROM customer_addresses a"
+                + " WHERE a.customer_id=c.customer_id ORDER BY (a.address_kind='billing') DESC,"
+                + " a.address_id LIMIT 1),'')";
+    }
+
+    private static String gridContact(String field) {
+        return "COALESCE((SELECT p." + field + " FROM customer_contacts p"
+                + " WHERE p.customer_id=c.customer_id AND p.is_primary=TRUE"
+                + " ORDER BY p.contact_id LIMIT 1),'')";
+    }
+
+    public static List<ListGrid.Column> listColumns() {
+        return List.of(
+                new ListGrid.Column("first","First Name","text","COALESCE(c.first_name,'')"),
+                new ListGrid.Column("last","Last Name","text","COALESCE(c.last_name,'')"),
+                new ListGrid.Column("company","Company","text","COALESCE(c.company_name,'')"),
+                new ListGrid.Column("address","Address","text",gridAddress("address_line1")),
+                new ListGrid.Column("city","City","text",gridAddress("city")),
+                new ListGrid.Column("region","State","text",gridAddress("region")),
+                new ListGrid.Column("postal","ZIP","text",gridAddress("postal_code")),
+                new ListGrid.Column("phone","Phone","text",gridContact("phone")),
+                new ListGrid.Column("email","Email","text",gridContact("email")),
+                new ListGrid.Column("since","Customer Since","date","c.customer_since"),
+                new ListGrid.Column("credit","Credit Limit","number","c.credit_limit"));
+    }
+
+    public ListGrid.Page<CustomerRow> gridPage(String q, int page, int size,
+                                               Map<String,String> form) {
+        int limit = ListGrid.size(size);
+        var columns = listColumns();
+        var sort = ListGrid.sort(form,columns,"last");
+        var filters = ListGrid.filters(form,columns);
+        String order = ListGrid.orderBy(columns,sort,"c.customer_id");
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String predicate = " WHERE c.deleted_at IS NULL"
+                + " AND (COALESCE(c.company_name,'') LIKE ? OR COALESCE(c.last_name,'') LIKE ?"
+                + " OR COALESCE(c.first_name,'') LIKE ?)" + filters.sql();
+        var args = new java.util.ArrayList<Object>(List.of(like,like,like));
+        args.addAll(filters.args());
         return new EngineDb(ds).inTx(conn -> {
-            long count = EngineDb.querySingle(conn,"SELECT COUNT(*)"+sql,rs->rs.getLong(1),args.toArray());
-            request.checkExport(count);
-            args.add(request.limit()); args.add(request.offset());
-            var rows=EngineDb.queryList(conn,"SELECT *"+sql+" ORDER BY "+request.sort()+request.direction()+",internal_id LIMIT ? OFFSET ?",rs -> {
-                List<String> cells=new java.util.ArrayList<>();
-                for(var col:LIST_COLUMNS) cells.add(net.errs.common.web.ListForm.text(rs.getString(col.key())));
-                return new net.errs.common.web.ListForm.Row("/customers/"+rs.getLong("internal_id"),"",cells);
-            },args.toArray());
-            return new net.errs.common.web.ListForm.Result(rows,count);
+            Long n = EngineDb.querySingle(conn,"SELECT COUNT(*) FROM customers c" + predicate,
+                    rs -> rs.getLong(1),args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page,total,limit);
+            var params = new java.util.ArrayList<>(args);
+            params.add(limit); params.add((long)(actual-1)*limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT c.customer_id,c.customer_kind,COALESCE(c.company_name,''),"
+                    + " COALESCE(c.first_name,''),COALESCE(c.last_name,''),COALESCE(c.customer_since,''),"
+                    + " COALESCE(c.credit_limit,''),c.tax_exempt,COALESCE(c.tax_exemption_reference,''),"
+                    + " COALESCE(c.notes,''),COALESCE(c.internal_comments,''),COALESCE(c.customer_type,''),"
+                    + " COALESCE(c.customer_source,''),'',"
+                    + gridAddress("address_line1") + "," + gridAddress("city") + ","
+                    + gridAddress("region") + "," + gridAddress("postal_code") + ","
+                    + gridContact("phone") + "," + gridContact("email")
+                    + " FROM (SELECT c.* FROM customers c" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?) c ORDER BY " + order,
+                    CustomerService::mapRow,params.toArray());
+            return new ListGrid.Page<>(rows,total,actual,limit);
         });
     }
 
@@ -272,7 +301,7 @@ public class CustomerService {
 
     public void addContact(long customerId, Map<String, String> f) {
         String name = blank(f.get("name"));
-        if (name.isEmpty()) {
+        if (name == null) {
             throw new ErrsException.Validation("contact name required");
         }
         try (Connection c = ds.getConnection()) {
@@ -328,7 +357,7 @@ public class CustomerService {
     public void addAddress(long customerId, Map<String, String> f) {
         String l1 = blank(f.get("line1"));
         String kind = f.getOrDefault("kind", "billing");
-        if (l1.isEmpty()) {
+        if (l1 == null) {
             throw new ErrsException.Validation("address line 1 required");
         }
         if (!List.of("billing", "shipping", "service", "other")

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead(title)}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main class="system-wrap system-hub">
+    <div class="a2k-window">
+      <h1 class="system-menu-heading" th:text="${title}">System Utilities</h1>
+      <div class="a2k-panel system-hub-grid">
+        <section th:replace="~{internal/fragments/a2k/menu-brand :: brand}"></section>
+        <nav class="system-links" th:attr="aria-label=${title}">
+          <a th:each="item : ${items}" class="a2k-mainmenu-item"
+             th:href="@{${item.href}}" th:text="${item.label}"></a>
+          <div class="system-return">
+            <a class="a2k-mainmenu-item" th:href="@{/system}">Return to System Utilities</a>
+            <a class="a2k-mainmenu-item" th:href="@{/}">Return to Main Menu</a>
+          </div>
+        </nav>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

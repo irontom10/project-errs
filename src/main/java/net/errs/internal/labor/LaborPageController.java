@@ -37,12 +37,14 @@ public class LaborPageController {
                         @RequestParam(required = false) String track,
                         @RequestParam(defaultValue = "1") int page,
                         @RequestParam(defaultValue = "50") int size,
+                        @RequestParam(required = false) Long wo,
                         Model model) {
         shell(model);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("titleQ", title == null ? "" : title);
         model.addAttribute("track", track == null ? "" : track);
         model.addAttribute("tracks", labor.tracks());
+        model.addAttribute("wo", wo);
         model.addAttribute("rows",
                 labor.codes(q, title, track, page, size));
         return "internal/pages/labor/codes";

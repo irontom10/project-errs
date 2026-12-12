@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Work Orders')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Work Orders')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -37,12 +37,86 @@
         </a>
       </div>
       <div class="a2k-toolbar" th:if="${mode == 'closed'}">
-        <a class="a2k-toolbtn" href="/workorders/closed">All</a>
-        <a class="a2k-toolbtn" href="/workorders/closed?paid=paid">Paid</a>
-        <a class="a2k-toolbtn" href="/workorders/closed?paid=unpaid">Unpaid</a>
-        <a class="a2k-toolbtn" href="/">Exit</a>
+        <form method="get" th:action="@{/workorders/closed}"
+              class="errs-search-bar">
+          <label class="a2k-label">Find:</label>
+          <input class="a2k-input" style="width:100px" name="q"
+                 th:value="${q}"/>
+          <label class="a2k-label">From:</label>
+          <input class="a2k-input" style="width:110px" name="from" type="date"
+                 th:value="${from}"/>
+          <label class="a2k-label">To:</label>
+          <input class="a2k-input" style="width:110px" name="to" type="date"
+                 th:value="${to}"/>
+          <label class="a2k-label">Paid:</label>
+          <select class="a2k-select" style="width:100px" name="paid">
+            <option value="" th:selected="${paid == ''}">All</option>
+            <option value="paid" th:selected="${paid == 'paid'}">Paid</option>
+            <option value="unpaid"
+                    th:selected="${paid == 'unpaid'}">Unpaid</option>
+          </select>
+          <input type="hidden" name="size" th:value="${pagination.size}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
       </div>
-      <section th:replace="~{internal/fragments/table/table :: listForm}"></section>
+      <form method="get" th:action="@{/workorders}" id="wo-findrow" th:if="${mode == 'open'}" class="errs-search-bar"
+            style="display:none; padding:4px 8px; background:var(--a2k-body);
+                   align-items:center; gap:4px;">
+        <label class="a2k-label">Find order, customer, unit or VIN:</label>
+        <input class="a2k-input" style="width:120px" name="q"
+               th:value="${q}"/>
+        <input type="hidden" name="size" th:value="${pagination.size}"/>
+        <button class="a2k-btn" type="submit">Search</button>
+      </form>
+      <div th:if="${mode == 'open'}"
+           style="background:var(--a2k-body); padding:6px 8px;">
+        <div class="a2k-heading-panel">
+          <span class="t">Open Work Orders</span>
+        </div>
+      </div>
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order results">
+        <table class="a2k-grid">
+          <thead>
+            <tr>
+              <th>WO ID</th><th>Customer</th><th>Company</th>
+              <th>Received</th><th>Model</th><th>Status</th>
+              <th>Vehicle</th><th>Total</th><th>Complaint</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}"
+                th:data-href="@{/workorders/{id}(id=${r.id})}"
+                th:data-cust="${r.customerId}">
+              <td class="num">
+                <a class="a2k-link" th:href="@{/workorders/{id}(id=${r.id})}"
+                   th:text="${r.number}">1</a></td>
+              <td th:text="${r.customer}">c</td>
+              <td th:text="${r.company}">co</td>
+              <td th:text="${r.received}">r</td>
+              <td th:text="${r.model}">m</td>
+              <td th:text="${r.status}">open</td>
+              <td th:text="${r.vehicle}">v</td>
+              <td class="num" th:text="${r.total}">0.00</td>
+              <td th:text="${r.complaint}">x</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="9" class="a2k-center">No work orders.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <nav class="errs-record-pager" aria-label="Work order pages">
+        <span th:text="${#lists.size(rows)} + ' shown / ' + ${pagination.total} + ' matching orders'"></span>
+        <span th:text="'Page ' + ${pagination.page} + ' of ' + ${pagination.pages()}"></span>
+        <th:block th:if="${mode == 'open'}">
+          <a class="a2k-toolbtn" th:if="${pagination.page > 1}" th:href="@{/workorders(q=${q},size=${pagination.size},page=${pagination.page - 1})}">Previous</a>
+          <a class="a2k-toolbtn" th:if="${pagination.page < pagination.pages()}" th:href="@{/workorders(q=${q},size=${pagination.size},page=${pagination.page + 1})}">Next</a>
+        </th:block>
+        <th:block th:if="${mode == 'closed'}">
+          <a class="a2k-toolbtn" th:if="${pagination.page > 1}" th:href="@{/workorders/closed(q=${q},from=${from},to=${to},paid=${paid},size=${pagination.size},page=${pagination.page - 1})}">Previous</a>
+          <a class="a2k-toolbtn" th:if="${pagination.page < pagination.pages()}" th:href="@{/workorders/closed(q=${q},from=${from},to=${to},paid=${paid},size=${pagination.size},page=${pagination.page + 1})}">Next</a>
+        </th:block>
+      </nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

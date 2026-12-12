@@ -29,7 +29,10 @@ public class VehiclePageController {
                          @RequestParam(defaultValue = "0") int page,
                          Model model) {
         int size = 25;
+        long pages = Math.max(1L, (vehicles.count(q) + size - 1) / size);
+        page = (int) Math.max(0L, Math.min((long) page, pages - 1));
         model.addAttribute("rows", vehicles.search(q, page, size));
+        model.addAttribute("pages", pages);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("page", page);
         model.addAttribute("title", "Vehicle Search");
@@ -39,9 +42,16 @@ public class VehiclePageController {
     }
 
     @GetMapping("/customers/{cid}/vehicles")
-    public String byCustomer(@PathVariable long cid, Model model) {
+    public String byCustomer(@PathVariable long cid,
+                             @RequestParam(defaultValue = "0") int page,
+                             Model model) {
+        int size = 25;
         model.addAttribute("customer", customers.get(cid));
-        model.addAttribute("rows", vehicles.byCustomer(cid, 0, 200));
+        long pages = Math.max(1L, (vehicles.countByCustomer(cid) + size - 1) / size);
+        page = (int) Math.max(0L, Math.min((long) page, pages - 1));
+        model.addAttribute("rows", vehicles.byCustomer(cid, page, size));
+        model.addAttribute("page", page);
+        model.addAttribute("pages", pages);
         model.addAttribute("cid", cid);
         model.addAttribute("title", "Vehicles of customer " + cid);
         model.addAttribute("userId", "dev");

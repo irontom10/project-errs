@@ -22,7 +22,7 @@
                      + ' would you like to continue.'">msg</span>
               </p>
               <div style="display:flex; gap:8px; justify-content:center;">
-                <form method="post" action="/workorders">
+                <form method="post" th:action="@{/workorders}">
                   <input type="hidden" name="confirmMileage" value="true"/>
                   <input type="hidden" th:each="e : ${form}"
                          th:name="${e.key}" th:value="${e.value}"/>
@@ -30,7 +30,7 @@
                           style="width:70px">Yes</button>
                 </form>
                 <a class="a2k-btn"
-                   th:href="@{/workorders/new(customerId=${form.get('customerId')})}"
+                   th:href="@{/workorders/new(customerId=${form.get('customerId')},ticket=${form.get('ticket')})}"
                    style="width:70px; text-align:center;">No</a>
               </div>
             </div>

@@ -3,26 +3,68 @@
    No animations; behavior mirrors the desktop app. */
 (function () {
   'use strict';
+  if (window.errsA2kInitialized) return;
+  window.errsA2kInitialized = true;
 
   function closeMenus(except) {
     document.querySelectorAll('.a2k-menubar button.open').forEach(function (b) {
       if (b !== except) {
         b.classList.remove('open');
         var dd = b.parentElement.querySelector('.a2k-dropdown');
-        if (dd) dd.classList.remove('open');
+        if (dd) {
+          dd.classList.remove('open');
+          dd.style.removeProperty('left');
+          dd.style.removeProperty('right');
+          dd.style.removeProperty('top');
+          dd.style.removeProperty('max-height');
+          dd.style.removeProperty('max-width');
+        }
+        b.setAttribute('aria-expanded', 'false');
       }
     });
   }
 
+  // A fixed-position dropdown escapes the horizontally scrolling menu
+  // strip. Clamp it to the visible viewport rather than clipping it.
+  function placeMenu(btn, dd) {
+    if (document.documentElement.getAttribute('data-errs-theme') !== 'native') return;
+    var rect = btn.getBoundingClientRect();
+    var viewportWidth = document.documentElement.clientWidth;
+    var viewportHeight = document.documentElement.clientHeight;
+    dd.style.maxWidth = Math.max(0, viewportWidth - 8) + 'px';
+    dd.style.right = 'auto';
+    dd.style.left = '4px';
+    dd.style.top = '4px';
+    var width = dd.getBoundingClientRect().width;
+    dd.style.left = Math.max(4, Math.min(rect.left, viewportWidth - width - 4)) + 'px';
+    var below = viewportHeight - rect.bottom - 4;
+    var above = rect.top - 4;
+    var natural = dd.scrollHeight + 2;
+    var up = below < Math.min(natural, 160) && above > below;
+    var room = Math.max(0, up ? above : below);
+    dd.style.maxHeight = room + 'px';
+    dd.style.top = (up ? Math.max(4, rect.top - Math.min(natural, room)) : rect.bottom) + 'px';
+  }
+
+  window.addEventListener('resize', function () { closeMenus(); });
+  document.addEventListener('scroll', function (ev) {
+    // Allow scrolling *inside* the open dropdown.
+    if (ev.target === document ||
+        (ev.target.matches && ev.target.matches('.a2k-menubar'))) closeMenus();
+  }, true);
+  document.addEventListener('errs:themechange', function () { closeMenus(); });
+
   document.addEventListener('click', function (ev) {
     var btn = ev.target.closest('.a2k-menubar button');
-    if (btn) {
+    if (btn && !btn.closest('.errs-theme-switch')) {
       var wasOpen = btn.classList.contains('open');
       closeMenus(btn);
       var dd = btn.parentElement.querySelector('.a2k-dropdown');
       if (dd) {
         dd.classList.toggle('open', !wasOpen);
         btn.classList.toggle('open', !wasOpen);
+        btn.setAttribute('aria-expanded', String(!wasOpen));
+        if (!wasOpen) placeMenu(btn, dd);
       }
       ev.preventDefault();
       return;
@@ -64,22 +106,45 @@
       var el = document.getElementById(id);
       if (el) el.classList.add('a2k-hidden');
     },
-    setStatus: function (text) {
-      var cell = document.querySelector('.a2k-statusbar .cell.grow');
-      if (cell) cell.textContent = text;
+    setStatus: function (text, kind) {
+      var bar = document.querySelector('.a2k-statusbar');
+      if (!bar) return;
+      var cell = bar.querySelector('#status-message');
+      if (!cell) return;
+      var message = text == null ? '' : String(text);
+      bar.classList.toggle('status-error', kind === 'error');
+      cell.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+      cell.setAttribute('aria-live', kind === 'error' ? 'assertive' : 'polite');
+      bar.hidden = !message.trim();
+      cell.textContent = message;
     },
     confirmAction: function (msg) { return window.confirm(msg); }
   };
 
-  // htmx: surface engine errors into the status bar
+  // Dismiss explicitly; never auto-hide an error the operator must read.
+  document.addEventListener('click', function (ev) {
+    if (ev.target.closest('.a2k-status-dismiss')) window.a2k.setStatus('');
+  });
+
+  // HTMX response failures and transport failures share one message surface.
   document.addEventListener('htmx:responseError', function (ev) {
     var xhr = ev.detail && ev.detail.xhr;
-    var msg = 'request failed: HTTP ' + (xhr ? xhr.status : '?');
-    try {
-      var body = JSON.parse(xhr.responseText);
-      if (body && body.message) msg = body.message;
-    } catch (ignored) { /* non-JSON error body */ }
-    window.a2k.setStatus(msg);
+    var msg = 'Request failed: HTTP ' + (xhr ? xhr.status : '?');
+    if (xhr) {
+      try {
+        var body = JSON.parse(xhr.responseText);
+        if (body && typeof body.message === 'string' && body.message.trim()) {
+          msg += ' — ' + body.message;
+        }
+      } catch (ignored) { /* Keep the HTTP status for non-JSON bodies. */ }
+    }
+    window.a2k.setStatus(msg, 'error');
+  });
+  document.addEventListener('htmx:sendError', function () {
+    window.a2k.setStatus('Network request failed. Check the connection and retry.', 'error');
+  });
+  document.addEventListener('htmx:timeout', function () {
+    window.a2k.setStatus('Request timed out. Check the current record before retrying.', 'error');
   });
 })();
 /* Shared list behavior. All filters, sorting and pagination execute server-side. */

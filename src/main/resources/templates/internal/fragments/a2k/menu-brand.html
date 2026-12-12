@@ -1,0 +1,11 @@
+<section class="system-brand" th:fragment="brand">
+  <div class="system-identity">
+    <div class="system-shop-name" th:text="${menuBrand.shopName}">Shop name</div>
+    <div class="system-user" th:text="${menuBrand.userLabel}">User ID</div>
+  </div>
+  <div class="system-logo-area">
+    <img class="system-menu-logo" th:src="@{/icons/favicon.png}" width="1024" height="1024" alt="ERRS"/>
+    <p>Complete Shop Management System</p>
+  </div>
+  <p class="system-phone" th:if="${!#strings.isEmpty(menuBrand.phone)}" th:text="${menuBrand.phone}"></p>
+</section>

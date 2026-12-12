@@ -1,37 +1,16 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Work Orders / Estimates')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Work Orders / Estimates')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
-  <div style="display:flex; justify-content:center; padding:36px 0;">
-    <!-- legacy Work Orders/Estimates module splash
-         (vm/shots/wosubmenu.png) -->
-    <div class="a2k-window" style="min-width:640px;">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Work Orders / Estimates')}"></div>
-      <div class="a2k-maroon-band a2k-h1" style="margin:0;">
-        Work Orders / Estimates</div>
-      <div class="a2k-panel"
-           style="display:grid; grid-template-columns:320px 250px; gap:16px;
-                  min-height:330px;">
-        <div>
-          <div style="font-size:15px; font-weight:bold; color:#fff;"
-               th:text="${shopName}">Shop</div>
-          <div style="color:#fff; font-size:13px;">
-            User ID # <span th:text="${userId}">693</span>
-          </div>
-          <div style="margin-top:70px; text-align:center;">
-            <div style="font-size:36px; font-weight:bold; color:#e8a33d;
-                        letter-spacing:2px;">ERRS</div>
-            <div style="color:#fff; font-size:12px;">
-              Complete Shop Management Solution
-            </div>
-          </div>
-          <div class="a2k-center" style="color:#fff; margin-top:46px;"
-               th:text="${shopPhone} ?: ''">phone</div>
-        </div>
-        <div>
-          <a class="a2k-mainmenu-item" style="color:#ffff00;"
+  <main class="system-wrap system-hub">
+    <div class="a2k-window">
+      <h1 class="system-menu-heading">Work Orders / Estimates</h1>
+      <div class="a2k-panel system-hub-grid">
+        <section th:replace="~{internal/fragments/a2k/menu-brand :: brand}"></section>
+        <nav class="system-links" aria-label="Work Orders / Estimates">
+          <a class="a2k-mainmenu-item"
              href="/workorders">All Open Tickets</a>
           <a class="a2k-mainmenu-item" href="/workorders">Open Work
             Orders</a>
@@ -45,20 +24,20 @@
           <a class="a2k-mainmenu-item" href="/workorders/closed">Closed Work Orders</a>
           <a class="a2k-mainmenu-item"
              href="/workorders/closed?paid=unpaid">Closed WO's W/ Balance</a>
-          <a class="a2k-mainmenu-item" href="/workorders/new">Over the
+          <a class="a2k-mainmenu-item" href="/workorders?tab=counter">Over the
             Counter Sales</a>
           <a class="a2k-mainmenu-item" href="/appointments">Add
             Appointment</a>
           <a class="a2k-mainmenu-item" href="/appointments">View
             Appointments</a>
-          <div style="margin-top:40px;">
+          <div class="system-return">
             <a class="a2k-mainmenu-item" href="/">Return to Main
               Menu</a>
           </div>
-        </div>
+        </nav>
       </div>
     </div>
-  </div>
+  </main>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
 </body>

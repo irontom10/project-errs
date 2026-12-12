@@ -12,20 +12,21 @@
       </div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
-          <thead><tr><th>Code</th><th>Name</th><th>Parent</th></tr></thead>
+          <thead><tr><th>Code</th><th>Name</th><th>Parent</th><th>Pricing</th></tr></thead>
           <tbody>
             <tr th:each="c : ${categories}">
               <td th:text="${c.code ?: ''}">code</td>
               <td th:text="${c.name}">name</td>
               <td th:text="${c.parentCategoryId == null ? '' : c.parentCategoryId}">p</td>
+              <td><a class="a2k-link" th:href="@{/system/pricing(scope='category',subject=${c.categoryId})}">Markup matrix</a></td>
             </tr>
             <tr th:if="${#lists.isEmpty(categories)}">
-              <td colspan="3">No categories defined.</td>
+              <td colspan="4">No categories defined.</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <form method="post" action="/parts/categories"
+      <form method="post" th:action="@{/parts/categories}"
             class="a2k-fieldrow" style="padding:6px;">
         <span class="a2k-label">Category Code</span>
         <input class="a2k-input" name="code"/>

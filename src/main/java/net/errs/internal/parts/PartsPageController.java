@@ -47,9 +47,16 @@ public class PartsPageController {
                        Model model) {
         shell(model);
         boolean beginsWith = "on".equals(form.get("beginsWith"));
-        model.addAttribute("rows", parts.search(form, beginsWith));
+        int page = pageNumber(form.get("page"), 1);
+        int size = pageNumber(form.get("size"), 50);
+        var result = parts.searchPage(form, beginsWith, page, size);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
         model.addAttribute("groups", groups.list(""));
         model.addAttribute("levels", parts.priceLevels());
+        var columns = parts.searchColumns();
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort", net.errs.common.web.ListGrid.sort(form, columns, "partNumber"));
         model.addAttribute("form", form);
         model.addAttribute("beginsWith", beginsWith);
         // WO context (legacy Find Part from the WO parts window):
@@ -58,6 +65,15 @@ public class PartsPageController {
                 form.get("wo") == null || form.get("wo").isBlank()
                         ? null : form.get("wo").trim());
         return "internal/pages/parts/list";
+    }
+
+    private static int pageNumber(String value, int fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation("Invalid page or page size");
+        }
     }
 
     @GetMapping("/parts/new")

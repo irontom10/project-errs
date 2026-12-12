@@ -49,25 +49,35 @@ public class CustomerPageController implements NavMenuContributor {
     }
 
     @GetMapping("/customers")
-    public String list(@RequestParam Map<String,String> params, jakarta.servlet.http.HttpServletRequest servlet, Model model) {
-        var normalized = new java.util.LinkedHashMap<>(params);
-        if (List.of("lastName","id","since").contains(normalized.getOrDefault("sort",""))) normalized.put("sort","customer");
-        var request = net.errs.common.web.ListForm.request(normalized,CustomerService.LIST_COLUMNS,"customer",false);
-        model.addAttribute("listPath","/customers");
-        model.addAttribute("listColumns",CustomerService.LIST_COLUMNS);
-        model.addAttribute("listRequest",request);
-        model.addAttribute("listResult",customers.grid(request));
+    public String list(@RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "50") int size,
+                       @RequestParam Map<String,String> form, Model model) {
+        // Accept old bookmarked sort names, but render only the shared grid contract.
+        var filters = new LinkedHashMap<>(form);
+        String legacy = filters.get("sort");
+        if ("id:asc".equals(legacy) || "id:desc".equals(legacy)) filters.put("sort","last:asc");
+        if ("id:asc".equals(filters.get("order")) || "id:desc".equals(filters.get("order"))) filters.remove("order");
+        if (legacy != null && !legacy.contains(":")) {
+            filters.put("sort", switch (legacy) {
+                case "company" -> "company:asc";
+                case "id" -> "last:asc";
+                case "since" -> "since:desc";
+                default -> "last:asc";
+            });
+            if (form.containsKey("page") && !form.containsKey("order")
+                    && page >= 0 && page < Integer.MAX_VALUE) page++;
+        }
+        var columns = CustomerService.listColumns();
+        var result = customers.gridPage(q,page,size,filters);
+        model.addAttribute("rows",result.items());
+        model.addAttribute("pagination",result);
+        model.addAttribute("columns",columns);
+        model.addAttribute("sort",net.errs.common.web.ListGrid.sort(filters,columns,"last"));
+        model.addAttribute("form",filters);
+        model.addAttribute("q",q == null ? "" : q);
         model.addAttribute("title","Customer Maintenance");
-        return "true".equals(servlet.getHeader("HX-Request"))
-                && "errs-list".equals(servlet.getHeader("HX-Target"))
-                && !"true".equals(servlet.getHeader("HX-History-Restore-Request"))
-                ? "internal/fragments/table/table :: listForm" : "internal/pages/customer/list";
-    }
-
-    @GetMapping(value="/customers",params="export=csv")
-    public org.springframework.http.ResponseEntity<byte[]> export(@RequestParam Map<String,String> params) {
-        var request=net.errs.common.web.ListForm.request(params,CustomerService.LIST_COLUMNS,"customer",false);
-        return net.errs.common.web.ListForm.csv(CustomerService.LIST_COLUMNS,customers.grid(request),"customers.csv");
+        return "internal/pages/customer/list";
     }
 
     @GetMapping("/customers/{id}")
@@ -88,7 +98,7 @@ public class CustomerPageController implements NavMenuContributor {
         model.addAttribute("customerSources", List.of(
                 "Newspaper Flyer", "Catalog", "Magazine", "Referral",
                 "Walk-In"));
-        model.addAttribute("title", "Customer " + (customer.company().isBlank() ? customer.first()+" "+customer.last() : customer.company()));
+        model.addAttribute("title", "Customer");
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
         return "internal/pages/customer/detail";
@@ -105,7 +115,7 @@ public class CustomerPageController implements NavMenuContributor {
             return EngineDb.queryList(c,
                     "SELECT work_order_id, work_order_number, status,"
                     + " COALESCE(CONCAT('', received_at), '') FROM work_orders"
-                    + " WHERE customer_id = ? AND deleted_at IS NULL"
+                    + " WHERE customer_id = ? AND shop_id = ? AND deleted_at IS NULL"
                     + " ORDER BY work_order_id DESC LIMIT 100",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -114,7 +124,7 @@ public class CustomerPageController implements NavMenuContributor {
                         m.put("status", rs.getString(3));
                         m.put("received", rs.getString(4));
                         return m;
-                    }, customerId);
+                    }, customerId, engines.engine().config().shopId());
         } catch (java.sql.SQLException e) {
             throw new ErrsException.Invariant("WO list failed", e);
         }
@@ -125,7 +135,7 @@ public class CustomerPageController implements NavMenuContributor {
             return EngineDb.queryList(c,
                     "SELECT customer_payment_id, payment_method, amount,"
                     + " COALESCE(CONCAT('', received_at), ''), COALESCE(reference, '')"
-                    + " FROM customer_payments WHERE customer_id = ?"
+                    + " FROM customer_payments WHERE customer_id = ? AND shop_id = ?"
                     + " ORDER BY customer_payment_id DESC LIMIT 100",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -135,7 +145,7 @@ public class CustomerPageController implements NavMenuContributor {
                         m.put("received", rs.getString(4));
                         m.put("ref", rs.getString(5));
                         return m;
-                    }, customerId);
+                    }, customerId, engines.engine().config().shopId());
         } catch (java.sql.SQLException e) {
             throw new ErrsException.Invariant("payment list failed", e);
         }

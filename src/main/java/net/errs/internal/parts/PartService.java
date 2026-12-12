@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.common.web.ShopContext;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import net.errs.engine.Money;
@@ -144,7 +145,8 @@ public class PartService {
             BigDecimal retailD, BigDecimal unitCost, BigDecimal hazard,
             BigDecimal fet, BigDecimal coreDep, String sku,
             String alternateNumber, String alternateSku, String tireSize,
-            BigDecimal onHand, BigDecimal onOrder, BigDecimal minQty) {}
+            BigDecimal onHand, BigDecimal onOrder, BigDecimal minQty,
+            boolean taxable, String location) {}
 
     /** Legacy Part Search field set. Empty/missing guards are disabled;
      * beginsWith switches the Part Number field to a prefix match.
@@ -152,9 +154,62 @@ public class PartService {
      * ignored here. */
     public List<SearchRow> search(Map<String, String> f,
                                   boolean beginsWith) {
+        return searchPage(f, beginsWith, 1, 500).items();
+    }
+
+    /** List column definitions are also the SQL whitelist used for sorting and filters. */
+    public List<ListGrid.Column> searchColumns() {
+        return searchColumns(priceLevels());
+    }
+
+    private List<ListGrid.Column> searchColumns(List<LevelRow> levels) {
+        String vendor = "COALESCE((SELECT v.name FROM vendor_parts vp"
+                + " JOIN vendors v ON v.vendor_id = vp.vendor_id"
+                + " WHERE vp.part_id = p.part_id ORDER BY vp.vendor_part_id LIMIT 1), '')";
+        String cost = "COALESCE((SELECT vp.last_unit_cost FROM vendor_parts vp"
+                + " WHERE vp.part_id = p.part_id ORDER BY vp.vendor_part_id LIMIT 1), 0)";
+        String hand = "(SELECT COALESCE(SUM(m.quantity_change),0)"
+                + " FROM inventory_movements m JOIN stock_locations sl"
+                + " ON sl.stock_location_id = m.stock_location_id"
+                + " WHERE m.part_id = p.part_id AND sl.shop_id = " + shopId + ")";
+        String location = "COALESCE((SELECT GROUP_CONCAT(sl.code ORDER BY sl.code SEPARATOR ', ')"
+                + " FROM stock_locations sl WHERE sl.shop_id = " + shopId
+                + " AND (SELECT COALESCE(SUM(m.quantity_change),0) FROM inventory_movements m"
+                + " WHERE m.part_id=p.part_id AND m.stock_location_id=sl.stock_location_id) <> 0), '')";
+        String onOrder = "(SELECT COALESCE(SUM(l.quantity_ordered),0)"
+                + " FROM purchase_order_lines l JOIN purchase_orders po"
+                + " ON po.purchase_order_id=l.purchase_order_id WHERE l.part_id=p.part_id"
+                + " AND po.shop_id=" + shopId + " AND po.status='ordered')";
+        return List.of(
+                new ListGrid.Column("partNumber", "Part Number", "text", "p.part_number"),
+                new ListGrid.Column("vendor", "Vendor", "text", vendor),
+                new ListGrid.Column("description", "Description", "text", "p.description"),
+                new ListGrid.Column("groupName", "Group", "text", "COALESCE((SELECT g.description FROM part_groups g"
+                        + " WHERE g.group_id=p.group_id AND g.shop_id=" + shopId + " LIMIT 1),'')"),
+                new ListGrid.Column("location", "Location", "text", location),
+                new ListGrid.Column("onHand", "On Hand", "number", hand),
+                new ListGrid.Column("onOrder", "On Order", "number", onOrder),
+                new ListGrid.Column("unitCost", "Unit Cost", "number", cost),
+                new ListGrid.Column("retailA", "Retail A", "number", priceExpression(levelId(levels,"A"))),
+                new ListGrid.Column("coreDep", "Core Deposit", "number", "p.core_charge"),
+                new ListGrid.Column("fet", "FET", "number", "p.federal_excise_tax"));
+    }
+
+    private static String priceExpression(long level) {
+        return "COALESCE((SELECT pp.unit_price FROM part_prices pp"
+                + " WHERE pp.part_id=p.part_id AND pp.price_level_id=" + level + "),0)";
+    }
+
+    public Page<SearchRow> searchPage(Map<String, String> f,
+                                     boolean beginsWith, int page, int size) {
+        int limit = Math.max(1, Math.min(500, size));
         List<LevelRow> levels = priceLevels();
-        long a = levelId(levels, "A"), b = levelId(levels, "B"),
-             c = levelId(levels, "C"), d = levelId(levels, "D");
+        var columns = searchColumns(levels);
+        var sort = ListGrid.sort(f, columns, "partNumber");
+        var filters = ListGrid.filters(f, columns);
+        var expressions = new LinkedHashMap<String,String>();
+        for (var col : columns) expressions.put(col.key(), col.sql());
+        String order = ListGrid.orderBy(columns, sort, "p.part_id");
         String q = pat(f.get("q"), false);
         String pn = pat(f.get("partNumber"), beginsWith);
         String an = pat(f.get("alternateNumber"), false);
@@ -163,51 +218,7 @@ public class PartService {
         String de = pat(f.get("description"), false);
         String ts = pat(f.get("tireSize"), false);
         String gr = f.get("groupId") == null ? "" : f.get("groupId").trim();
-        return db.inTx(conn -> EngineDb.queryList(conn,
-                "SELECT p.part_id, p.part_number, p.description,"
-                + " COALESCE(g.description, ''),"
-                + " COALESCE((SELECT v.name FROM vendor_parts vp"
-                + " JOIN vendors v ON v.vendor_id = vp.vendor_id"
-                + " WHERE vp.part_id = p.part_id LIMIT 1), ''),"
-                + " COALESCE((SELECT pp.unit_price FROM part_prices pp"
-                + " WHERE pp.part_id = p.part_id"
-                + " AND pp.price_level_id = " + a + "), 0),"
-                + " COALESCE((SELECT pp.unit_price FROM part_prices pp"
-                + " WHERE pp.part_id = p.part_id"
-                + " AND pp.price_level_id = " + b + "), 0),"
-                + " COALESCE((SELECT pp.unit_price FROM part_prices pp"
-                + " WHERE pp.part_id = p.part_id"
-                + " AND pp.price_level_id = " + c + "), 0),"
-                + " COALESCE((SELECT pp.unit_price FROM part_prices pp"
-                + " WHERE pp.part_id = p.part_id"
-                + " AND pp.price_level_id = " + d + "), 0),"
-                + " COALESCE((SELECT vp.last_unit_cost FROM vendor_parts vp"
-                + " WHERE vp.part_id = p.part_id LIMIT 1), 0),"
-                + " p.hazardous_charge, p.federal_excise_tax,"
-                + " p.core_charge, COALESCE(p.sku, ''),"
-                + " COALESCE((SELECT al.alternate_number FROM part_aliases"
-                + " al WHERE al.part_id = p.part_id"
-                + " AND al.alias_kind = 'alternate' LIMIT 1), ''),"
-                + " COALESCE((SELECT al.alternate_number FROM part_aliases"
-                + " al WHERE al.part_id = p.part_id"
-                + " AND al.alias_kind = 'sku' LIMIT 1), ''),"
-                + " COALESCE(p.tire_size, ''),"
-                + " (SELECT COALESCE(SUM(m.quantity_change), 0)"
-                + " FROM inventory_movements m"
-                + " JOIN stock_locations sl"
-                + " ON sl.stock_location_id = m.stock_location_id"
-                + " WHERE m.part_id = p.part_id AND sl.shop_id = ?),"
-                + " (SELECT COALESCE(SUM(l.quantity_ordered), 0)"
-                + " FROM purchase_order_lines l"
-                + " JOIN purchase_orders po"
-                + " ON po.purchase_order_id = l.purchase_order_id"
-                + " WHERE l.part_id = p.part_id"
-                + " AND po.status = 'ordered'),"
-                + " p.minimum_quantity"
-                + " FROM parts p"
-                + " LEFT JOIN part_groups g ON g.group_id = p.group_id"
-                + " AND g.shop_id = ?"
-                + " WHERE (? = '' OR p.part_number LIKE ?"
+        String where = " WHERE (? = '' OR p.part_number LIKE ?"
                 + " OR p.description LIKE ?)"
                 + " AND (? = '' OR p.part_number LIKE ?)"
                 + " AND (? = '' OR EXISTS (SELECT 1 FROM part_aliases al"
@@ -221,27 +232,51 @@ public class PartService {
                 + " AND al.alternate_number LIKE ?))"
                 + " AND (? = '' OR p.description LIKE ?)"
                 + " AND (? = '' OR p.tire_size LIKE ?)"
-                + " AND (? = '' OR p.group_id = ?)"
-                + " ORDER BY p.part_number LIMIT 500",
-                rs -> new SearchRow(rs.getLong(1), rs.getString(2),
-                        rs.getString(3), rs.getString(4),
-                        rs.getString(5), rs.getBigDecimal(6),
-                        rs.getBigDecimal(7), rs.getBigDecimal(8),
-                        rs.getBigDecimal(9), rs.getBigDecimal(10),
-                        rs.getBigDecimal(11), rs.getBigDecimal(12),
-                        rs.getBigDecimal(13), rs.getString(14),
-                        rs.getString(15), rs.getString(16),
-                        rs.getString(17), rs.getBigDecimal(18),
-                        rs.getBigDecimal(19), rs.getBigDecimal(20)),
-                shopId, shopId,
-                q, q, q,
-                pn, pn,
-                an, an,
-                sku, sku,
-                as, as,
-                de, de,
-                ts, ts,
-                gr, gr));
+                + " AND (? = '' OR p.group_id = ?)";
+        Object[] filterArgs = {q, q, q, pn, pn, an, an, sku, sku,
+                as, as, de, de, ts, ts, gr, gr};
+
+        String predicate = where + filters.sql();
+        List<Object> parameters = new ArrayList<>();
+        java.util.Collections.addAll(parameters, filterArgs);
+        parameters.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn, "SELECT COUNT(*) FROM parts p" + predicate,
+                    rs -> rs.getLong(1), parameters.toArray());
+            long total = n == null ? 0 : n;
+            int actual = (int)Math.max(1L, Math.min((long)page,
+                    Math.max(1L, (total + limit - 1) / limit)));
+            List<Object> args = new ArrayList<>(parameters);
+            args.add(limit);
+            args.add((long)(actual - 1) * limit);
+            // Filter and order candidate keys before LIMIT. For ordinary part
+            // number searches expensive display-only expressions run per page.
+            String select = "SELECT p.part_id, p.part_number, p.description,"
+                    + expressions.get("groupName") + "," + expressions.get("vendor") + ","
+                    + expressions.get("retailA") + "," + priceExpression(levelId(levels,"B")) + ","
+                    + priceExpression(levelId(levels,"C")) + "," + priceExpression(levelId(levels,"D")) + ","
+                    + expressions.get("unitCost") + ",p.hazardous_charge,p.federal_excise_tax,p.core_charge,"
+                    + " COALESCE(p.sku,''),"
+                    + " COALESCE((SELECT al.alternate_number FROM part_aliases al"
+                    + " WHERE al.part_id=p.part_id AND al.alias_kind='alternate' ORDER BY al.alternate_number LIMIT 1),''),"
+                    + " COALESCE((SELECT al.alternate_number FROM part_aliases al"
+                    + " WHERE al.part_id=p.part_id AND al.alias_kind='sku' ORDER BY al.alternate_number LIMIT 1),''),"
+                    + " COALESCE(p.tire_size,'')," + expressions.get("onHand") + ","
+                    + expressions.get("onOrder") + ",p.minimum_quantity,p.taxable,"
+                    + expressions.get("location");
+            List<SearchRow> rows = EngineDb.queryList(conn,
+                    select + " FROM (SELECT p.* FROM parts p" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?) p ORDER BY " + order,
+                    rs -> new SearchRow(rs.getLong(1),rs.getString(2),rs.getString(3),
+                            rs.getString(4),rs.getString(5),rs.getBigDecimal(6),
+                            rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getBigDecimal(9),
+                            rs.getBigDecimal(10),rs.getBigDecimal(11),rs.getBigDecimal(12),
+                            rs.getBigDecimal(13),rs.getString(14),rs.getString(15),
+                            rs.getString(16),rs.getString(17),rs.getBigDecimal(18),
+                            rs.getBigDecimal(19),rs.getBigDecimal(20),rs.getBoolean(21),
+                            rs.getString(22)), args.toArray());
+            return new Page<>(rows,total,actual,limit);
+        });
     }
 
     private static long levelId(List<LevelRow> levels, String code) {

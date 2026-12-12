@@ -97,4 +97,20 @@ class EngineEstimateTest {
     void importedHistoricalEstimatesReadable() {
         assertTrue(view.list("", 5).size() <= 5);
     }
+    @Test
+    void openTicketEstimateListAndDelete() throws Exception {
+        long cust=newCustomer();
+        String number="E-TICKET-"+System.nanoTime();
+        long id=engines.engine().estimates().createEstimate(number,cust,null,"ticket test",null);
+        var page=view.tickets(number,1,25,Map.of());
+        assertEquals(1,page.total());
+        assertEquals(number,page.items().get(0).number());
+        assertEquals(id,page.items().get(0).id());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/estimates")
+                .param("q",number)).andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.view()
+                        .name("internal/pages/workorder/open-tickets"));
+        engines.engine().estimates().deleteOpen(id);
+        assertEquals(0,view.tickets(number,1,25,Map.of()).total());
+    }
 }

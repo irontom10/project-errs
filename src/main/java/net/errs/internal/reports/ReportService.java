@@ -44,6 +44,42 @@ public class ReportService {
         }
     }
 
+    /** Interactive browsing stays bounded; full document export has its
+     * own explicit, larger bound. Never silently return a partial document. */
+    public static final int MAX_PAGE_ROWS = 1000;
+    public static final int MAX_EXPORT_ROWS = 10000;
+
+    public static int interactiveSize(int size) {
+        return size < 1 || size > MAX_PAGE_ROWS ? 100 : size;
+    }
+
+    public static Map<String, Object> reportFilters(Map<String, String> raw) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (raw != null) result.putAll(raw);
+        for (String key : List.of("from", "to", "page", "size", "copies")) {
+            result.remove(key);
+        }
+        return result;
+    }
+
+    /** Execute a complete, bounded export in one family invocation.
+     * This preserves that family's own totals semantics and ordering. */
+    public static ReportResult export(ReportFamily family, ReportParams params) {
+        ReportParams full = new ReportParams(params.from(), params.to(),
+                params.filters(), 0, MAX_EXPORT_ROWS,
+                params.sortBy(), params.sortDir());
+        ReportResult result = family.execute(full);
+        if (result.totalCount() != result.rows().size()
+                || result.rows().size() > MAX_EXPORT_ROWS) {
+            throw new ErrsException.Validation(
+                    "Report cannot be exported completely ("
+                    + result.rows().size() + " of " + result.totalCount()
+                    + " records). Narrow the criteria; export limit is "
+                    + MAX_EXPORT_ROWS + " rows.");
+        }
+        return result;
+    }
+
     /** Report parameter bundle: date range, filters, pagination. */
     public record ReportParams(
             LocalDate from,
@@ -56,7 +92,7 @@ public class ReportService {
         
         public ReportParams {
             if (page < 0) page = 0;
-            if (size < 1 || size > 1000) size = 100;
+            if (size < 1 || size > MAX_EXPORT_ROWS) size = 100;
             if (filters == null) filters = Map.of();
             if (sortBy == null) sortBy = "";
             if (sortDir == null || (!sortDir.equalsIgnoreCase("asc") 
@@ -127,7 +163,7 @@ public class ReportService {
             String pagedQuery = baseQuery + " LIMIT ? OFFSET ?";
             List<Object> pageParams = new java.util.ArrayList<>(params);
             pageParams.add(rp.size());
-            pageParams.add(rp.page() * rp.size());
+            pageParams.add((long) rp.page() * rp.size());
             
             List<Map<String, Object>> rows = EngineDb.queryList(conn,
                     pagedQuery,

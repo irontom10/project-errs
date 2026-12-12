@@ -16,6 +16,7 @@
           <button class="a2k-toolbtn" type="submit">Search</button>
         </form>
         <a class="a2k-toolbtn" th:href="@{/ap/payments/new}">Pay Vendor Bills</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/ap-payments}">Payment Report</a>
         <span class="a2k-hint"
               th:text="'page ' + (${page} + 1) + ' of ' + ${pages}">page 1</span>
         <a class="a2k-toolbtn" th:if="${page > 0}"

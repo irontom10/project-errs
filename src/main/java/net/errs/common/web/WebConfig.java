@@ -11,12 +11,17 @@ public class WebConfig implements WebMvcConfigurer {
 
     private final PermissionInterceptor permissionInterceptor;
 
-    public WebConfig(PermissionInterceptor permissionInterceptor) {
+    private final NavigationPrefetch navigationPrefetch;
+
+    public WebConfig(PermissionInterceptor permissionInterceptor,
+                     NavigationPrefetch navigationPrefetch) {
         this.permissionInterceptor = permissionInterceptor;
+        this.navigationPrefetch = navigationPrefetch;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(permissionInterceptor).addPathPatterns("/**");
+        registry.addInterceptor(permissionInterceptor).addPathPatterns("/**").order(0);
+        registry.addInterceptor(navigationPrefetch).addPathPatterns("/**").order(1);
     }
 }

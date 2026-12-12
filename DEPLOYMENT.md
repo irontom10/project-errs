@@ -102,10 +102,14 @@ NEVER point it at production. After (re)provisioning, shop 363 needs the
 
 Explicit development settings in `application-dev.properties` and the base configuration include
 
-- `server.port=8090`
-- `spring.profiles.active=dev`
-- `spring.datasource.url=jdbc:mysql://127.0.0.1:33080/errs_db_2?...`
-- `errs.shop-id=363` — the shop this instance serves (HIST import shop).
+- `server.port=8090`, loopback-only `server.address=127.0.0.1`
+- `spring.profiles.default=portable` — the default is the self-contained
+  portable store (H2, `errs.shop-id=1`); `dev` is opt-in
+  (`SPRING_PROFILES_ACTIVE=dev` or
+  `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`) and uses the local
+  disposable MySQL `127.0.0.1:33080/errs_db_2` with `errs.shop-id=363` (HIST
+  import shop); `server` reads `ERRS_DB_URL`/`ERRS_DB_USER`/`ERRS_DB_PASSWORD`/
+  `ERRS_SHOP_ID`.
 
 Override per environment with standard Spring env vars
 (`SPRING_DATASOURCE_URL`, `SPRING_PROFILES_ACTIVE`, `ERRS_SHOP_ID`, ...).
@@ -115,11 +119,19 @@ deployments run one instance per shop.
 ## 4. Profiles & security
 
 - **`dev`** (opt-in): everything permitted, CSRF disabled. LOCAL USE ONLY.
-- **`portable`** (default) and **`server`** use
+  Explicit sign-in uses the same database-backed credential validation as
+  `app`; POST `/login` is registered in both profiles. Failed credentials
+  redirect to `/login?error`. Anonymous dev access remains intentional for
+  disposable-database workflows; use `app` for enforced authentication.
+- **`portable`** (default), **`server`** and **`app`** (any other profile,
+  e.g. `SPRING_PROFILES_ACTIVE=app`) use
   `AppSecurityConfig` — form login at `/login` (rendered by
-  `LoginController`), all requests authenticated except `/`, `/login`,
+  `LoginController`), all requests authenticated except `/login`,
   `/setup`, `/public/**`, `/error`, static resources. Logout via
-  `GET /logout` (the File → Exit menu item).
+  `GET /logout` (the File → Exit menu item). The main menu `/` now also
+  requires authentication. Successful login resumes the saved protected
+  request when present, otherwise opens `/`. Login and setup use a shared
+  responsive ERRS authentication stylesheet without menu or HTMX scripts.
 
 Authentication is database-backed (`DbUserDetailsService` + `shop_users`),
 replacing the former Boot in-memory user. Legacy parity and model:
@@ -141,9 +153,11 @@ replacing the former Boot in-memory user. Legacy parity and model:
   so an administrator must set passwords for imported technician accounts
   via `/system/users` → Password.
 - **Permissions** (legacy `tblSec` parity, module granularity):
-  `shop_user_permissions` (migration `auth-migration-001.sql`). No rows
-  = unrestricted (legacy Owner semantics); rows = allowed flag per module
-  (first route segment), enforced by `PermissionInterceptor` (403).
+  `shop_user_permissions` (migration `auth-migration-001.sql`) plus the
+  `is_owner` flag (migration `auth-migration-011.sql`). An explicit owner
+  is unrestricted; other accounts need allowed rows per module (first route
+  segment) plus action grants (`module.edit`/`delete`/`close`/`reverse`) for
+  financial writes, enforced by `PermissionInterceptor` (403).
   Legacy stored Access per user × menu-head × item (117 rows/user);
   ERRS menus are flat, so the head/item subdivision has no counterpart.
 - **Administration**: `/system/users` — create (BCrypt-hashed),
@@ -281,13 +295,25 @@ module read access. Owner access bypasses these grants. The action classifier is
 a preliminary guard; review each financial route, including service-layer calls,
 before relying on it for a production authorization boundary.
 
-The common list form is initially used by Work Orders (open/closed) and Customers.
-CSV export includes the complete filtered result (up to 100,000 rows); print covers the displayed page. Monetary filtering and
-sorting compute the authoritative engine totals for all matching WOs; benchmark
-before enabling this for very large historical result sets. No client-side
-accounting or filtering is introduced.
+Work Orders and Customers lists use the shared ListGrid: column filters,
+debounced live search, pagination and checkbox bulk delete; All Open Tickets
+adds work order / counter sale / estimate tabs. The earlier ListForm grid and
+its bounded CSV export are superseded by this UI; report CSV/PDF export
+(`/api/v1/reports/{id}/csv`, `/pdf`) is unchanged. Ticket lists deliberately
+omit per-row totals; closed-WO lists show engine-computed totals. No
+client-side accounting or filtering is introduced.
 
 The branch needs compilation, migration and browser tests on the disposable
 database. Use the existing engine suite and test both app and dev profiles.
 
 Authenticated requests with writes through EngineDb.exec/insertReturnKey append an actor/operation event in the same transaction. Permission and account activation/employee changes also record before/after values. This is an initial transactional audit hook, not complete field-level coverage: direct JDBC writes and non-web clients still need explicit instrumentation. Give the production application INSERT/SELECT but not UPDATE/DELETE privileges on errs_audit_events.
+
+### Company preferences (migration 012)
+
+Apply `src/main/resources/db/company-preferences-migration-012.sql` to the **disposable/test database first**, using the same migration procedure as above. The migration is additive and idempotent; no screenshot values are seeded. Existing shop identity remains in `shops`. Company settings require this table; existing pages continue to read unset defaults if the table is absent. After validation apply it to the target deployment and rebuild/restart. Reference-only controls are stored, not executed; security, backup, ledger account mappings, external paths, and posting rules remain governed by deployment/engine configuration.
+
+### Pricing profiles and matrices (migration 013)
+
+Apply `src/main/resources/db/pricing-migration-013.sql` on the disposable database first. This creates only shop-scoped pricing configuration and decision tables, without rewriting imported prices or historical transactions. Configure levels, customer profiles and matrices at System → Pricing & Labor Rates. The unconfigured fallback is existing fixed retail level A. The example markup schedule is not seeded. Blank line price requests automatic pricing; entered prices are manual overrides. Automatic pricing requires migration 013 and explicit or uniquely identifiable acquisition cost/vendor. Existing explicit-price engine API callers continue to work. Do not enable a matrix until its rates have been approved. No retroactive repricing.
+
+Vendor matrices normalize acquisition cost first. For example a $7.50 part with a 100% vendor adjustment has a $15.00 pricing basis; a 40% retail markup yields $21.00, with actual accounting cost still $7.50. Level, category and customer markups add on that normalized basis. Retail tier thresholds also use that basis. No automatic cross-vendor price matching is implied; configure vendor matrices explicitly. Fixed level mode disables only the level matrix; applicable scoped matrices still stack on cost. Manual/contract prices bypass the stack. Review existing matrix settings before deployment; newly resolved prices may be higher. No additional migration or existing line repricing is needed.

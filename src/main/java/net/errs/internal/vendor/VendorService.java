@@ -9,6 +9,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.common.engine.EngineHolder;
 import net.errs.engine.EngineDb;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.ErrsException;
 import net.errs.engine.Money;
 import org.springframework.stereotype.Service;
@@ -58,6 +59,53 @@ public class VendorService {
         } catch (SQLException e) {
             throw new ErrsException.Invariant("vendor list failed", e);
         }
+    }
+
+    public List<ListGrid.Column> listColumns() {
+        return List.of(
+                new ListGrid.Column("code","Code","text","COALESCE(v.vendor_code,'')"),
+                new ListGrid.Column("name","Name","text","v.name"),
+                new ListGrid.Column("contact","Contact","text","COALESCE(v.contact_name,'')"),
+                new ListGrid.Column("phone","Phone","text","COALESCE(v.phone,'')"),
+                new ListGrid.Column("city","City","text","COALESCE(v.city,'')"),
+                new ListGrid.Column("active","Active","text","CASE WHEN v.active THEN 'YES' ELSE 'NO' END"),
+                new ListGrid.Column("balance","Open Balance","number",
+                        net.errs.engine.ap.ApService.vendorBalanceSql("v.vendor_id",engines.engine().config().shopId())));
+    }
+
+    public ListGrid.Page<VendorRow> gridPage(String q,int page,int size,Map<String,String> form) {
+        int limit = ListGrid.size(size);
+        var columns = listColumns();
+        var sort = ListGrid.sort(form,columns,"name");
+        var filters = ListGrid.filters(form,columns);
+        String order = ListGrid.orderBy(columns,sort,"v.vendor_id");
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String predicate = " WHERE (COALESCE(v.vendor_code,'') LIKE ? OR v.name LIKE ?"
+                + " OR COALESCE(v.phone,'') LIKE ?)" + filters.sql();
+        var args = new java.util.ArrayList<Object>(List.of(like,like,like));
+        args.addAll(filters.args());
+        String balance = columns.get(columns.size()-1).sql();
+        return new EngineDb(ds).inTx(conn -> {
+            Long n = EngineDb.querySingle(conn,"SELECT COUNT(*) FROM vendors v" + predicate,
+                    rs -> rs.getLong(1),args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page,total,limit);
+            var params = new java.util.ArrayList<>(args);
+            params.add(limit); params.add((long)(actual-1)*limit);
+            String select = "SELECT v.vendor_id,COALESCE(v.vendor_code,''),v.name,"
+                    + " COALESCE(v.contact_name,''),COALESCE(v.phone,''),COALESCE(v.email,''),"
+                    + " COALESCE(v.address_line1,''),COALESCE(v.address_line2,''),COALESCE(v.city,''),"
+                    + " COALESCE(v.region,''),COALESCE(v.postal_code,''),COALESCE(v.notes,''),v.active,"
+                    + balance;
+            var rows = EngineDb.queryList(conn,select
+                    + " FROM (SELECT v.* FROM vendors v" + predicate + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?) v ORDER BY " + order,
+                    rs -> new VendorRow(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4),
+                            rs.getString(5),rs.getString(6),rs.getString(7),rs.getString(8),
+                            rs.getString(9),rs.getString(10),rs.getString(11),rs.getString(12),
+                            rs.getBoolean(13),rs.getBigDecimal(14)),params.toArray());
+            return new ListGrid.Page<>(rows,total,actual,limit);
+        });
     }
 
     public long count(String q) {

@@ -256,17 +256,21 @@ public final class ApService {
     }
 
     /** Derived vendor balance: posted+paid bills − allocations. */
+    /** Shared balance expression for engine reads and SQL list sorting.
+     * vendorKey is a trusted SQL expression supplied by Java, never HTTP. */
+    public static String vendorBalanceSql(String vendorKey, long shopId) {
+        return "((SELECT COALESCE(SUM(b.total_amount),0) FROM vendor_bills b"
+                + " WHERE b.vendor_id=" + vendorKey + " AND b.shop_id=" + shopId
+                + " AND b.status IN ('posted','paid'))"
+                + " - (SELECT COALESCE(SUM(p.amount),0) FROM vendor_payments p"
+                + " WHERE p.vendor_id=" + vendorKey + " AND p.shop_id=" + shopId + "))";
+    }
+
     public BigDecimal vendorBalance(Connection conn, long vendorId) {
         try {
-            BigDecimal bills = EngineDb.querySingle(conn,
-                    "SELECT COALESCE(SUM(total_amount), 0) FROM vendor_bills"
-                    + " WHERE vendor_id = ? AND status IN ('posted','paid')",
-                    rs -> rs.getBigDecimal(1), vendorId);
-            BigDecimal payments = EngineDb.querySingle(conn,
-                    "SELECT COALESCE(SUM(amount), 0) FROM vendor_payments"
-                    + " WHERE vendor_id = ?", rs -> rs.getBigDecimal(1),
-                    vendorId);
-            return Money.nz(bills).subtract(Money.nz(payments));
+            return Money.nz(EngineDb.querySingle(conn,
+                    "SELECT " + vendorBalanceSql("?",shopId),
+                    rs -> rs.getBigDecimal(1),vendorId,vendorId));
         } catch (Exception e) {
             throw new ErrsException.Invariant("vendor balance query failed", e);
         }

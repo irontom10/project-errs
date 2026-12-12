@@ -55,7 +55,7 @@ public class WorkOrderPageController implements NavMenuContributor {
                 new NavItem("Open Quick Estimates", "/estimates"),
                 new NavItem("View Appointments", "/appointments"),
                 new NavItem("Add Appointment", "/appointments"),
-                new NavItem("Over the Counter Sales", "/workorders/new")));
+                new NavItem("Over the Counter Sales", "/workorders?tab=counter")));
     }
 
     /** Legacy Work Orders/Estimates menu opens the module splash
@@ -74,38 +74,48 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "internal/pages/workorder/splash";
     }
 
-    @GetMapping({"/workorders","/workorders/closed"})
-    public String list(@RequestParam Map<String,String> params, jakarta.servlet.http.HttpServletRequest servlet, Model model) {
-        boolean closed = servlet.getRequestURI().endsWith("/closed");
-        var normalized = new java.util.LinkedHashMap<>(params);
-        if (!normalized.containsKey("receivedMin") && normalized.containsKey("from")) normalized.put("receivedMin",normalized.get("from"));
-        if (!normalized.containsKey("receivedMax") && normalized.containsKey("to")) normalized.put("receivedMax",normalized.get("to"));
-        var request = net.errs.common.web.ListForm.request(normalized, WorkOrderViewService.LIST_COLUMNS, "number", true);
-        model.addAttribute("mode", closed ? "closed" : "open");
-        model.addAttribute("listPath",closed?"/workorders/closed":"/workorders");
-        model.addAttribute("listColumns",WorkOrderViewService.LIST_COLUMNS);
-        model.addAttribute("listRequest",request);
-        model.addAttribute("listResult",view.grid(request,closed));
-        model.addAttribute("title",closed?"Closed Workorders":"Open Workorders");
-        return "true".equals(servlet.getHeader("HX-Request"))
-                && "errs-list".equals(servlet.getHeader("HX-Target"))
-                && !"true".equals(servlet.getHeader("HX-History-Restore-Request"))
-                ? "internal/fragments/table/table :: listForm" : "internal/pages/workorder/list";
+    @GetMapping("/workorders")
+    public String open(@RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "workorders") String tab,
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "50") int size,
+                       @RequestParam Map<String,String> form, Model model) {
+        if ("estimates".equals(tab)) return "redirect:/estimates";
+        if (!List.of("workorders","counter").contains(tab))
+            throw new ErrsException.Validation("Unknown ticket tab");
+        OpenTickets.model(model,tab,q,form,view.tickets(q,tab,page,size,form));
+        return "internal/pages/workorder/open-tickets";
     }
 
-    @GetMapping(value={"/workorders","/workorders/closed"},params="export=csv")
-    public org.springframework.http.ResponseEntity<byte[]> export(@RequestParam Map<String,String> params,
-            jakarta.servlet.http.HttpServletRequest servlet) {
-        boolean closed=servlet.getRequestURI().endsWith("/closed");
-        var request=net.errs.common.web.ListForm.request(params,WorkOrderViewService.LIST_COLUMNS,"number",true);
-        return net.errs.common.web.ListForm.csv(WorkOrderViewService.LIST_COLUMNS,view.grid(request,closed),"workorders.csv");
+    @GetMapping("/workorders/closed")
+    public String closed(@RequestParam(required = false) String q,
+                         @RequestParam(required = false) String from,
+                         @RequestParam(required = false) String to,
+                         @RequestParam(required = false) String paid,
+                         @RequestParam(defaultValue = "1") int page,
+                         @RequestParam(defaultValue = "50") int size,
+                         Model model) {
+        model.addAttribute("mode", "closed");
+        var result = view.closedPage(q, from, to, paid, page, size);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("from", from == null ? "" : from);
+        model.addAttribute("to", to == null ? "" : to);
+        model.addAttribute("paid", paid == null ? "" : paid);
+        model.addAttribute("title", "Closed Workorders");
+        return "internal/pages/workorder/list";
     }
 
     @GetMapping("/workorders/new")
     public String wizard(@RequestParam Map<String, String> params,
                          Model model) {
         String customerId = params.get("customerId");
-        model.addAttribute("nextNumber", view.nextWoNumber());
+        boolean counter = "counter".equals(params.get("ticket"));
+        model.addAttribute("counter", counter);
+        model.addAttribute("nextNumber", counter ? view.nextCounterNumber() : view.nextWoNumber());
+        model.addAttribute("defaultTaxRate", net.errs.internal.system.ShopPreferences
+                .taxFraction(view.companyPreferences()));
         model.addAttribute("customers", view.customerSearch(params, 50));
         for (String k : new String[]{"q", "lastName", "company", "phone",
                 "license", "vin", "make", "model"}) {
@@ -121,7 +131,7 @@ public class WorkOrderPageController implements NavMenuContributor {
                     view.vehiclesOf(Long.parseLong(customerId)));
         }
         model.addAttribute("employees", view.employees());
-        model.addAttribute("title", "New Work Order");
+        model.addAttribute("title", counter ? "New Counter Sale" : "New Work Order");
         return "internal/pages/workorder/new";
     }
 
@@ -153,8 +163,12 @@ public class WorkOrderPageController implements NavMenuContributor {
                 return "internal/pages/workorder/mileconfirm";
             }
         }
+        boolean counter = "counter".equals(form.get("ticket"));
+        String number = form.getOrDefault("woNumber", counter ? view.nextCounterNumber() : view.nextWoNumber());
+        if (counter && !number.toUpperCase(java.util.Locale.ROOT).contains("OC"))
+            throw new ErrsException.Validation("Counter sale number must contain OC");
         long id = engines.engine().workOrders().createWo(
-                form.getOrDefault("woNumber", view.nextWoNumber()),
+                number,
                 Long.parseLong(form.get("customerId")),
                 assetId,
                 form.get("employeeId") == null
@@ -181,6 +195,8 @@ public class WorkOrderPageController implements NavMenuContributor {
                             : te != null
                             && ((Number) te).intValue() != 0);
         }
+        var preferences = view.companyPreferences();
+        model.addAttribute("companyPrefs", preferences);
         model.addAttribute("terms", view.terms());
         model.addAttribute("employees", view.employees());
         // partCatalog feeds the datalist picker; "parts" stays the WO's
@@ -234,17 +250,23 @@ public class WorkOrderPageController implements NavMenuContributor {
     @PostMapping("/workorders/{id}/labor")
     public String addLabor(@PathVariable long id,
                            @RequestParam Map<String, String> form) {
-        engines.engine().workOrders().addLabor(id,
-                form.get("description"), new BigDecimal(form.get("hours")),
-                new BigDecimal(form.get("rate")),
-                Boolean.parseBoolean(form.get("taxable")),
-                form.get("laborCodeId") == null
-                        || form.get("laborCodeId").isBlank()
-                        ? null : Long.parseLong(form.get("laborCodeId")),
-                form.get("employeeId") == null
-                        || form.get("employeeId").isBlank()
-                        ? null : Long.parseLong(form.get("employeeId")),
-                Boolean.parseBoolean(form.get("warranty")));
+        var engine = engines.engine();
+        engine.db().inTx(conn -> {
+            Long code = blankId(form.get("laborCodeId"));
+            BigDecimal rate = optionalMoney(form.get("rate"));
+            net.errs.engine.pricing.PricingService.Quote quote = null;
+            if (rate == null) {
+                var pricing = engine.pricing();
+                quote = pricing.labor(pricing.customerOf("wo", id), code);
+                rate = quote.price();
+            }
+            long lineId = engine.workOrders().addLabor(id, form.get("description"),
+                    net.errs.engine.Money.parse(form.get("hours")), rate,
+                    Boolean.parseBoolean(form.get("taxable")), code,
+                    blankId(form.get("employeeId")), Boolean.parseBoolean(form.get("warranty")));
+            if (quote != null) engine.pricing().snapshot("wo_labor", lineId, quote);
+            return null;
+        });
         return "redirect:/workorders/" + id;
     }
 
@@ -262,16 +284,28 @@ public class WorkOrderPageController implements NavMenuContributor {
                 partId = view.resolvePartId(num.trim());
             }
         }
-        engines.engine().workOrders().addPart(id, partId,
-                blankId(form.get("vendorId")),
-                form.get("description"),
-                new BigDecimal(form.get("quantity")),
-                new BigDecimal(form.get("unitPrice")),
-                form.get("unitCost") == null || form.get("unitCost").isBlank()
-                        ? null : new BigDecimal(form.get("unitCost")),
-                null, null, null,
-                Boolean.parseBoolean(form.get("taxable")),
-                Boolean.parseBoolean(form.get("warranty")));
+        final Long selectedPart = partId;
+        var engine = engines.engine();
+        engine.db().inTx(conn -> {
+            Long vendor = net.errs.common.web.RecordNames.resolveOrInternal(conn, "vendor",
+                    form.get("vendorName"), blankId(form.get("vendorId")));
+            BigDecimal price = optionalMoney(form.get("unitPrice"));
+            BigDecimal cost = optionalMoney(form.get("unitCost"));
+            net.errs.engine.pricing.PricingService.Quote quote = null;
+            if (price == null) {
+                var pricing = engine.pricing();
+                quote = pricing.part(pricing.customerOf("wo", id), selectedPart, vendor, cost);
+                price = quote.price();
+                cost = quote.cost();
+                vendor = quote.vendorId();
+            }
+            long lineId = engine.workOrders().addPart(id, selectedPart, vendor,
+                    form.get("description"), net.errs.engine.Money.parse(form.get("quantity")),
+                    price, cost, null, null, null, Boolean.parseBoolean(form.get("taxable")),
+                    Boolean.parseBoolean(form.get("warranty")));
+            if (quote != null) engine.pricing().snapshot("wo_part", lineId, quote);
+            return null;
+        });
         return "redirect:/workorders/" + id;
     }
 
@@ -420,11 +454,37 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "redirect:/workorders";
     }
 
+    /** Price-free mechanic worksheet for one shop-scoped work order. */
+    @GetMapping("/workorders/{id}/worksheet")
+    public String worksheet(@PathVariable long id,
+                            @RequestParam(defaultValue = "true") boolean details,
+                            Model model) {
+        view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("worksheetParts", details ? view.partsWindow(id) : List.of());
+        model.addAttribute("includeDetails", details);
+        model.addAttribute("documentShop", view.documentShop());
+        model.addAttribute("title", "Mechanic Worksheet");
+        return "internal/pages/workorder/worksheet";
+    }
+
+    @GetMapping("/workorders/{id}/estimate")
+    public String printEstimate(@PathVariable long id, Model model) {
+        view.quote(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("documentShop", view.documentShop());
+        model.addAttribute("title", "Work Order Estimate");
+        return "internal/pages/workorder/estimate";
+    }
+
     @GetMapping("/workorders/{id}/invoice")
     public String invoice(@PathVariable long id, Model model) {
         view.invoice(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("documentShop", view.documentShop());
         model.addAttribute("title", "Invoice");
         return "internal/pages/workorder/invoice";
+    }
+
+    private static BigDecimal optionalMoney(String s) {
+        return s == null || s.isBlank() ? null : net.errs.engine.Money.parse(s);
     }
 
     private static Long blankId(String s) {

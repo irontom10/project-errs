@@ -101,7 +101,7 @@ class EngineOnboardingTest {
             assertTrue(get("/").contains("Experiment mode"));
         }
         try (var context=launch("--experiment"); var client=browser) {
-            assertTrue(get("/setup").contains("First-Time Setup"));
+            assertTrue(get("/setup").contains("First-time setup"));
         }
     }
 }

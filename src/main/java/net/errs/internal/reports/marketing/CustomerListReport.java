@@ -60,7 +60,10 @@ public class CustomerListReport implements ReportFamily {
                 ReportService.Column.text("lastName", "Last"),
                 ReportService.Column.text("phone", "Phone"),
                 ReportService.Column.text("email", "Email"),
-                ReportService.Column.text("city", "City")
+                ReportService.Column.text("city", "City"),
+                ReportService.Column.text("address", "Address"),
+                ReportService.Column.text("region", "State"),
+                ReportService.Column.text("postal", "ZIP")
         );
     }
 
@@ -76,7 +79,10 @@ public class CustomerListReport implements ReportFamily {
                        COALESCE(c.last_name, '') AS lastName,
                        COALESCE(cc.phone, '') AS phone,
                        COALESCE(cc.email, '') AS email,
-                       COALESCE(ca.city, '') AS city
+                       COALESCE(ca.city, '') AS city,
+                       TRIM(CONCAT_WS(' ', ca.address_line1, ca.address_line2)) AS address,
+                       COALESCE(ca.region, '') AS region,
+                       COALESCE(ca.postal_code, '') AS postal
                 FROM customers c
                 """
                 + MktSql.primaryContactAddressJoins() + """
@@ -85,7 +91,7 @@ public class CustomerListReport implements ReportFamily {
                 + MktSql.customerFilter("c", params.filters().get("q"),
                         args) + """
 
-                ORDER BY c.company_name, c.last_name
+                ORDER BY c.company_name, c.last_name, c.customer_id
                 """;
 
         return reports.executeReport(baseQuery, MktSql.countOf(baseQuery),

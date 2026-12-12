@@ -1,9 +1,4 @@
-<div class="a2k-statusbar" th:fragment="statusbar">
-  <span class="cell">Form View</span>
-  <span class="grow" id="status-message"></span>
-  <span class="cell blank"></span>
-  <span class="cell blank"></span>
-  <span class="cell blank"></span>
-  <span class="cell blank"></span>
-  <span class="cell blank"></span>
+<div class="a2k-statusbar" th:fragment="statusbar" hidden>
+  <span class="grow" id="status-message" role="status" aria-live="polite" aria-atomic="true"></span>
+  <button type="button" class="a2k-btn a2k-status-dismiss" aria-label="Dismiss notification">Dismiss</button>
 </div>

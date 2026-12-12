@@ -68,10 +68,7 @@ public class ReportApiController {
         }
         
         // Convert Map<String,String> to Map<String,Object>
-        Map<String, Object> filterMap = new java.util.HashMap<>();
-        if (filters != null) {
-            filterMap.putAll(filters);
-        }
+        Map<String, Object> filterMap = ReportService.reportFilters(filters);
         
         ReportService.ReportParams params = new ReportService.ReportParams(
                 from != null && !from.isBlank() 
@@ -80,7 +77,7 @@ public class ReportApiController {
                         ? java.time.LocalDate.parse(to) : null,
                 filterMap,
                 page,
-                size,
+                ReportService.interactiveSize(size),
                 "",
                 "asc");
         
@@ -109,10 +106,7 @@ public class ReportApiController {
         }
 
         // Convert Map<String,String> to Map<String,Object>
-        Map<String, Object> filterMap = new java.util.HashMap<>();
-        if (filters != null) {
-            filterMap.putAll(filters);
-        }
+        Map<String, Object> filterMap = ReportService.reportFilters(filters);
 
         ReportService.ReportParams params = new ReportService.ReportParams(
                 from != null && !from.isBlank()
@@ -121,25 +115,22 @@ public class ReportApiController {
                         ? java.time.LocalDate.parse(to) : null,
                 filterMap,
                 0,
-                10000,
+                ReportService.MAX_EXPORT_ROWS,
                 "",
                 "asc");
 
-        ReportService.ReportResult result = family.execute(params);
+        ReportService.ReportResult result = ReportService.export(family, params);
 
+        List<String> keys = family.columns().stream()
+                .map(ReportService.Column::key).toList();
         StringBuilder csv = new StringBuilder();
-        // Header from the first row's keys (comma-separated, quoted as needed)
-        if (!result.rows().isEmpty()) {
-            Map<String, Object> first = result.rows().get(0);
-            csv.append(csvJoin(new java.util.ArrayList<>(first.keySet())))
-                    .append("\n");
-            for (Map<String, Object> row : result.rows()) {
-                csv.append(csvJoin(new java.util.ArrayList<>(
-                        row.values().stream()
-                                .map(v -> v == null ? "" : v.toString())
-                                .toList())))
-                        .append("\n");
-            }
+        csv.append(csvJoin(keys)).append("\r\n");
+        for (Map<String, Object> row : result.rows()) {
+            List<String> values = keys.stream().map(key -> {
+                Object value = row.get(key);
+                return value == null ? "" : value.toString();
+            }).toList();
+            csv.append(csvJoin(values)).append("\r\n");
         }
 
         return csv.toString();
@@ -154,7 +145,7 @@ public class ReportApiController {
                 sb.append(",");
             }
             String f = fields.get(i);
-            if (f.contains(",") || f.contains("\"") || f.contains("\n")) {
+            if (f.contains(",") || f.contains("\"") || f.contains("\n") || f.contains("\r")) {
                 sb.append("\"").append(f.replace("\"", "\"\"")).append("\"");
             } else {
                 sb.append(f);
@@ -177,10 +168,7 @@ public class ReportApiController {
                     "unknown report: " + reportId);
         }
 
-        Map<String, Object> filterMap = new java.util.HashMap<>();
-        if (filters != null) {
-            filterMap.putAll(filters);
-        }
+        Map<String, Object> filterMap = ReportService.reportFilters(filters);
 
         ReportService.ReportParams params = new ReportService.ReportParams(
                 from != null && !from.isBlank()
@@ -189,11 +177,11 @@ public class ReportApiController {
                         ? java.time.LocalDate.parse(to) : null,
                 filterMap,
                 0,
-                10000,
+                ReportService.MAX_EXPORT_ROWS,
                 "",
                 "asc");
 
-        ReportService.ReportResult result = family.execute(params);
+        ReportService.ReportResult result = ReportService.export(family, params);
         StringBuilder meta = new StringBuilder();
         if (from != null && !from.isBlank()) {
             meta.append("From: ").append(from);

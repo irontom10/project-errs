@@ -8,6 +8,8 @@ import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.common.engine.EngineHolder;
 import net.errs.engine.EngineDb;
+import net.errs.common.web.ListGrid;
+import net.errs.internal.workorder.OpenTickets;
 import net.errs.engine.ErrsException;
 import net.errs.engine.workorder.WoCalculator;
 import org.springframework.stereotype.Service;
@@ -57,6 +59,33 @@ public class EstimateViewService {
         });
     }
 
+    public ListGrid.Page<OpenTickets.Row> tickets(String q,int page,int size,Map<String,String> form) {
+        var columns=OpenTickets.columns("estimates");
+        var filters=ListGrid.filters(form,columns);
+        var order=ListGrid.orderBy(columns,OpenTickets.sort(form,"estimates"),"e.estimate_id DESC");
+        String like="%"+(q==null?"":q.trim())+"%";
+        String from=" FROM estimates e JOIN customers c ON c.customer_id=e.customer_id"
+                + " LEFT JOIN assets a ON a.asset_id=e.asset_id WHERE e.shop_id=?"
+                + " AND e.status IN ('draft','sent') AND (e.estimate_number LIKE ? OR "
+                + OpenTickets.CUSTOMER + " LIKE ? OR COALESCE(a.model,'') LIKE ?)" + filters.sql();
+        var args=new java.util.ArrayList<Object>(List.of(engines.engine().config().shopId(),like,like,like));
+        args.addAll(filters.args());
+        int limit=ListGrid.size(size);
+        return engines.engine().readTx(conn->{
+            Long n=EngineDb.querySingle(conn,"SELECT COUNT(*)"+from,rs->rs.getLong(1),args.toArray());
+            long total=n==null?0:n;int actual=ListGrid.page(page,total,limit);
+            var params=new java.util.ArrayList<>(args);params.add(limit);params.add((long)(actual-1)*limit);
+            var rows=EngineDb.queryList(conn,"SELECT e.estimate_id,e.customer_id,e.estimate_number,"
+                    + OpenTickets.CUSTOMER + "," + OpenTickets.COMPANY
+                    + ",COALESCE(DATE_FORMAT(e.created_at,'%c/%e/%Y'),''),COALESCE(a.model,''),e.status,"
+                    + OpenTickets.VEHICLE + from + " ORDER BY "+order+" LIMIT ? OFFSET ?",
+                    rs->new OpenTickets.Row(rs.getLong(1),rs.getLong(2),rs.getString(3),
+                            rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),
+                            rs.getString(8),rs.getString(9),"",""),params.toArray());
+            return new ListGrid.Page<>(rows,total,actual,limit);
+        });
+    }
+
     public Map<String, Object> detail(long estimateId) {
         return engines.engine().readTx(conn -> {
             Map<String, Object> head = EngineDb.querySingle(conn,
@@ -70,7 +99,7 @@ public class EstimateViewService {
                     + " , e.asset_id FROM estimates e"
                     + " JOIN customers c ON c.customer_id = e.customer_id"
                     + " LEFT JOIN assets a ON a.asset_id = e.asset_id"
-                    + " WHERE e.estimate_id = ?",
+                    + " WHERE e.estimate_id = ? AND e.shop_id = ?",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong(1));
@@ -82,7 +111,7 @@ public class EstimateViewService {
                         m.put("vehicle", rs.getString(7));
                         m.put("assetId", rs.getObject(8));
                         return m;
-                    }, estimateId);
+                    }, estimateId, engines.engine().config().shopId());
             if (head == null) {
                 throw new ErrsException.Validation(
                         "estimate not found: " + estimateId);
@@ -99,9 +128,13 @@ public class EstimateViewService {
                         m.put("qty", rs.getBigDecimal(4));
                         m.put("price", rs.getBigDecimal(5));
                         m.put("taxable", rs.getBoolean(6));
+                        m.put("amount", net.errs.engine.Money.product(
+                                rs.getBigDecimal(4), rs.getBigDecimal(5)));
                         return m;
                     }, estimateId));
-            head.put("total", estimateTotal(conn, estimateId));
+            WoCalculator.Totals totals = estimateTotals(conn, estimateId);
+            head.put("total", totals.grandTotal());
+            head.put("estimateTotals", totals);
             return head;
         });
     }
@@ -109,6 +142,10 @@ public class EstimateViewService {
     /** Estimate money total: engine WoCalculator over the line set. */
     public java.math.BigDecimal estimateTotal(Connection conn,
                                               long estimateId) {
+        return estimateTotals(conn, estimateId).grandTotal();
+    }
+
+    private WoCalculator.Totals estimateTotals(Connection conn, long estimateId) {
         try {
             List<WoCalculator.Line> lines = new java.util.ArrayList<>();
             for (Map<String, Object> l : EngineDb.queryList(conn,
@@ -139,7 +176,7 @@ public class EstimateViewService {
                 }
             }
             return WoCalculator.compute(lines, null,
-                    engines.engine().config().taxPolicy()).grandTotal();
+                    engines.engine().config().taxPolicy());
         } catch (SQLException e) {
             throw new ErrsException.Invariant("estimate total failed", e);
         }

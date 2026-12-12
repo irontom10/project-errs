@@ -5,6 +5,9 @@ import java.util.List;
 import javax.sql.DataSource;
 import net.errs.common.engine.EngineHolder;
 import net.errs.common.web.ShopContext;
+import net.errs.common.web.ListGrid;
+import java.util.Map;
+import java.util.ArrayList;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import net.errs.engine.Money;
@@ -78,53 +81,73 @@ public class InventoryService {
     }
 
     /** On hand by stock location for the served shop. */
-    public Page<OnHandRow> onHand(String q, Long locationId, int page,
-                                  int size) {
+    private static final String STOCK_BALANCE = "(SELECT COALESCE(SUM(m.quantity_change),0)"
+            + " FROM inventory_movements m WHERE m.part_id=p.part_id"
+            + " AND m.stock_location_id=sl.stock_location_id)";
+
+    public static List<ListGrid.Column> listColumns() {
+        return List.of(
+                new ListGrid.Column("partNumber","Part Number","text","p.part_number"),
+                new ListGrid.Column("description","Description","text","p.description"),
+                new ListGrid.Column("location","Location","text","sl.code"),
+                new ListGrid.Column("onHand","On Hand","number",STOCK_BALANCE),
+                new ListGrid.Column("minimum","Min Quantity","number","p.minimum_quantity"),
+                new ListGrid.Column("reorder","Reorder Quantity","number","p.reorder_quantity"),
+                new ListGrid.Column("low","Low","text","CASE WHEN " + STOCK_BALANCE
+                        + " < p.minimum_quantity THEN 'LOW' ELSE '' END"));
+    }
+
+    public Page<OnHandRow> onHand(String q, Long locationId, int page, int size) {
+        return onHand(q, locationId, page, size, Map.of());
+    }
+
+    public Page<OnHandRow> onHand(String q, Long locationId, int page, int size,
+                                  Map<String,String> form) {
         String query = q == null ? "" : q.trim();
-        int p = Math.max(1, page);
-        int s = Math.min(500, Math.max(1, size));
-        String locFilter = locationId == null
-                ? "" : " AND sl.stock_location_id = ?";
+        int limit = Math.min(500, Math.max(1,size));
+        var columns = listColumns();
+        var sort = ListGrid.sort(form, columns, "partNumber");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "p.part_id, sl.code, sl.stock_location_id");
+        String from = " FROM parts p JOIN stock_locations sl ON sl.shop_id = ?"
+                + (locationId == null ? "" : " AND sl.stock_location_id = ?")
+                + " WHERE p.stock_item = TRUE AND (" + queryFilter() + ")" + filters.sql();
+        var args = new ArrayList<Object>();
+        args.add(shopId);
+        if (locationId != null) args.add(locationId);
+        java.util.Collections.addAll(args,query,query,query,query);
+        args.addAll(filters.args());
         return db.inTx(conn -> {
-            Object[] countArgs = locationId == null
-                    ? new Object[] {shopId, query, query, query, query}
-                    : new Object[] {shopId, locationId, query, query,
-                            query, query};
-            Long total = EngineDb.querySingle(conn,
-                    "SELECT COUNT(*) FROM parts p WHERE p.stock_item = TRUE"
-                    + " AND EXISTS (SELECT 1 FROM stock_locations sl"
-                    + " WHERE sl.shop_id = ?" + locFilter + ")"
-                    + " AND (" + queryFilter() + ")",
-                    rs -> rs.getLong(1), countArgs);
+            Long n = EngineDb.querySingle(conn,"SELECT COUNT(*)" + from,
+                    rs -> rs.getLong(1),args.toArray());
+            long count = n == null ? 0 : n;
+            int actual = (int)Math.max(1L,Math.min((long)page,Math.max(1L,(count+limit-1)/limit)));
+            var params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long)(actual-1)*limit);
+            // Page the keys before computing display-only balances. Sort/filter
+            // on balance necessarily evaluates the ledger over matching keys.
+            String outerOrder = order.replace("p.part_id","pg.part_id")
+                    .replace("p.part_number","pg.part_number").replace("p.description","pg.description")
+                    .replace("p.minimum_quantity","pg.minimum_quantity")
+                    .replace("p.reorder_quantity","pg.reorder_quantity")
+                    .replace("sl.stock_location_id","pg.stock_location_id").replace("sl.code","pg.code");
+            String balance = STOCK_BALANCE.replace("p.part_id","pg.part_id")
+                    .replace("sl.stock_location_id","pg.stock_location_id");
             List<OnHandRow> rows = EngineDb.queryList(conn,
-                    "SELECT p.part_id, p.part_number, p.description,"
-                    + " p.stock_item, sl.stock_location_id, sl.code,"
-                    + " (SELECT COALESCE(SUM(m.quantity_change), 0)"
-                    + "  FROM inventory_movements m WHERE m.part_id ="
-                    + "  p.part_id AND m.stock_location_id ="
-                    + "  sl.stock_location_id) AS on_hand,"
-                    + " p.minimum_quantity, p.reorder_quantity"
-                    + " FROM parts p JOIN stock_locations sl"
-                    + " ON sl.shop_id = ?" + locFilter
-                    + " WHERE p.stock_item = TRUE AND (" + queryFilter() + ")"
-                    + " ORDER BY p.part_number, sl.code LIMIT ? OFFSET ?",
+                    "SELECT pg.part_id,pg.part_number,pg.description,pg.stock_item,"
+                    + " pg.stock_location_id,pg.code," + balance
+                    + ",pg.minimum_quantity,pg.reorder_quantity"
+                    + " FROM (SELECT p.part_id,p.part_number,p.description,p.stock_item,"
+                    + " sl.stock_location_id,sl.code,p.minimum_quantity,p.reorder_quantity"
+                    + from + " ORDER BY " + order + " LIMIT ? OFFSET ?) pg ORDER BY " + outerOrder,
                     rs -> {
-                        BigDecimal onHand = rs.getBigDecimal(7);
-                        BigDecimal min = rs.getBigDecimal(8);
-                        boolean low = min != null
-                                && onHand.compareTo(min) < 0;
-                        return new OnHandRow(rs.getLong(1),
-                                rs.getString(2), rs.getString(3),
-                                rs.getBoolean(4), rs.getLong(5),
-                                rs.getString(6), onHand, min,
-                                rs.getBigDecimal(9), low);
-                    },
-                    locationId == null
-                            ? new Object[] {shopId, query, query, query,
-                                    query, s, (p - 1) * s}
-                            : new Object[] {shopId, locationId, query,
-                                    query, query, query, s, (p - 1) * s});
-            return new Page<>(rows, total == null ? 0 : total, p, s);
+                        BigDecimal onHand=rs.getBigDecimal(7), min=rs.getBigDecimal(8);
+                        return new OnHandRow(rs.getLong(1),rs.getString(2),rs.getString(3),
+                                rs.getBoolean(4),rs.getLong(5),rs.getString(6),onHand,min,
+                                rs.getBigDecimal(9),min != null && onHand.compareTo(min)<0);
+                    },params.toArray());
+            return new Page<>(rows,count,actual,limit);
         });
     }
 
@@ -232,10 +255,8 @@ public class InventoryService {
      */
     public record ValueSummary(List<ValueRow> rows, BigDecimal total) {}
 
-    public ValueSummary valuation() {
-        return db.inTx(conn -> {
-            List<ValueRow> rows = EngineDb.queryList(conn,
-                    "SELECT p.part_id, p.part_number, p.description,"
+    private static final String VALUATION_ROWS =
+            "SELECT p.part_id, p.part_number, p.description,"
                     + " sl.stock_location_id, sl.code,"
                     + " (SELECT COALESCE(SUM(m.quantity_change), 0)"
                     + "  FROM inventory_movements m WHERE m.part_id ="
@@ -253,8 +274,25 @@ public class InventoryService {
                     + "   ORDER BY vp.updated_at DESC LIMIT 1))"
                     + " AS latest_cost"
                     + " FROM parts p JOIN stock_locations sl"
-                    + " ON sl.shop_id = ? WHERE p.stock_item = TRUE"
-                    + " ORDER BY p.part_number, sl.code",
+                    + " ON sl.shop_id = ? WHERE p.stock_item = TRUE";
+
+    /** On-demand display-only scalar. Exact DECIMAL ROUND matches
+     * Money.product's per-line HALF_UP rounding before summation. */
+    public BigDecimal valuationTotal() {
+        return db.inTx(conn -> {
+            BigDecimal value = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(ROUND(v.on_hand"
+                    + " * COALESCE(v.latest_cost, 0), 2)), 0)"
+                    + " FROM (" + VALUATION_ROWS + ") v",
+                    rs -> rs.getBigDecimal(1), shopId);
+            return Money.round2(Money.nz(value));
+        });
+    }
+
+    public ValueSummary valuation() {
+        return db.inTx(conn -> {
+            List<ValueRow> rows = EngineDb.queryList(conn,
+                    VALUATION_ROWS + " ORDER BY part_number, code",
                     rs -> new ValueRow(rs.getLong(1), rs.getString(2),
                             rs.getString(3), rs.getLong(4), rs.getString(5),
                             rs.getBigDecimal(6), rs.getBigDecimal(7),

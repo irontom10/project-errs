@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.engine.EngineDb;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.ErrsException;
 import net.errs.engine.workorder.WoCalculator;
 import org.springframework.stereotype.Service;
@@ -54,88 +55,72 @@ public class WorkOrderViewService {
             + " ON e.employee_id = w.assigned_employee_id"
             + " WHERE w.shop_id = ? AND w.deleted_at IS NULL";
 
-    public static final List<net.errs.common.web.ListForm.Column> LIST_COLUMNS = List.of(
-            new net.errs.common.web.ListForm.Column("number","WO #","text"),
-            new net.errs.common.web.ListForm.Column("customer","Customer","text"),
-            new net.errs.common.web.ListForm.Column("company","Company","text"),
-            new net.errs.common.web.ListForm.Column("received","Received","date"),
-            new net.errs.common.web.ListForm.Column("model","Model","text"),
-            new net.errs.common.web.ListForm.Column("status","Status","text"),
-            new net.errs.common.web.ListForm.Column("vehicle","Vehicle","text"),
-            new net.errs.common.web.ListForm.Column("total","Total","number"),
-            new net.errs.common.web.ListForm.Column("complaint","Complaint","text"));
-
-    public net.errs.common.web.ListForm.Result grid(net.errs.common.web.ListForm.Request request, boolean closed) {
-        var expressions = Map.of("number","w.work_order_number","customer","TRIM(CONCAT_WS(' ',c.company_name,c.first_name,c.last_name))",
-                "company","c.company_name","received","w.received_at","model","a.model","status","w.status",
-                "vehicle","COALESCE(a.unit_number,a.vin,'')","complaint","w.complaint");
-        StringBuilder sql = new StringBuilder(BASE).append(closed
-                ? " AND w.status IN ('completed','invoiced','closed')" : " AND w.status IN ('open','in_progress','waiting')");
-        List<Object> args = new java.util.ArrayList<>();
-        args.add(engines.engine().config().shopId());
-        for (var col : LIST_COLUMNS) {
-            if ("text".equals(col.type())) net.errs.common.web.ListForm.like(sql,args,expressions.get(col.key()),request.value(col.key()));
-        }
-        // Compatibility with existing links to closed balances and old searches.
-        if (!request.value("q").isBlank()) net.errs.common.web.ListForm.like(sql,args,
-                closed ? "w.work_order_number" : "CONCAT_WS(' ',w.work_order_number,c.company_name,c.last_name,c.first_name)",request.value("q"));
-        net.errs.common.web.ListForm.date(sql,args,"w.received_at",request.value("receivedMin").isBlank()?request.value("from"):request.value("receivedMin"),false);
-        net.errs.common.web.ListForm.date(sql,args,"w.received_at",request.value("receivedMax").isBlank()?request.value("to"):request.value("receivedMax"),true);
-        if (closed && List.of("paid","unpaid").contains(request.value("paid"))) {
-            sql.append(" AND EXISTS (SELECT 1 FROM invoices i WHERE i.work_order_id=w.work_order_id"
-                    + " AND i.invoice_id=(SELECT MAX(i2.invoice_id) FROM invoices i2 WHERE i2.work_order_id=w.work_order_id)"
-                    + " AND (SELECT COALESCE(SUM(a.amount),0) FROM customer_payment_allocations a WHERE a.invoice_id=i.invoice_id) ")
-                    .append("paid".equals(request.value("paid"))?">=":"<").append(" i.total_amount)");
-        }
-        BigDecimal min = request.amount("totalMin"), max = request.amount("totalMax");
-        boolean totalSort = "total".equals(request.sort());
-        boolean needsAllTotals = min != null || max != null || totalSort;
-        return engines.engine().readTx(conn -> {
-            String order = totalSort ? "w.work_order_id DESC" : expressions.get(request.sort()) + request.direction() + ", w.work_order_id DESC";
-            String filtered = sql.toString();
-            long count;
-            List<WoRow> rows;
-            if (needsAllTotals) {
-                // Totals are engine-owned. Never approximate them in list SQL.
-                rows = withTotals(conn, EngineDb.queryList(conn, filtered+" ORDER BY "+order, WorkOrderViewService::mapRow,args.toArray()));
-                rows.removeIf(row -> (min != null && row.total().compareTo(min)<0) || (max != null && row.total().compareTo(max)>0));
-                if (totalSort) {
-                    var cmp = java.util.Comparator.comparing(WoRow::total);
-                    rows.sort((request.descending()?cmp.reversed():cmp).thenComparing(WoRow::id));
-                }
-                count = rows.size();
-                request.checkExport(count);
-                rows = rows.subList(Math.min(request.offset(),rows.size()), Math.min(request.offset()+request.limit(),rows.size()));
-            } else {
-                count = EngineDb.querySingle(conn, "SELECT COUNT(*) FROM ("+filtered.replaceFirst("SELECT w.work_order_id,.*? FROM work_orders","SELECT w.work_order_id FROM work_orders")+") results",rs->rs.getLong(1),args.toArray());
-                var pageArgs = new java.util.ArrayList<>(args);
-                request.checkExport(count);
-                pageArgs.add(request.limit()); pageArgs.add(request.offset());
-                rows = withTotals(conn,EngineDb.queryList(conn,filtered+" ORDER BY "+order+" LIMIT ? OFFSET ?",WorkOrderViewService::mapRow,pageArgs.toArray()));
-            }
-            return new net.errs.common.web.ListForm.Result(rows.stream().map(row ->
-                new net.errs.common.web.ListForm.Row("/workorders/"+row.id(),"/customers/"+row.customerId(),
-                    java.util.stream.Stream.of(row.number(),row.customer(),row.company(),row.received(),row.model(),row.status(),row.vehicle(),row.total(),row.complaint()).map(net.errs.common.web.ListForm::text).toList())).toList(),count);
-        });
+    public record WoPage(List<WoRow> items, long total, int page, int size) {
+        public long pages() { return Math.max(1L, (total + size - 1) / size); }
     }
 
+    private static final String SEARCH =
+            " AND (? = '' OR w.work_order_number LIKE ?"
+            + " OR c.company_name LIKE ? OR c.last_name LIKE ?"
+            + " OR c.first_name LIKE ? OR a.unit_number LIKE ? OR a.vin LIKE ?)";
+
     public List<WoRow> openList(String q, int limit) {
-        String like = "%" + (q == null ? "" : q.trim()) + "%";
-        return engines.engine().readTx(conn -> {
-            List<WoRow> rows = EngineDb.queryList(conn,
-                    BASE + " AND w.status IN ('open', 'in_progress',"
-                    + " 'waiting') AND (w.work_order_number LIKE ?"
-                    + " OR c.company_name LIKE ? OR c.last_name LIKE ?)"
-                    + " ORDER BY w.work_order_id DESC LIMIT ?",
-                    WorkOrderViewService::mapRow, engines.engine()
-                            .config().shopId(), like, like, like, limit);
-            return withTotals(conn, rows);
-        });
+        return openPage(q, 1, limit).items();
     }
 
     public List<WoRow> closedList(String q, String from, String to,
                                   String paid, int limit) {
-        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        return closedPage(q, from, to, paid, 1, limit).items();
+    }
+
+    public WoPage openPage(String q, int page, int size) {
+        return listPage(q, " AND w.status IN ('open','in_progress','waiting')",
+                "", new Object[0], page, size);
+    }
+
+    /** Ticket lists deliberately omit totals: no per-row financial recalculation. */
+    public ListGrid.Page<OpenTickets.Row> tickets(String q, String tab, int page, int size,
+                                                  Map<String,String> form) {
+        boolean counter = "counter".equals(tab);
+        var columns=OpenTickets.columns(tab);
+        var filters=ListGrid.filters(form,columns);
+        var order=ListGrid.orderBy(columns,OpenTickets.sort(form,tab),"w.work_order_id DESC");
+        String like="%"+(q==null?"":q.trim())+"%";
+        String condition=counter
+                ? " AND w.work_order_number LIKE '%OC%' AND w.status IN ('completed','invoiced','closed')"
+                  + " AND EXISTS (SELECT 1 FROM invoices i WHERE i.work_order_id=w.work_order_id"
+                  + " AND i.shop_id=w.shop_id AND i.status <> 'void'"
+                  + " AND i.invoice_id=(SELECT MAX(i2.invoice_id) FROM invoices i2 WHERE i2.work_order_id=w.work_order_id"
+                  + " AND i2.shop_id=w.shop_id AND i2.status <> 'void')"
+                  + " AND i.total_amount > (SELECT COALESCE(SUM(pa.amount),0) FROM customer_payment_allocations pa WHERE pa.invoice_id=i.invoice_id))"
+                : " AND w.work_order_number NOT LIKE '%OC%' AND w.status IN ('open','in_progress','waiting')";
+        String from=" FROM work_orders w JOIN customers c ON c.customer_id=w.customer_id"
+                + " LEFT JOIN assets a ON a.asset_id=w.asset_id WHERE w.shop_id=? AND w.deleted_at IS NULL"
+                + condition + " AND (w.work_order_number LIKE ? OR " + OpenTickets.CUSTOMER + " LIKE ?"
+                + " OR " + OpenTickets.VEHICLE + " LIKE ?)" + filters.sql();
+        var args=new java.util.ArrayList<Object>(List.of(engines.engine().config().shopId(),like,like,like));
+        args.addAll(filters.args());
+        int limit=ListGrid.size(size);
+        return engines.engine().readTx(conn -> {
+            Long n=EngineDb.querySingle(conn,"SELECT COUNT(*)"+from,rs->rs.getLong(1),args.toArray());
+            long total=n==null?0:n;
+            int actual=ListGrid.page(page,total,limit);
+            var params=new java.util.ArrayList<>(args);params.add(limit);params.add((long)(actual-1)*limit);
+            var rows=EngineDb.queryList(conn,"SELECT w.work_order_id,w.customer_id,w.work_order_number,"
+                    + OpenTickets.CUSTOMER + "," + OpenTickets.COMPANY
+                    + ",COALESCE(DATE_FORMAT(w.received_at,'%c/%e/%Y'),''),COALESCE(a.model,''),w.status,"
+                    + OpenTickets.VEHICLE + "," + (counter?OpenTickets.PHONE:"''")
+                    + ",COALESCE(DATE_FORMAT(w.completed_at,'%c/%e/%Y'),'')"
+                    + from + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs->new OpenTickets.Row(rs.getLong(1),rs.getLong(2),rs.getString(3),
+                            rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),
+                            rs.getString(8),rs.getString(9),rs.getString(10),rs.getString(11)),params.toArray());
+            return new ListGrid.Page<>(rows,total,actual,limit);
+        });
+    }
+
+    public WoPage closedPage(String q, String from, String to,
+                             String paid, int page, int size) {
         // frmOCPaidList / frmOCUnPaidList parity: filter closed WOs by
         // the latest invoice's payment balance (allocated >= total ->
         // paid; allocated < total -> unpaid). "" = no filter.
@@ -155,19 +140,44 @@ public class WorkOrderViewService {
         } else {
             payCond = "";
         }
+        String first = from == null ? "" : from.trim();
+        String last = to == null ? "" : to.trim();
+        try {
+            if (!first.isEmpty()) java.time.LocalDate.parse(first);
+            if (!last.isEmpty()) java.time.LocalDate.parse(last);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ErrsException.Validation("Dates must use YYYY-MM-DD");
+        }
+        return listPage(q, " AND w.status IN ('completed','invoiced','closed')",
+                " AND (? = '' OR w.received_at >= ?)"
+                + " AND (? = '' OR w.received_at < DATE_ADD(?, INTERVAL 1 DAY))"
+                + payCond, new Object[]{first, first, last, last}, page, size);
+    }
+
+    private WoPage listPage(String q, String status, String extra,
+                            Object[] extraArgs, int page, int size) {
+        String query = q == null ? "" : q.trim();
+        String like = "%" + query + "%";
+        int s = Math.max(1, Math.min(500, size));
+        String filter = status + SEARCH + extra;
+        java.util.ArrayList<Object> args = new java.util.ArrayList<>(
+                java.util.List.of(engines.engine().config().shopId(),
+                        query, like, like, like, like, like, like));
+        java.util.Collections.addAll(args, extraArgs);
         return engines.engine().readTx(conn -> {
+            Long count = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + BASE.substring(BASE.indexOf(" FROM work_orders w"))
+                    + filter, rs -> rs.getLong(1), args.toArray());
+            long total = count == null ? 0 : count;
+            int actual = (int) Math.max(1L, Math.min((long) page,
+                    Math.max(1L, (total + s - 1) / s)));
+            java.util.ArrayList<Object> rowArgs = new java.util.ArrayList<>(args);
+            rowArgs.add(s);
+            rowArgs.add((long) (actual - 1) * s);
             List<WoRow> rows = EngineDb.queryList(conn,
-                    BASE + " AND w.status IN ('completed', 'invoiced',"
-                    + " 'closed') AND w.work_order_number LIKE ?"
-                    + " AND (? = '' OR w.received_at >= ?)"
-                    + " AND (? = '' OR w.received_at <= ?)"
-                    + payCond
-                    + " ORDER BY w.work_order_id DESC LIMIT ?",
-                    WorkOrderViewService::mapRow, engines.engine()
-                            .config().shopId(), like,
-                    from == null ? "" : from, from == null ? "" : from,
-                    to == null ? "" : to, to == null ? "" : to, limit);
-            return withTotals(conn, rows);
+                    BASE + filter + " ORDER BY w.work_order_id DESC LIMIT ? OFFSET ?",
+                    WorkOrderViewService::mapRow, rowArgs.toArray());
+            return new WoPage(withTotals(conn, rows), total, actual, s);
         });
     }
 
@@ -411,14 +421,85 @@ public class WorkOrderViewService {
         }
     }
 
+    /** Quote data uses the engine's estimated-hours basis, not actual
+     * hours from the technician worksheet. All amounts are read-only. */
+    public Map<String, Object> quote(long woId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> model = detail(woId);
+            model.put("quoteLabor", EngineDb.queryList(conn,
+                    "SELECT line_number, description, estimated_hours, hourly_rate"
+                    + " FROM work_order_labor WHERE work_order_id = ?"
+                    + " ORDER BY line_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("line", rs.getInt(1));
+                        m.put("description", rs.getString(2));
+                        m.put("qty", rs.getBigDecimal(3));
+                        m.put("price", rs.getBigDecimal(4));
+                        m.put("amount", net.errs.engine.Money.product(
+                                rs.getBigDecimal(3), rs.getBigDecimal(4)));
+                        return m;
+                    }, woId));
+            model.put("quoteParts", EngineDb.queryList(conn,
+                    "SELECT COALESCE(p.part_number, ''), w.description,"
+                    + " w.quantity, w.unit_price, w.core_charge,"
+                    + " w.hazardous_charge, w.federal_excise_tax"
+                    + " FROM work_order_parts w LEFT JOIN parts p"
+                    + " ON p.part_id = w.part_id WHERE w.work_order_id = ?"
+                    + " ORDER BY w.line_number",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("partNumber", rs.getString(1));
+                        m.put("description", rs.getString(2));
+                        m.put("qty", rs.getBigDecimal(3));
+                        m.put("price", rs.getBigDecimal(4));
+                        var extra = net.errs.engine.Money.sum(rs.getBigDecimal(5),
+                                rs.getBigDecimal(6), rs.getBigDecimal(7));
+                        m.put("extra", extra);
+                        m.put("amount", net.errs.engine.Money.product(
+                                rs.getBigDecimal(3), rs.getBigDecimal(4)).add(extra));
+                        return m;
+                    }, woId));
+            return model;
+        });
+    }
+
+    public Map<String, String> companyPreferences() {
+        return engines.engine().readTx(conn ->
+                net.errs.internal.system.ShopPreferences.read(conn,
+                        engines.engine().config().shopId(), false).values());
+    }
+
+    /** Current print identity and presentation settings. These are not
+     * historical invoice snapshots and do not alter posted amounts. */
+    public Map<String, Object> documentShop() {
+        return engines.engine().readTx(conn -> {
+            long shopId = engines.engine().config().shopId();
+            Map<String, Object> identity = EngineDb.queryRow(conn,
+                    "SELECT name, phone, address_line1, address_line2, city,"
+                    + " region, postal_code FROM shops WHERE shop_id = ?", shopId);
+            if (identity == null) throw new ErrsException.NotFound("shop not found");
+            var prefs = net.errs.internal.system.ShopPreferences.read(conn, shopId, true).values();
+            identity.put("printHeader", !"false".equals(prefs.get("printHeader")));
+            identity.put("printSignature", !"false".equals(prefs.get("printSignature")));
+            identity.put("logo", "true".equals(prefs.get("logoEnabled"))
+                    ? prefs.getOrDefault("logoData", "") : "");
+            identity.put("prefs", prefs);
+            return identity;
+        });
+    }
+
     /** Invoice + lines for the print view (latest invoice of the WO). */
     public Map<String, Object> invoice(long woId) {
         return engines.engine().readTx(conn -> {
             Map<String, Object> inv = EngineDb.querySingle(conn,
                     "SELECT i.invoice_id, i.invoice_number, i.status,"
                     + " i.subtotal, i.tax_amount, i.total_amount,"
-                    + " i.issued_on, i.bill_to_name FROM invoices i"
-                    + " WHERE i.work_order_id = ?"
+                    + " i.issued_on, i.bill_to_name,"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ', COALESCE(c.last_name, '')))"
+                    + " FROM invoices i JOIN customers c ON c.customer_id = i.customer_id"
+                    + " WHERE i.work_order_id = ? AND i.shop_id = ?"
                     + " ORDER BY i.invoice_id DESC LIMIT 1",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -430,13 +511,21 @@ public class WorkOrderViewService {
                         m.put("total", rs.getBigDecimal(6));
                         m.put("issued", rs.getString(7));
                         m.put("billTo", rs.getString(8));
+                        m.put("currentCustomer", rs.getString(9));
                         return m;
-                    }, woId);
+                    }, woId, engines.engine().config().shopId());
             if (inv == null) {
                 throw new ErrsException.State(
                         "work order " + woId + " has no invoice");
             }
             long invoiceId = (Long) inv.get("id");
+            inv.put("workOrderId", woId);
+            BigDecimal paid = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(amount), 0) FROM customer_payment_allocations"
+                    + " WHERE invoice_id = ?", rs -> rs.getBigDecimal(1), invoiceId);
+            inv.put("allocated", net.errs.engine.Money.nz(paid));
+            inv.put("balance", ((BigDecimal) inv.get("total"))
+                    .subtract(net.errs.engine.Money.nz(paid)));
             inv.put("lines", EngineDb.queryList(conn,
                     "SELECT line_number, line_kind, description, quantity,"
                     + " unit_price, line_subtotal, tax_amount, line_total"
@@ -498,6 +587,16 @@ public class WorkOrderViewService {
 
     /** Next work order number (legacy sequential numbers preserved as
      *  plain integers; numbering config lives in the System module). */
+    public String nextCounterNumber() {
+        return engines.engine().readTx(conn -> {
+            Long max=EngineDb.querySingle(conn,
+                    "SELECT COALESCE(MAX(CAST(SUBSTRING(work_order_number,3) AS UNSIGNED)),0)"
+                    + " FROM work_orders WHERE shop_id=? AND work_order_number REGEXP '^OC[0-9]+$'",
+                    rs->rs.getLong(1),engines.engine().config().shopId());
+            return "OC"+(max==null?1:max+1);
+        });
+    }
+
     public String nextWoNumber() {
         return engines.engine().readTx(conn -> {
             Long max = EngineDb.querySingle(conn,

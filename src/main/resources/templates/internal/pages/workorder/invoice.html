@@ -1,57 +1,64 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Invoice')}"></head>
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="${title}">Invoice</title>
+  <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
+</head>
 <body>
-<div class="a2k-desktop">
-  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
-  <div style="padding:8px; display:flex; justify-content:center;">
-    <div class="a2k-window" style="width:760px; background:#fff;">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Invoice ' + ${number})}"></div>
-      <div style="padding:16px; background:#fff; color:#000; font-size:12px;">
-        <div style="text-align:center; font-size:18px; font-weight:bold;">
-          INVOICE <span th:text="${number}">1</span></div>
-        <div style="text-align:center;" th:text="${issued}">date</div>
-        <div style="margin-top:8px;" th:text="${billTo}">bill to</div>
-        <table style="width:100%; border-collapse:collapse; margin-top:10px;">
-          <thead>
-            <tr style="border-bottom:1px solid #000;">
-              <th style="text-align:left;">#</th>
-              <th style="text-align:left;">Description</th>
-              <th style="text-align:right;">Qty</th>
-              <th style="text-align:right;">Price</th>
-              <th style="text-align:right;">Tax</th>
-              <th style="text-align:right;">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr th:each="l : ${lines}" style="border-bottom:1px solid #ccc;">
-              <td th:text="${l.line}">1</td>
-              <td th:text="${l.description}">d</td>
-              <td style="text-align:right;" th:text="${l.qty}">q</td>
-              <td style="text-align:right;" th:text="${l.price}">p</td>
-              <td style="text-align:right;" th:text="${l.tax}">t</td>
-              <td style="text-align:right;" th:text="${l.total}">e</td>
-            </tr>
-          </tbody>
-        </table>
-        <table style="width:300px; margin-left:auto; margin-top:10px;">
-          <tr><td>Subtotal</td>
-            <td style="text-align:right;" th:text="${subtotal}">0.00</td></tr>
-          <tr><td>Tax</td>
-            <td style="text-align:right;" th:text="${tax}">0.00</td></tr>
-          <tr style="font-weight:bold;"><td>TOTAL</td>
-            <td style="text-align:right;" th:text="${total}">0.00</td></tr>
-        </table>
-        <div style="margin-top:16px;">
-          <button class="a2k-btn" type="button"
-                  onclick="window.print()">Print</button>
-          <button class="a2k-btn" type="button"
-                  onclick="history.back()">Back</button>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
-</div>
+<nav class="doc-actions"><strong>ERRS / INVOICE</strong><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/workorders/{id}(id=${workOrderId})}">Back to work order</a></nav>
+<main class="paper">
+<header class="doc-head"><div><h1>INVOICE</h1><div th:if="${documentShop != null and documentShop.printHeader}" class="doc-shop-identity">
+  <img th:if="${!#strings.isEmpty(documentShop.logo)}" class="doc-company-logo" th:src="'data:image/png;base64,' + ${documentShop.logo}" alt="Company logo"/>
+  <p th:text="${documentShop.name}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.address_line1)}" th:text="${documentShop.address_line1}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.address_line2)}" th:text="${documentShop.address_line2}"></p>
+  <p><span th:text="${documentShop.city}"></span> <span th:text="${documentShop.region}"></span> <span th:text="${documentShop.postal_code}"></span></p>
+  <p th:if="${!#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p>
+</div></div><div class="doc-meta"><p><b>Invoice #</b> <span th:text="${number}"></span></p><p><b>Issued:</b> <span th:text="${issued}"></span></p><p><b>Status:</b> <span th:text="${status}"></span></p></div></header>
+<div th:if="${status == 'void'}" class="doc-warning">VOID INVOICE — NOT PAYABLE</div>
+<div class="doc-info"><div class="doc-box"><b>Bill to</b><span th:if="${billTo != null and !#strings.isEmpty(billTo)}" th:text="${billTo}"></span><span th:unless="${billTo != null and !#strings.isEmpty(billTo)}" th:text="${currentCustomer}"></span><small th:unless="${billTo != null and !#strings.isEmpty(billTo)}"> (current customer record)</small></div>
+<div class="doc-box"><b>Document reference</b><span th:text="${number}"></span></div></div>
+<section th:if="${!#lists.isEmpty(lines.?[#this['kind'] == 'part'])}">
+ <h2 class="doc-band">Parts</h2>
+ <table class="doc-table"><thead><tr><th>#</th><th>Description</th><th class="num">Qty / Hours</th><th class="num">Unit Price / Rate</th><th class="num">Amount</th></tr></thead>
+ <tbody><tr th:each="l : ${lines.?[#this['kind'] == 'part']}">
+ <td th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.qty}"></td>
+ <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.total == null ? '' : '$' + #numbers.formatDecimal(l.total, 1, 'COMMA', 2, 'POINT')}"></td>
+ </tr></tbody></table></section>
+<section th:if="${!#lists.isEmpty(lines.?[#this['kind'] == 'labor'])}">
+ <h2 class="doc-band">Labor</h2>
+ <table class="doc-table"><thead><tr><th>#</th><th>Description</th><th class="num">Qty / Hours</th><th class="num">Unit Price / Rate</th><th class="num">Amount</th></tr></thead>
+ <tbody><tr th:each="l : ${lines.?[#this['kind'] == 'labor']}">
+ <td th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.qty}"></td>
+ <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.total == null ? '' : '$' + #numbers.formatDecimal(l.total, 1, 'COMMA', 2, 'POINT')}"></td>
+ </tr></tbody></table></section>
+<section th:if="${!#lists.isEmpty(lines.?[#this['kind'] != 'part' and #this['kind'] != 'labor' and #this['kind'] != 'tax'])}">
+ <h2 class="doc-band">Other charges / adjustments</h2>
+ <table class="doc-table"><thead><tr><th>#</th><th>Description</th><th class="num">Qty / Hours</th><th class="num">Unit Price / Rate</th><th class="num">Amount</th></tr></thead>
+ <tbody><tr th:each="l : ${lines.?[#this['kind'] != 'part' and #this['kind'] != 'labor' and #this['kind'] != 'tax']}">
+ <td th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.qty}"></td>
+ <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.total == null ? '' : '$' + #numbers.formatDecimal(l.total, 1, 'COMMA', 2, 'POINT')}"></td>
+ </tr></tbody></table></section>
+
+<table class="doc-total">
+  <tr><td>Subtotal</td><td th:text="${subtotal == null ? '' : '$' + #numbers.formatDecimal(subtotal, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+  <tr><td>Sales tax</td><td th:text="${tax == null ? '' : '$' + #numbers.formatDecimal(tax, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+  <tr><td>Invoice total</td><td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+  <tr th:unless="${status == 'void'}"><td>Allocated payments</td><td th:text="${allocated == null ? '' : '$' + #numbers.formatDecimal(allocated, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+  <tr th:unless="${status == 'void'}"><td>Outstanding balance</td><td th:text="${balance == null ? '' : '$' + #numbers.formatDecimal(balance, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+</table>
+<section class="doc-policy" th:if="${documentShop != null and !#strings.isEmpty(documentShop.prefs['invoiceDescription'])}"><h2>Current shop invoice description</h2><div th:text="${documentShop.prefs['invoiceDescription']}"></div></section>
+<section class="doc-policy" th:if="${documentShop != null and !#strings.isEmpty(documentShop.prefs['invoicePolicy'])}"><h2>Current shop invoice policy (not original invoice terms)</h2><div th:text="${documentShop.prefs['invoicePolicy']}"></div></section>
+<section class="doc-policy" th:if="${documentShop != null and !#strings.isEmpty(documentShop.prefs['partsDisclaimer'])}"><h2>Current shop parts disclaimer</h2><div th:text="${documentShop.prefs['partsDisclaimer']}"></div></section>
+<section class="doc-policy" th:if="${documentShop != null and (!#strings.isEmpty(documentShop.prefs['warrantyPolicy']) or !#strings.isEmpty(documentShop.prefs['warrantyTitle']) or !#strings.isEmpty(documentShop.prefs['warrantySubtitle']) or !#strings.isEmpty(documentShop.prefs['warrantyMiles']) or !#strings.isEmpty(documentShop.prefs['warrantyMonths']))}">
+  <h2>Current shop warranty information (not a historical warranty record)</h2>
+  <div th:text="${documentShop.prefs['warrantyTitle']}"></div><div th:text="${documentShop.prefs['warrantySubtitle']}"></div>
+  <p><span th:if="${!#strings.isEmpty(documentShop.prefs['warrantyMiles'])}">Default miles: <span th:text="${documentShop.prefs['warrantyMiles']}"></span> </span><span th:if="${!#strings.isEmpty(documentShop.prefs['warrantyMonths'])}">Default months: <span th:text="${documentShop.prefs['warrantyMonths']}"></span></span></p>
+  <div th:text="${documentShop.prefs['warrantyPolicy']}"></div>
+</section>
+<div class="doc-sign" th:if="${documentShop == null or documentShop.printSignature}">Signature: <span></span></div>
+</main>
 </body>
 </html>

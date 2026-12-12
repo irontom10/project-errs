@@ -1,0 +1,63 @@
+/* Responsive work-order geometry, scoped to this page in both themes. */
+.wo-page { overflow-wrap:anywhere; }
+.wo-page .a2k-desktop, .wo-window-wrap, .wo-window { width:100%; min-width:0; max-width:100%; }
+.wo-window-wrap { padding:8px; }
+.wo-summary, .wo-workspace { display:grid; gap:8px; padding:8px; align-items:start; background:var(--a2k-body); }
+.wo-summary { grid-template-columns:minmax(0,1fr) minmax(0,.55fr) minmax(0,1fr); }
+.wo-workspace { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); padding-top:0; }
+.wo-items, .wo-details { display:flex; flex-direction:column; gap:8px; min-width:0; container-type:inline-size; }
+.wo-page .a2k-panelbox, .wo-page .a2k-plain, .wo-line-section, .wo-page [data-section] { min-width:0; max-width:100%; }
+.wo-page .a2k-panelbox .row { display:grid; grid-template-columns:minmax(0,72px) minmax(0,1fr); align-items:start; }
+.wo-page .a2k-panelbox .row .k, .wo-page .a2k-panelbox .row4 .k { min-width:0; }
+.wo-page .a2k-panelbox .row4 { display:grid; grid-template-columns:minmax(0,65px) minmax(0,1fr) minmax(0,58px) minmax(0,1fr); align-items:start; }
+.wo-page .a2k-fieldrow { grid-template-columns:minmax(0,115px) minmax(0,1fr); gap:6px 8px; min-width:0; }
+.wo-page .a2k-fieldrow > * { min-width:0; max-width:100%; }
+.wo-page .a2k-fieldrow .a2k-input, .wo-page .a2k-fieldrow .a2k-select, .wo-page .a2k-fieldrow .a2k-textarea { width:100%; min-width:0; max-width:100%; }
+.wo-page .a2k-fieldrow .wide { grid-column:2 / -1; }
+.wo-page .a2k-fieldrow .a2k-btn { min-width:0; white-space:normal; justify-self:stretch; }
+.wo-page .wo-vehicle-form > button { grid-column:2 / -1; }
+.wo-page .wo-edit-fields > .a2k-tbbtn { grid-column:1 / -1; }
+.wo-page .wo-inline-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:center; min-width:0; margin-top:4px; }
+.wo-page .wo-inline-form .a2k-input { width:100%; min-width:0; max-width:100%; }
+.wo-page .wo-complaint-input { min-height:64px; resize:vertical; }
+.wo-page .a2k-problbox { overflow-wrap:anywhere; min-height:0; }
+.wo-page .a2k-toolbar, .wo-page .a2k-actions, .wo-page .a2k-tabbar { flex-wrap:wrap; min-width:0; }
+.wo-page .a2k-actions > form { flex-wrap:wrap; min-width:0; max-width:100%; }
+.wo-page .a2k-actions input, .wo-page .a2k-actions select, .wo-page .a2k-toolbar select, .wo-page .a2k-panelbox > input { min-width:0; max-width:100%; }
+.wo-page .a2k-toolbtn, .wo-page .a2k-tbbtn, .wo-page .a2k-tab { max-width:100%; white-space:normal; }
+.wo-page .a2k-gridwrap, .wo-page .a2k-gridwrap-light { min-width:0; max-width:100%; overflow-x:auto; }
+.wo-page .a2k-grid { min-width:390px; }
+.wo-page .a2k-grid th { white-space:normal; }
+.wo-page .a2k-grid td:nth-child(2), .wo-page #wo-charges td:nth-child(3) { white-space:normal; overflow-wrap:anywhere; min-width:105px; }
+.wo-page .a2k-grid td.num { white-space:nowrap; }
+.wo-page .a2k-grid .wo-empty { white-space:normal; text-align:center; }
+.wo-page .a2k-totals { table-layout:fixed; }
+.wo-page .a2k-totals td { overflow-wrap:anywhere; }
+.wo-page .a2k-totals td:nth-child(even) { text-align:right; font-variant-numeric:tabular-nums; }
+.wo-page .a2k-statusbar { flex-wrap:wrap; }
+.wo-page .a2k-menubar > div:nth-last-child(-n+4) .a2k-dropdown { left:auto; right:0; }
+@container (min-width:650px) {
+  .wo-page .wo-items .a2k-fieldrow, .wo-page .wo-details .a2k-fieldrow { grid-template-columns:minmax(0,115px) minmax(0,1fr) minmax(0,115px) minmax(0,1fr); }
+}
+@media (max-width:1050px) {
+  .wo-workspace { grid-template-columns:minmax(0,1fr); }
+  .wo-summary { grid-template-columns:minmax(0,1fr) minmax(0,.6fr); }
+  .wo-vehicle { grid-column:1 / -1; }
+}
+@media (max-width:640px) {
+  .wo-window-wrap { padding:4px; }
+  .wo-summary { grid-template-columns:minmax(0,1fr); gap:6px; padding:6px; }
+  .wo-workspace { gap:6px; padding:0 6px 6px; }
+  .wo-vehicle { grid-column:auto; }
+  .wo-page .a2k-panelbox .row4 { grid-template-columns:minmax(0,78px) minmax(0,1fr); }
+  .wo-page .a2k-actions > form { flex:1 1 100%; padding-bottom:5px; }
+  .wo-page .a2k-actions > form select, .wo-page .a2k-actions > form input { flex:1 1 100px; }
+  .wo-page .a2k-fieldrow { grid-template-columns:minmax(0,104px) minmax(0,1fr); }
+  .wo-page .a2k-toolbar .a2k-tbbtn { padding:6px; }
+  .wo-page .a2k-input, .wo-page .a2k-select, .wo-page .a2k-textarea { font-size:16px; min-height:36px; }
+  .wo-page .a2k-btn, .wo-page .a2k-toolbtn, .wo-page .a2k-tab { min-height:36px; min-width:0; }
+  .wo-page .a2k-menubar > div { position:static!important; }
+  .wo-page .a2k-menubar > div .a2k-dropdown { left:0; right:0; min-width:0; max-width:100%; max-height:65vh; overflow:auto; }
+  .wo-page .a2k-dropdown a, .wo-page .a2k-dropdown .off { white-space:normal; }
+  .wo-page .a2k-statusbar .cell.blank { display:none; }
+}

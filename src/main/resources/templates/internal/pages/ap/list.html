@@ -25,6 +25,8 @@
         <a class="a2k-toolbtn" th:href="@{/ap/new}">Enter Vendor Bill</a>
         <a class="a2k-toolbtn" th:href="@{/ap/payments}">AP Payments</a>
         <a class="a2k-toolbtn" th:href="@{/ap/sublets}">AP Sublets</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/ap-detail}">AP Detail Report</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/ap-vendor-summary}">Vendor Summary</a>
         <span class="a2k-hint"
               th:text="'page ' + (${page} + 1) + ' of ' + ${pages}">page 1</span>
         <a class="a2k-toolbtn" th:if="${page > 0}"

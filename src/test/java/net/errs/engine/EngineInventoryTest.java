@@ -136,6 +136,31 @@ class EngineInventoryTest {
     }
 
     @Test
+    void pageCountMatchesPartLocationRowsAndClampsPage() throws Exception {
+        long part = env.handles().partStockId();
+        long second;
+        try (Connection c = ds.getConnection()) {
+            second = EngineDb.insertReturnKey(c,
+                    "INSERT INTO stock_locations (shop_id, code, description)"
+                    + " VALUES (?, ?, 'second test location')",
+                    env.handles().shopId(), "SECOND-" + part);
+        }
+        String q = partNumber(part);
+        var first = inventory.onHand(q, null, 1, 1);
+        var last = inventory.onHand(q, null, 9999, 1);
+        Assertions.assertEquals(2, first.total());
+        Assertions.assertEquals(2, first.pages());
+        Assertions.assertEquals(1, first.items().size());
+        Assertions.assertEquals(2, last.page());
+        Assertions.assertEquals(1, last.items().size());
+        Assertions.assertNotEquals(first.items().get(0).stockLocationId(),
+                last.items().get(0).stockLocationId());
+        var filtered = inventory.onHand(q, second, 1, 50);
+        Assertions.assertEquals(1, filtered.total());
+        Assertions.assertEquals(second, filtered.items().get(0).stockLocationId());
+    }
+
+    @Test
     void lowStockListAndValuationReadDerivedBalances() throws Exception {
         long part = env.handles().partStockId();
         try (Connection c = ds.getConnection()) {
@@ -172,5 +197,7 @@ class EngineInventoryTest {
         mvc.perform(get("/api/v1/inventory/value"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(12.50));
+        Assertions.assertEquals(inventory.valuation().total(),
+                inventory.valuationTotal());
     }
 }

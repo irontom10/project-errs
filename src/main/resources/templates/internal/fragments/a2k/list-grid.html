@@ -1,0 +1,53 @@
+<!-- Module supplies column descriptors and a GET form ID. Row actions remain outside that form. -->
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <thead th:fragment="head(columns,sort,formId,filters,actions)">
+    <tr>
+      <th th:each="c : ${columns}" scope="col" th:attr="aria-sort=${sort.aria(c.key)}">
+        <button class="errs-grid-sort" type="submit" th:form="${formId}" name="order"
+                th:value="${sort.next(c.key)}"><span th:text="${c.label}"></span>
+          <span aria-hidden="true" th:text="${sort.key == c.key ? (sort.direction == 'asc' ? ' ▲' : ' ▼') : ' ↕'}"></span>
+        </button>
+      </th>
+      <th th:if="${actions}" scope="col">Actions</th>
+    </tr>
+    <tr class="errs-grid-filters">
+      <th th:each="c : ${columns}">
+        <input th:if="${c.kind == 'text'}" type="search" class="a2k-input"
+               th:form="${formId}" th:name="'f_' + ${c.key}" th:value="${filters['f_' + c.key]}"
+               th:attr="aria-label=${'Search ' + c.label},placeholder=${'Search ' + c.label}" autocomplete="off"/>
+        <div class="errs-grid-range" th:if="${c.kind == 'number' or c.kind == 'date'}">
+          <input class="a2k-input" th:type="${c.kind}" step="any" th:form="${formId}"
+                 th:name="'f_' + ${c.key} + 'Min'" th:value="${filters['f_' + c.key + 'Min']}"
+                 th:attr="aria-label=${'Minimum ' + c.label},title=${'Minimum ' + c.label}" placeholder="Min"/>
+          <input class="a2k-input" th:type="${c.kind}" step="any" th:form="${formId}"
+                 th:name="'f_' + ${c.key} + 'Max'" th:value="${filters['f_' + c.key + 'Max']}"
+                 th:attr="aria-label=${'Maximum ' + c.label},title=${'Maximum ' + c.label}" placeholder="Max"/>
+        </div>
+      </th>
+      <th th:if="${actions}"></th>
+    </tr>
+  </thead>
+  <div th:fragment="controls(formId,pagination,sort,resetUrl)" class="errs-list-controls">
+    <input type="hidden" th:form="${formId}" name="sort" th:value="${sort.value()}"/>
+    <span id="errs-list-live-source" hx-select-oob="#errs-list-pager:outerHTML"></span>
+    <noscript><button type="submit" class="a2k-btn" th:form="${formId}">Search</button></noscript>
+    <a class="a2k-btn" th:href="${resetUrl}">Clear filters</a>
+    <label>Rows per page
+      <select class="a2k-select" th:form="${formId}" name="size">
+        <option th:if="${pagination.size != 10 and pagination.size != 25 and pagination.size != 50 and pagination.size != 100 and pagination.size != 250 and pagination.size != 500}" th:value="${pagination.size}" th:text="${pagination.size}" selected></option>
+        <option th:each="n : ${ {10,25,50,100,250,500} }" th:value="${n}"
+                th:selected="${pagination.size == n}" th:text="${n}"></option>
+      </select>
+    </label>
+  </div>
+  <nav th:fragment="pager(formId,pagination,count)" id="errs-list-pager" class="errs-record-pager errs-list-pager" aria-label="Result pages" aria-live="polite">
+    <span th:text="${count} + ' shown / ' + ${pagination.total} + ' matching'"></span>
+    <span th:text="'Page ' + ${pagination.page} + ' of ' + ${pagination.pages() == 0 ? 1 : pagination.pages()}"></span>
+    <button class="a2k-btn" type="submit" th:form="${formId}" name="page" value="1" th:disabled="${pagination.page <= 1}">First</button>
+    <button class="a2k-btn" type="submit" th:form="${formId}" name="page" th:value="${pagination.page - 1}" th:disabled="${pagination.page <= 1}">Prev</button>
+    <button th:each="n : ${#numbers.sequence(pagination.page > 2 ? pagination.page - 2 : 1, pagination.pages() > pagination.page + 2 ? pagination.page + 2 : (pagination.pages() == 0 ? 1 : pagination.pages()))}"
+            class="a2k-btn" type="submit" th:form="${formId}" name="page" th:value="${n}" th:text="${n}" th:disabled="${pagination.page == n}" th:attr="aria-current=${pagination.page == n ? 'page' : null}"></button>
+    <button class="a2k-btn" type="submit" th:form="${formId}" name="page" th:value="${pagination.page + 1}" th:disabled="${pagination.page >= pagination.pages()}">Next</button>
+    <button class="a2k-btn" type="submit" th:form="${formId}" name="page" th:value="${pagination.pages()}" th:disabled="${pagination.page >= pagination.pages()}">Last</button>
+  </nav>
+</th:block>
