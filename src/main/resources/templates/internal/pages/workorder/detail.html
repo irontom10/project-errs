@@ -279,15 +279,15 @@
         <div class="wo-items">
           <div id="wo-lines" data-section="parts">
             <div class="a2k-tabbar">
-              <a class="a2k-tab open"
-                 th:href="@{/workorders/{id}/parts(id=${id})}"
-                 title="opens the legacy Work Order Parts window">Work Order Parts</a>
+              <button type="button" class="a2k-tab open"
+                      data-pane="wo-parts" aria-pressed="true">Work Order Parts</button>
               <button type="button" class="a2k-tab"
-                      data-pane="parts-search">Parts Search</button>
+                      data-pane="parts-search" aria-pressed="false">Parts Search</button>
               <button type="button" class="a2k-tab"
-                      data-pane="parts-print">Parts Print Order</button>
+                      data-pane="parts-print" aria-pressed="false">Parts Print Order</button>
             </div>
-            <div class="a2k-gridwrap" data-pane="wo-parts" tabindex="0" role="region" aria-label="Work order parts table">
+            <div class="a2k-plain" data-pane="wo-parts">
+              <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order parts table">
               <table class="a2k-grid">
                 <thead><tr><th>#</th><th>Part</th><th>Qty</th>
                   <th>Price</th><th>Taxable</th><th>Ext</th></tr></thead>
@@ -303,8 +303,13 @@
                   </tr>
                 </tbody>
               </table>
+              </div>
+              <a class="a2k-toolbtn" th:href="@{/workorders/{id}/parts(id=${id})}">Expanded parts detail</a>
             </div>
             <div class="a2k-plain a2k-hidden" data-pane="parts-search">
+              <div class="a2k-toolbar">
+                <a class="a2k-toolbtn" th:href="@{/parts(wo=${id})}">Search full parts catalog</a>
+              </div>
               <form method="post"
                     th:action="@{/workorders/{id}/parts(id=${id})}"
                     class="a2k-fieldrow">
@@ -612,8 +617,10 @@
       btn.addEventListener('click', function () {
         bar.querySelectorAll('.a2k-tab').forEach(function (b) {
           b.classList.remove('open');
+          if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', 'false');
         });
         btn.classList.add('open');
+        btn.setAttribute('aria-pressed', 'true');
         section.querySelectorAll(':scope > [data-pane]').forEach(
           function (pane) {
             pane.classList.toggle('a2k-hidden',

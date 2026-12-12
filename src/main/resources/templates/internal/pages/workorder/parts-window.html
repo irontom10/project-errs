@@ -10,7 +10,7 @@
       <!-- legacy frmWorkOrderParts toolbar (vm/shots/partsblowup.png):
            Quick List / Find Part / Print Order / Close -->
       <div class="a2k-toolbar" style="gap:2px;">
-        <a class="a2k-tbbtn" href="/parts"
+        <a class="a2k-tbbtn" th:href="@{/parts(wo=${woId})}"
            title="parts quick list">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#ffff00" stroke="#888"/><path d="M7 9 H17 M7 13 H17 M7 17 H13" stroke="#555" stroke-width="2"/></svg>
           <span class="cap">Quick List</span>

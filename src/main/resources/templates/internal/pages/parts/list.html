@@ -24,9 +24,9 @@
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="14" width="16" height="6" fill="#c0c0c0" stroke="#666"/><path d="M8 12 L12 4 L16 12 Z" fill="#c0c0c0" stroke="#666"/></svg>
           <span class="cap">Continue</span>
         </button>
-        <a class="a2k-tbbtn" th:href="${wo != null} ? @{/workorders/{id}/parts(id=${wo})} : @{/}">
+        <a class="a2k-tbbtn" th:href="${wo != null} ? @{/workorders/{id}(id=${wo})} : @{/}">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
-          <span class="cap">Exit</span>
+          <span class="cap" th:text="${wo != null ? 'Back to Work Order' : 'Exit'}">Exit</span>
         </a>
       </div>
 
