@@ -16,21 +16,21 @@
         <form method="post" th:action="@{/vehicles/{id}(id=${vehicle.id})}"
               class="a2k-fieldrow">
           <label class="a2k-label">Unit number</label>
-          <input class="a2k-input" name="unitNumber"
+          <input class="a2k-input" name="unitNumber" maxlength="100"
                  th:value="${vehicle.unit}"/>
           <label class="a2k-label">VIN</label>
-          <input class="a2k-input" name="vin" th:value="${vehicle.vin}"/>
+          <input class="a2k-input" name="vin" maxlength="50" th:value="${vehicle.vin}"/>
           <label class="a2k-label">Serial</label>
-          <input class="a2k-input" name="serialNumber"
+          <input class="a2k-input" name="serialNumber" maxlength="100"
                  th:value="${vehicle.serial}"/>
           <label class="a2k-label">Make</label>
-          <input class="a2k-input" name="make"
+          <input class="a2k-input" name="make" maxlength="120"
                  th:value="${vehicle.make}"/>
           <label class="a2k-label">Model</label>
-          <input class="a2k-input" name="model"
+          <input class="a2k-input" name="model" maxlength="120"
                  th:value="${vehicle.model}"/>
           <label class="a2k-label">Year</label>
-          <input class="a2k-input" name="year"
+          <input class="a2k-input" name="year" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4"
                  th:value="${vehicle.year}"/>
           <label class="a2k-label">Engine</label>
           <input class="a2k-input" name="engine"
@@ -39,7 +39,7 @@
           <input class="a2k-input" name="transmission"
                  th:value="${vehicle.trans}"/>
           <label class="a2k-label">Plate</label>
-          <input class="a2k-input" name="plate"
+          <input class="a2k-input" name="plate" maxlength="30"
                  th:value="${vehicle.plate}"/>
           <label class="a2k-label">Plate region</label>
           <input class="a2k-input" name="plateRegion"

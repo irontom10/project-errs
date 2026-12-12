@@ -26,21 +26,22 @@
 
       <div id="add-veh" th:class="${param.add == null ? 'a2k-hidden' : ''}" style="padding:6px;">
         <div class="a2k-maroon-band">Add Vehicle</div>
-        <form method="post" th:action="@{/vehicles}" class="a2k-fieldrow">
+        <form data-one-of="unitNumber vin serialNumber" data-message="Enter a unit number, VIN or serial number."
+              method="post" th:action="@{/vehicles}" class="a2k-fieldrow">
           <label class="a2k-label">Unit number</label>
-          <input class="a2k-input" name="unitNumber"/>
+          <input class="a2k-input" name="unitNumber" maxlength="100"/>
           <label class="a2k-label">VIN</label>
-          <input class="a2k-input" name="vin"/>
+          <input class="a2k-input" name="vin" maxlength="50"/>
           <label class="a2k-label">Serial number</label>
-          <input class="a2k-input" name="serialNumber"/>
+          <input class="a2k-input" name="serialNumber" maxlength="100"/>
           <label class="a2k-label">Make</label>
-          <input class="a2k-input" name="make"/>
+          <input class="a2k-input" name="make" maxlength="120"/>
           <label class="a2k-label">Model</label>
-          <input class="a2k-input" name="model"/>
+          <input class="a2k-input" name="model" maxlength="120"/>
           <label class="a2k-label">Year</label>
-          <input class="a2k-input" name="year"/>
+          <input class="a2k-input" name="year" inputmode="numeric" pattern="[0-9]{1,4}" maxlength="4"/>
           <label class="a2k-label">License plate</label>
-          <input class="a2k-input" name="plate"/>
+          <input class="a2k-input" name="plate" maxlength="30"/>
           <label class="a2k-label">Owner customer ID</label>
           <input class="a2k-input" name="customerId" type="number" min="1" th:value="${cid}"/>
           <span></span>
@@ -89,5 +90,6 @@
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script th:src="@{/scripts/errs-entry.js}"></script>
 </body>
 </html>

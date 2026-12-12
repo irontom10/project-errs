@@ -51,29 +51,30 @@
 
       <div id="add-cust" th:class="${param.add == null ? 'a2k-hidden' : ''}" style="padding:6px;">
         <div class="a2k-maroon-band">Add Customer</div>
-        <form method="post" th:action="@{/customers}" class="a2k-fieldrow">
+        <form data-one-of="companyName firstName lastName" data-message="Enter a company, first name or last name."
+              method="post" th:action="@{/customers}" class="a2k-fieldrow">
           <label class="a2k-label">Type</label>
           <select class="a2k-select" name="customerKind">
             <option value="business">Business</option>
             <option value="person">Person</option>
           </select>
           <label class="a2k-label">Company</label>
-          <input class="a2k-input" name="companyName"/>
+          <input class="a2k-input" name="companyName" maxlength="200"/>
           <label class="a2k-label">First name</label>
-          <input class="a2k-input" name="firstName"/>
+          <input class="a2k-input" name="firstName" maxlength="100"/>
           <label class="a2k-label">Last name</label>
-          <input class="a2k-input" name="lastName"/>
+          <input class="a2k-input" name="lastName" maxlength="100"/>
           <label class="a2k-label">Customer since</label>
           <input class="a2k-input" type="date" name="customerSince"/>
           <label class="a2k-label">Credit limit</label>
-          <input class="a2k-input" name="creditLimit"/>
+          <input class="a2k-input" name="creditLimit" type="number" min="0" step="0.01"/>
           <label class="a2k-label">Tax exempt</label>
           <select class="a2k-select" name="taxExempt">
             <option value="false">No</option>
             <option value="true">Yes</option>
           </select>
           <label class="a2k-label">Exemption ref</label>
-          <input class="a2k-input" name="taxExemptionReference"/>
+          <input class="a2k-input" name="taxExemptionReference" maxlength="100"/>
           <label class="a2k-label">Notes</label>
           <textarea class="a2k-textarea wide" name="notes"></textarea>
           <span></span>
@@ -118,5 +119,6 @@
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
 <script th:src="@{/scripts/errs-customer-list.js(v='3')}"></script>
+<script th:src="@{/scripts/errs-entry.js}"></script>
 </body>
 </html>
