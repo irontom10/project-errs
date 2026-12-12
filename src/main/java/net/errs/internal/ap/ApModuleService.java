@@ -89,8 +89,8 @@ public class ApModuleService {
             return EngineDb.queryList(c,
                     "SELECT b.vendor_bill_id, b.vendor_id, v.name,"
                     + " COALESCE(b.vendor_invoice_number, ''),"
-                    + " COALESCE(b.bill_date, ''), COALESCE(b.due_date, ''),"
-                    + " DATEDIFF(CURDATE(), b.bill_date), b.total_amount,"
+                    + " COALESCE(CONCAT('', b.bill_date), ''), COALESCE(CONCAT('', b.due_date), ''),"
+                    + " TIMESTAMPDIFF(DAY, DATE(b.bill_date), CURDATE()), b.total_amount,"
                     + " COALESCE((SELECT SUM(a.amount)"
                     + " FROM vendor_payment_allocations a"
                     + " WHERE a.vendor_bill_id = b.vendor_bill_id), 0),"
@@ -147,8 +147,8 @@ public class ApModuleService {
             Map<String, Object> head = EngineDb.querySingle(c,
                     "SELECT b.vendor_bill_id, b.vendor_id, v.name,"
                     + " COALESCE(b.vendor_invoice_number, ''),"
-                    + " COALESCE(b.bill_date, ''), COALESCE(b.due_date, ''),"
-                    + " DATEDIFF(CURDATE(), b.bill_date), b.status,"
+                    + " COALESCE(CONCAT('', b.bill_date), ''), COALESCE(CONCAT('', b.due_date), ''),"
+                    + " TIMESTAMPDIFF(DAY, DATE(b.bill_date), CURDATE()), b.status,"
                     + " b.subtotal, b.tax_amount, b.total_amount,"
                     + " b.purchase_order_id FROM vendor_bills b"
                     + " JOIN vendors v ON v.vendor_id = b.vendor_id"
@@ -194,7 +194,7 @@ public class ApModuleService {
                     }, billId));
             head.put("allocations", EngineDb.queryList(c,
                     "SELECT a.amount, p.vendor_payment_id,"
-                    + " COALESCE(p.paid_at, ''), p.payment_method,"
+                    + " COALESCE(CONCAT('', p.paid_at), ''), p.payment_method,"
                     + " COALESCE(p.reference, '')"
                     + " FROM vendor_payment_allocations a"
                     + " JOIN vendor_payments p"
@@ -284,7 +284,7 @@ public class ApModuleService {
         try (Connection c = ds.getConnection()) {
             return EngineDb.queryList(c,
                     "SELECT ws.sublet_id, ws.work_order_id,"
-                    + " w.work_order_number, COALESCE(w.received_at, ''),"
+                    + " w.work_order_number, COALESCE(CONCAT('', w.received_at), ''),"
                     + " ws.line_number, COALESCE(v.name, ''),"
                     + " ws.description, ws.cost, ws.sale_price,"
                     + " ws.taxable"
@@ -341,7 +341,7 @@ public class ApModuleService {
             return EngineDb.queryList(c,
                     "SELECT b.vendor_bill_id,"
                     + " COALESCE(b.vendor_invoice_number, ''),"
-                    + " COALESCE(b.bill_date, ''), COALESCE(b.due_date, ''),"
+                    + " COALESCE(CONCAT('', b.bill_date), ''), COALESCE(CONCAT('', b.due_date), ''),"
                     + " b.total_amount,"
                     + " COALESCE((SELECT SUM(a.amount)"
                     + " FROM vendor_payment_allocations a"

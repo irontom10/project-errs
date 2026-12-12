@@ -1,6 +1,6 @@
 package net.errs.internal.system;
 
-import java.util.List;
+
 import java.util.Map;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -48,9 +48,9 @@ public class SetupController {
         if (password == null || !password.equals(confirm)) {
             return "redirect:/setup?error=confirm";
         }
-        system.createUser(form.get("username"), password,
+        if (!system.bootstrap(form.get("username"), password,
                 form.get("employeeId") == null || form.get("employeeId").isBlank()
-                        ? null : Long.parseLong(form.get("employeeId")));
+                        ? null : Long.parseLong(form.get("employeeId")), form.get("shopName"))) return "redirect:/login";
         return "redirect:/login?setup=done";
     }
 }

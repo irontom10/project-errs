@@ -34,7 +34,7 @@ public class VehicleService {
             "SELECT asset_id, asset_kind, COALESCE(unit_number, ''),"
             + " COALESCE(vin, ''), COALESCE(serial_number, ''),"
             + " COALESCE(manufacturer, ''), COALESCE(model, ''),"
-            + " COALESCE(model_year, ''), COALESCE(engine, ''),"
+            + " COALESCE(CONCAT('', model_year), ''), COALESCE(engine, ''),"
             + " COALESCE(transmission, ''), COALESCE(license_plate, ''),"
             + " COALESCE(license_region, ''), COALESCE(color, ''),"
             + " COALESCE(notes, '') FROM assets WHERE deleted_at IS NULL";
@@ -60,7 +60,7 @@ public class VehicleService {
                     "SELECT a.asset_id, a.asset_kind,"
                     + " COALESCE(a.unit_number, ''), COALESCE(a.vin, ''),"
                     + " COALESCE(a.serial_number, ''), COALESCE(a.manufacturer,"
-                    + " ''), COALESCE(a.model, ''), COALESCE(a.model_year, ''),"
+                    + " ''), COALESCE(a.model, ''), COALESCE(CONCAT('', a.model_year), ''),"
                     + " COALESCE(a.engine, ''), COALESCE(a.transmission, ''),"
                     + " COALESCE(a.license_plate, ''),"
                     + " COALESCE(a.license_region, ''), COALESCE(a.color, ''),"
@@ -224,7 +224,7 @@ public class VehicleService {
         try (Connection c = ds.getConnection()) {
             return EngineDb.queryList(c,
                     "SELECT w.work_order_id, w.work_order_number, w.status,"
-                    + " COALESCE(w.received_at, ''), COALESCE(w.complaint, '')"
+                    + " COALESCE(CONCAT('', w.received_at), ''), COALESCE(w.complaint, '')"
                     + " FROM work_orders w WHERE w.asset_id = ?"
                     + " AND w.deleted_at IS NULL"
                     + " ORDER BY w.work_order_id DESC LIMIT 200",
@@ -249,7 +249,7 @@ public class VehicleService {
                     "SELECT r.reminder_id, p.name,"
                     + " COALESCE(r.next_due_on, ''),"
                     + " COALESCE(r.next_due_mileage, ''),"
-                    + " COALESCE(r.next_due_hours, ''), r.status"
+                    + " COALESCE(CONCAT('', r.next_due_hours), ''), r.status"
                     + " FROM maintenance_reminders r"
                     + " JOIN maintenance_plans p ON p.maintenance_plan_id ="
                     + " r.maintenance_plan_id WHERE r.asset_id = ?"

@@ -17,8 +17,7 @@ public class ShopContext {
 
     private final DataSource dataSource;
     private final long shopId;
-    private String shopName;
-    private String phone;
+
 
     public ShopContext(DataSource dataSource,
                        @Value("${errs.shop-id}") long shopId) {
@@ -30,22 +29,17 @@ public class ShopContext {
         return shopId;
     }
 
-    /** Shop display name, cached after first read. */
+    /** Shop display name. */
     public String shopName() {
-        loadShop();
-        return shopName;
+        return (String) loadShop().get("name");
     }
 
-    /** Shop phone, cached after first read; null when unset. */
+    /** Shop phone, null when unset. */
     public String phone() {
-        loadShop();
-        return phone;
+        return (String) loadShop().get("phone");
     }
 
-    private void loadShop() {
-        if (shopName != null) {
-            return;
-        }
+    private java.util.Map<String,Object> loadShop() {
         try (Connection c = dataSource.getConnection()) {
             var row = EngineDb.queryRow(c,
                     "SELECT name, phone FROM shops WHERE shop_id = ?",
@@ -54,9 +48,7 @@ public class ShopContext {
                 throw new IllegalStateException(
                         "errs.shop-id=" + shopId + " does not exist in shops");
             }
-            shopName = (String) row.get("name");
-            Object p = row.get("phone");
-            phone = p == null ? null : p.toString();
+            return row;
         } catch (SQLException e) {
             throw new IllegalStateException("shop lookup failed", e);
         }

@@ -4,6 +4,13 @@
 (function () {
   'use strict';
 
+  document.addEventListener('htmx:configRequest', function (event) {
+    var token = document.querySelector('meta[name="csrf-token"]');
+    if (token && new URL(event.detail.path, location.href).origin === location.origin) {
+      event.detail.headers['X-CSRF-TOKEN'] = token.content;
+    }
+  });
+
   function closeMenus(except) {
     document.querySelectorAll('.a2k-menubar button.open').forEach(function (b) {
       if (b !== except) {

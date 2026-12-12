@@ -130,6 +130,24 @@ public class SystemService {
                 }, engines.engine().config().shopId()));
     }
 
+    /** Lock the shop and check again inside the account creation transaction. */
+    public boolean bootstrap(String username, String password, Long employeeId, String shopName) {
+        if (username == null || username.isBlank() || password == null || password.isBlank())
+            throw new ErrsException.Validation("username and password required");
+        long shop = engines.engine().config().shopId();
+        return new EngineDb(ds).inTx(c -> {
+            if (EngineDb.queryRow(c, "SELECT shop_id FROM shops WHERE shop_id=? FOR UPDATE", shop) == null)
+                throw new ErrsException.Invariant("Missing shop");
+            if (EngineDb.queryRow(c, "SELECT user_id FROM shop_users WHERE shop_id=? AND active=TRUE"
+                    + " AND password_hash IS NOT NULL AND password_hash<>'' LIMIT 1",shop) != null) return false;
+            if (shopName != null && !shopName.isBlank())
+                EngineDb.exec(c,"UPDATE shops SET name=? WHERE shop_id=?",shopName.trim(),shop);
+            EngineDb.exec(c,"INSERT INTO shop_users(username,password_hash,employee_id,active,shop_id)"
+                    + " VALUES(?,?,?,TRUE,?)",username.trim(),encoder.encode(password),employeeId,shop);
+            return true;
+        });
+    }
+
     /** Create a user for the served shop (BCrypt-hashed password). */
     public long createUser(String username, String password,
                            Long employeeId) {
@@ -147,7 +165,7 @@ public class SystemService {
                     username.trim(), encoder.encode(password), employeeId,
                     engines.engine().config().shopId());
         } catch (SQLException e) {
-            if (e.getErrorCode() == 1062) {
+            if (e.getErrorCode() == 1062 || "23505".equals(e.getSQLState())) {
                 throw new ErrsException.Duplicate(
                         "username already exists: " + username);
             }

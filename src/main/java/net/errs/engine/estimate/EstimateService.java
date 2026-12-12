@@ -84,8 +84,8 @@ public final class EstimateService {
         return db.inTx(conn -> {
             requireDraft(conn, estimateId);
             Integer max = EngineDb.querySingle(conn,
-                    "SELECT MAX(line_number) FROM estimate_lines"
-                    + " WHERE estimate_id = ? FOR UPDATE",
+                    "SELECT line_number FROM estimate_lines"
+                    + " WHERE estimate_id = ? ORDER BY line_number DESC LIMIT 1 FOR UPDATE",
                     rs -> rs.getInt(1), estimateId);
             long id = EngineDb.insertReturnKey(conn,
                     "INSERT INTO estimate_lines (estimate_id, line_number,"

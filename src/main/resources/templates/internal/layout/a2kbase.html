@@ -10,6 +10,7 @@
        </div></body> -->
 <head th:fragment="head(title)">
   <meta charset="UTF-8"/>
+  <meta th:if="${_csrf != null}" name="csrf-token" th:content="${_csrf.token}"/>
   <title th:text="${title}">ERRS</title>
   <link rel="stylesheet" th:href="@{/css/a2k.css}"/>
   <script th:src="@{/scripts/htmx.min.js}"></script>

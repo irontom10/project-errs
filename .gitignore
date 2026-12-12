@@ -42,3 +42,11 @@ build/
 .sttmp*
 /.idea
 /target
+
+# Portable shop data and offline transfers
+/data/
+/cache/
+/documents/
+*.mdb
+*.mv.db
+*.trace.db

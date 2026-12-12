@@ -164,12 +164,12 @@ public class VendorService {
         try (Connection c = ds.getConnection()) {
             return EngineDb.queryList(c,
                     "SELECT b.vendor_bill_id, COALESCE(b.vendor_invoice_number, ''),"
-                    + " COALESCE(b.bill_date, ''), COALESCE(b.due_date, ''),"
+                    + " COALESCE(CONCAT('', b.bill_date), ''), COALESCE(CONCAT('', b.due_date), ''),"
                     + " b.status, b.total_amount,"
                     + " COALESCE((SELECT SUM(a.amount)"
                     + " FROM vendor_payment_allocations a"
                     + " WHERE a.vendor_bill_id = b.vendor_bill_id), 0),"
-                    + " DATEDIFF(CURDATE(), b.bill_date)"
+                    + " TIMESTAMPDIFF(DAY, DATE(b.bill_date), CURDATE())"
                     + " FROM vendor_bills b WHERE b.vendor_id = ?"
                     + " ORDER BY b.vendor_bill_id DESC",
                     rs -> {

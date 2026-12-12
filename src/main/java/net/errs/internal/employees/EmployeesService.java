@@ -395,7 +395,7 @@ public class EmployeesService {
                 + " COALESCE(c.last_name, ''))) AS customer,"
                 + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
                 + " COALESCE(e.last_name, ''))) AS employee,"
-                + " TRIM(CONCAT(COALESCE(v.model_year, ''), ' ',"
+                + " TRIM(CONCAT(COALESCE(CONCAT('', v.model_year), ''), ' ',"
                 + " COALESCE(v.manufacturer, ''), ' ',"
                 + " COALESCE(v.model, ''))) AS vehicle"
                 + " FROM appointments a"

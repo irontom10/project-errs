@@ -7,11 +7,14 @@
     <div class="a2k-window" style="min-width:420px;">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('First-Time Setup')}"></div>
       <div class="a2k-plain">
+        <p th:if="${importedShop == true}">Imported snapshot. Leave the shop name blank to keep MDB export available.</p>
         <p>Create the first user account for this shop. This screen is
            available only until an account with credentials exists.</p>
         <p th:if="${param.error}" style="color:#c0392b;">
           Passwords did not match.</p>
         <form method="post" th:action="@{/setup}" class="a2k-fieldrow">
+          <label class="a2k-label">Shop name</label>
+          <input class="a2k-input" name="shopName" maxlength="200" placeholder="Keep current name"/>
           <label class="a2k-label">User name</label>
           <input class="a2k-input" name="username" autofocus="autofocus"/>
           <label class="a2k-label">Password</label>

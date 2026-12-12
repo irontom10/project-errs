@@ -94,12 +94,12 @@ public class AccountingService {
                     + " WHERE customer_id = ? AND is_primary = TRUE"
                     + " LIMIT 1", rs -> rs.getString(1), customerId));
             head.put("creditLimit", EngineDb.querySingle(conn,
-                    "SELECT COALESCE(credit_limit, '') FROM customers"
+                    "SELECT COALESCE(CONCAT('', credit_limit), '') FROM customers"
                     + " WHERE customer_id = ?", rs -> rs.getString(1),
                     customerId));
             head.put("invoices", EngineDb.queryList(conn,
                     "SELECT i.invoice_id, i.invoice_number, i.status,"
-                    + " COALESCE(i.issued_on, ''), i.total_amount,"
+                    + " COALESCE(CONCAT('', i.issued_on), ''), i.total_amount,"
                     + " COALESCE((SELECT SUM(a.amount)"
                     + " FROM customer_payment_allocations a"
                     + " WHERE a.invoice_id = i.invoice_id), 0)"
@@ -126,7 +126,7 @@ public class AccountingService {
                     }, customerId));
             head.put("payments", EngineDb.queryList(conn,
                     "SELECT p.customer_payment_id, p.payment_method,"
-                    + " p.amount, COALESCE(p.received_at, ''),"
+                    + " p.amount, COALESCE(CONCAT('', p.received_at), ''),"
                     + " COALESCE(p.reference, '') FROM customer_payments p"
                     + " WHERE p.customer_id = ? ORDER BY"
                     + " p.customer_payment_id DESC",
@@ -151,7 +151,7 @@ public class AccountingService {
                     + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
                     + " COALESCE(c.first_name, ''), ' ',"
                     + " COALESCE(c.last_name, ''))), i.invoice_id,"
-                    + " i.invoice_number, COALESCE(i.issued_on, ''),"
+                    + " i.invoice_number, COALESCE(CONCAT('', i.issued_on), ''),"
                     + " i.total_amount,"
                     + " COALESCE((SELECT SUM(a.amount)"
                     + " FROM customer_payment_allocations a"

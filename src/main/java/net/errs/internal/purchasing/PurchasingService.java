@@ -96,7 +96,7 @@ public class PurchasingService {
             List<PoRow> rows = EngineDb.queryList(c,
                     "SELECT po.purchase_order_id, po.purchase_order_number,"
                     + " po.vendor_id, v.name, po.status,"
-                    + " COALESCE(po.ordered_at, ''), COALESCE(po.expected_at, ''),"
+                    + " COALESCE(CONCAT('', po.ordered_at), ''), COALESCE(CONCAT('', po.expected_at), ''),"
                     + " COALESCE(po.notes, '') FROM purchase_orders po"
                     + " JOIN vendors v ON v.vendor_id = po.vendor_id"
                     + " WHERE po.shop_id = ?" + statusFilter(bucket)
@@ -216,7 +216,7 @@ public class PurchasingService {
             Map<String, Object> head = EngineDb.querySingle(c,
                     "SELECT po.purchase_order_id, po.purchase_order_number,"
                     + " po.vendor_id, v.name, po.status,"
-                    + " COALESCE(po.ordered_at, ''), COALESCE(po.expected_at, ''),"
+                    + " COALESCE(CONCAT('', po.ordered_at), ''), COALESCE(CONCAT('', po.expected_at), ''),"
                     + " COALESCE(po.notes, '') FROM purchase_orders po"
                     + " JOIN vendors v ON v.vendor_id = po.vendor_id"
                     + " WHERE po.purchase_order_id = ? AND po.shop_id = ?",

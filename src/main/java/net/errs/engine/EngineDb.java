@@ -73,7 +73,7 @@ public final class EngineDb {
         } catch (SQLException e) {
             rollbackQuietly(conn);
             throw sql(e);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             rollbackQuietly(conn);
             throw e;
         } finally {
@@ -94,7 +94,6 @@ public final class EngineDb {
     private static void closeQuietly(Connection conn) {
         if (conn == null) return;
         try {
-            conn.setAutoCommit(true);
             conn.close();
         } catch (SQLException ignored) {
         }

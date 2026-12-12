@@ -101,7 +101,7 @@ public class CustomerPageController implements NavMenuContributor {
         try (var c = ds.getConnection()) {
             return EngineDb.queryList(c,
                     "SELECT work_order_id, work_order_number, status,"
-                    + " COALESCE(received_at, '') FROM work_orders"
+                    + " COALESCE(CONCAT('', received_at), '') FROM work_orders"
                     + " WHERE customer_id = ? AND deleted_at IS NULL"
                     + " ORDER BY work_order_id DESC LIMIT 100",
                     rs -> {
@@ -121,7 +121,7 @@ public class CustomerPageController implements NavMenuContributor {
         try (var c = ds.getConnection()) {
             return EngineDb.queryList(c,
                     "SELECT customer_payment_id, payment_method, amount,"
-                    + " COALESCE(received_at, ''), COALESCE(reference, '')"
+                    + " COALESCE(CONCAT('', received_at), ''), COALESCE(reference, '')"
                     + " FROM customer_payments WHERE customer_id = ?"
                     + " ORDER BY customer_payment_id DESC LIMIT 100",
                     rs -> {
