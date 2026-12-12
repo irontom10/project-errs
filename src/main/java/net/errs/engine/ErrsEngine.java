@@ -100,6 +100,9 @@ public final class ErrsEngine {
 
     public EngineDb db() { return db; }
     public Config config() { return config; }
+    public net.errs.engine.pricing.PricingService pricing() {
+        return new net.errs.engine.pricing.PricingService(db, config.shopId());
+    }
     public JournalPoster journal() { return poster; }
     public InventoryService inventory() { return inventory; }
     public WorkOrderService workOrders() { return workOrders; }
