@@ -33,7 +33,7 @@
         </a>
       </div>
 
-      <form method="post" action="/purchasing">
+      <form id="po-create" method="post" th:action="@{/purchasing}">
         <div style="display:flex; gap:6px; padding:6px 8px;
                     background:var(--a2k-body);">
           <div style="flex:1.2;">
@@ -50,7 +50,7 @@
             </div>
             <div style="margin-bottom:3px;">
               <label class="a2k-label">PO Number</label>
-              <input class="a2k-input" style="width:150px" name="poNumber"
+              <input class="a2k-input" style="width:150px" name="poNumber" maxlength="80"
                      th:value="${nextNumber}"/>
             </div>
             <div style="margin-bottom:3px;">
@@ -83,7 +83,7 @@
             <div>
               <label class="a2k-label">Due Date</label>
               <input class="a2k-input" style="width:150px"
-                     name="expectedAt" placeholder="YYYY-MM-DD"/>
+                     name="expectedAt" type="date"/>
             </div>
           </div>
           <div style="flex:0.8;">
@@ -111,7 +111,7 @@
           <table class="a2k-grid">
             <thead>
               <tr>
-                <th></th><th>Part Number</th><th>Price</th>
+                <th></th><th>Part Number</th><th>Description</th><th>Price</th>
                 <th>Qty Ord</th><th>Date Exp Rec'vd</th><th>Dt. Rec</th>
                 <th>Qty Rec</th><th>Ext Price</th>
               </tr>
@@ -121,16 +121,19 @@
                 <td></td>
                 <td>
                   <input class="a2k-input" style="width:110px"
-                         th:name="'linePartNumber'" list="polist"
-                         placeholder="part #"/>
+                         name="linePartNumber" list="polist" placeholder="part #"/>
+                </td>
+                <td>
+                  <input class="a2k-input" name="lineDescription" maxlength="500"
+                         placeholder="or free description"/>
                 </td>
                 <td>
                   <input class="a2k-input" style="width:70px"
-                         th:name="'lineUnitCost'" placeholder="0.00"/>
+                         name="lineUnitCost" type="number" min="0" step="0.0001" placeholder="0.00"/>
                 </td>
                 <td>
                   <input class="a2k-input" style="width:50px"
-                         th:name="'lineQuantity'"/>
+                         name="lineQuantity" type="number" min="0.0001" step="0.0001"/>
                 </td>
                 <td class="a2k-center">
                   <select class="a2k-select" style="width:60px" disabled
@@ -142,8 +145,7 @@
                 </td>
                 <td></td>
                 <td></td>
-                <td class="num"
-                    th:text="'$0.00'">0.00</td>
+                <td class="num po-extension">$0.00</td>
               </tr>
             </tbody>
           </table>
@@ -174,15 +176,39 @@
     if (isNaN(n)) return 0;
     return n;
   }
-  var rows = document.querySelectorAll('.a2k-grid tbody tr');
+  var form = document.getElementById('po-create');
+  var rows = document.querySelectorAll('#po-create .a2k-grid tbody tr');
+  var errorField;
+  form.addEventListener('input', function () {
+    if (errorField) errorField.setCustomValidity('');
+  });
+  form.addEventListener('submit', function (event) {
+    function reject(field, message) {
+      event.preventDefault();
+      errorField = field;
+      field.setCustomValidity(message);
+      field.reportValidity();
+    }
+    var used = false;
+    for (var row of rows) {
+      var part = row.querySelector('[name=linePartNumber]');
+      var desc = row.querySelector('[name=lineDescription]');
+      var qty = row.querySelector('[name=lineQuantity]');
+      var cost = row.querySelector('[name=lineUnitCost]');
+      if (!part.value.trim() && !desc.value.trim() && !qty.value && !cost.value) continue;
+      used = true;
+      if (!part.value.trim() && !desc.value.trim()) return reject(part, 'Enter a part number or description.');
+      if (!qty.value) return reject(qty, 'Enter the quantity ordered.');
+    }
+    if (!used) reject(rows[0].querySelector('[name=linePartNumber]'), 'Enter at least one purchase order line.');
+  });
   function recalc() {
     var total = 0;
     rows.forEach(function (tr) {
-      var cells = tr.querySelectorAll('input');
-      var ext = money(cells[1].value) * money(cells[2].value);
+      var ext = money(tr.querySelector('[name=lineUnitCost]').value)
+              * money(tr.querySelector('[name=lineQuantity]').value);
       total += ext;
-      var last = tr.querySelectorAll('td');
-      last[last.length - 1].textContent = '$' + ext.toFixed(2);
+      tr.querySelector('.po-extension').textContent = '$' + ext.toFixed(2);
     });
     document.getElementById('po-total').textContent = '$' + total.toFixed(2);
     document.getElementById('po-amount').value = '$' + total.toFixed(2);
@@ -193,6 +219,7 @@
       i.addEventListener('input', recalc);
     });
   });
+  window.addEventListener('pageshow', recalc);
 })();
 </script>
 </body>
