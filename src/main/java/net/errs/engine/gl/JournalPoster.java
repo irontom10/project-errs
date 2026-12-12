@@ -89,13 +89,18 @@ public final class JournalPoster {
                 request.entryDate());
         boolean locked = false;
         try {
-            Integer got = EngineDb.querySingle(conn, "SELECT GET_LOCK(?, 15)",
-                    rs -> rs.getInt(1), lockName);
-            if (got == null || got != 1) {
-                throw new ErrsException.Invariant(
-                        "could not acquire journal lock " + lockName);
+            if ("H2".equals(conn.getMetaData().getDatabaseProductName())) {
+                EngineDb.querySingle(conn, "SELECT shop_id FROM shops WHERE shop_id=? FOR UPDATE",
+                        rs -> rs.getLong(1), shopId);
+            } else {
+                Integer got = EngineDb.querySingle(conn, "SELECT GET_LOCK(?, 15)",
+                        rs -> rs.getInt(1), lockName);
+                if (got == null || got != 1) {
+                    throw new ErrsException.Invariant(
+                            "could not acquire journal lock " + lockName);
+                }
+                locked = true;
             }
-            locked = true;
             Long existing = EngineDb.querySingle(conn,
                     "SELECT journal_entry_id FROM journal_entries"
                     + " WHERE shop_id = ? AND source_kind = ?"
@@ -294,8 +299,16 @@ public final class JournalPoster {
     private String nextEntryNumber(Connection conn, LocalDate date)
             throws SQLException {
         String prefix = DAY.format(date);
-        Long max = EngineDb.querySingle(conn,
-                "SELECT MAX(CAST(SUBSTRING(entry_number, 7) AS UNSIGNED))"
+        // H2 has no gap lock for the first entry of a day. Serialize on the shop.
+        boolean embedded = "H2".equals(conn.getMetaData().getDatabaseProductName());
+        if (embedded) {
+            EngineDb.querySingle(conn, "SELECT shop_id FROM shops WHERE shop_id=? FOR UPDATE",
+                    rs -> rs.getLong(1), shopId);
+        }
+        Long max = EngineDb.querySingle(conn, embedded
+                ? "SELECT MAX(CAST(SUBSTRING(entry_number, 7) AS BIGINT)) FROM journal_entries"
+                    + " WHERE shop_id = ? AND entry_number LIKE CONCAT(?, '%')"
+                : "SELECT MAX(CAST(SUBSTRING(entry_number, 7) AS UNSIGNED))"
                 + " FROM journal_entries WHERE shop_id = ?"
                 + " AND entry_number LIKE CONCAT(?, '%') FOR UPDATE",
                 rs -> rs.getLong(1), shopId, prefix);

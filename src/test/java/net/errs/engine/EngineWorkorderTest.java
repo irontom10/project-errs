@@ -128,6 +128,6 @@ class EngineWorkorderTest {
     @Test
     void importedHistoricalWorkOrdersReadable() {
         assertTrue(view.openList("", 5).size() <= 5);
-        assertTrue(view.closedList("", null, null, 5).size() <= 5);
+        assertTrue(view.closedList("", null, null, null, 5).size() <= 5);
     }
 }

@@ -132,7 +132,7 @@ public class ArDetailAgingReport implements ReportFamily {
                        COALESCE(c.last_name, ''))) AS customerName,
                        i.invoice_number AS invoiceNumber,
                        i.issued_on AS issuedOn,
-                       DATEDIFF(CURDATE(), i.issued_on)
+                       TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE())
                            AS daysOutstanding,
                        i.total_amount AS totalAmount,
                        COALESCE((SELECT SUM(a.amount)
@@ -144,11 +144,11 @@ public class ArDetailAgingReport implements ReportFamily {
                            WHERE a.invoice_id = i.invoice_id), 0)
                            AS balanceDue,
                        CASE
-                           WHEN DATEDIFF(CURDATE(), i.issued_on) <= 30
+                           WHEN TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE()) <= 30
                                THEN '0-30'
-                           WHEN DATEDIFF(CURDATE(), i.issued_on) <= 60
+                           WHEN TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE()) <= 60
                                THEN '31-60'
-                           WHEN DATEDIFF(CURDATE(), i.issued_on) <= 90
+                           WHEN TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE()) <= 90
                                THEN '61-90'
                            ELSE '90+'
                        END AS bucket

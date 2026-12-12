@@ -306,7 +306,21 @@ public final class WorkOrderService {
         });
     }
 
-    /** Compute totals for a WO's current line set (also used by reports). */
+    /** Imported header totals remain historical. They cannot fund a new posting. */
+    public WoCalculator.Totals displayTotals(Connection conn, long woId) throws SQLException {
+        if ("H2".equals(conn.getMetaData().getDatabaseProductName())) {
+            var historical = EngineDb.querySingle(conn,
+                    "SELECT * FROM mdb_work_totals WHERE work_order_id=?", rs ->
+                    new WoCalculator.Totals(rs.getBigDecimal("labor"), rs.getBigDecimal("parts"),
+                            null, rs.getBigDecimal("sublet"), rs.getBigDecimal("shop_fee"),
+                            rs.getBigDecimal("discount"), rs.getBigDecimal("subtotal"), null,
+                            Money.sum(rs.getBigDecimal("tax"),rs.getBigDecimal("tax2")),
+                            rs.getBigDecimal("total")), woId);
+            if (historical != null) return historical;
+        }
+        return computeTotals(conn,woId);
+    }
+
     public WoCalculator.Totals computeTotals(Connection conn, long woId)
             throws SQLException {
         List<WoCalculator.Line> lines = new ArrayList<>();
@@ -552,7 +566,7 @@ public final class WorkOrderService {
      */
     public void updateRecommendations(long woId, String text) {
         db.inTx(conn -> {
-            lockWo(conn, woId);
+            lockWo(conn, woId, true);
             EngineDb.exec(conn,
                     "UPDATE work_orders SET recommendations = ?"
                     + " WHERE work_order_id = ? AND shop_id = ?",
@@ -618,7 +632,7 @@ public final class WorkOrderService {
      *  tblWorkorders.Complaint. */
     public void updateComplaint(long woId, String text) {
         db.inTx(conn -> {
-            lockWo(conn, woId);
+            lockWo(conn, woId, true);
             EngineDb.exec(conn,
                     "UPDATE work_orders SET complaint = ?"
                     + " WHERE work_order_id = ? AND shop_id = ?",
@@ -745,6 +759,11 @@ public final class WorkOrderService {
 
     private java.util.Map<String, Object> lockWo(Connection conn, long woId)
             throws SQLException {
+        return lockWo(conn, woId, false);
+    }
+
+    private java.util.Map<String, Object> lockWo(Connection conn, long woId, boolean textOnly)
+            throws SQLException {
         var wo = EngineDb.queryRow(conn,
                 "SELECT work_order_id, work_order_number, customer_id, status,"
                 + " sales_tax_rate, tax_exempt FROM work_orders"
@@ -753,6 +772,9 @@ public final class WorkOrderService {
         if (wo == null) {
             throw new ErrsException.Validation("unknown work order: " + woId);
         }
+        if (!textOnly && "H2".equals(conn.getMetaData().getDatabaseProductName())
+                && EngineDb.queryRow(conn,"SELECT work_order_id FROM mdb_work_totals WHERE work_order_id=?",woId)!=null)
+            throw new ErrsException.State("Historical Autos2000 work order. Only complaint and recommendation edits are supported.");
         return wo;
     }
 
@@ -765,8 +787,8 @@ public final class WorkOrderService {
     private int nextLineNo(Connection conn, String table, String woCol,
                            long woId, String lineCol) throws SQLException {
         Integer max = EngineDb.querySingle(conn,
-                "SELECT MAX(" + lineCol + ") FROM " + table
-                + " WHERE " + woCol + " = ? FOR UPDATE",
+                "SELECT " + lineCol + " FROM " + table
+                + " WHERE " + woCol + " = ? ORDER BY " + lineCol + " DESC LIMIT 1 FOR UPDATE",
                 rs -> rs.getInt(1), woId);
         return (max == null ? 0 : max) + 1;
     }

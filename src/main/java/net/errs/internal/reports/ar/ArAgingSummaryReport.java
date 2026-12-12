@@ -92,11 +92,11 @@ public class ArAgingSummaryReport implements ReportFamily {
                            - COALESCE(SUM(t.paidAmount), 0) AS balance
                 FROM (
                     SELECT CASE
-                               WHEN DATEDIFF(CURDATE(), i.issued_on)
+                               WHEN TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE())
                                     <= 30 THEN '0-30'
-                               WHEN DATEDIFF(CURDATE(), i.issued_on)
+                               WHEN TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE())
                                     <= 60 THEN '31-60'
-                               WHEN DATEDIFF(CURDATE(), i.issued_on)
+                               WHEN TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE())
                                     <= 90 THEN '61-90'
                                ELSE '90+'
                            END AS agingBucket,

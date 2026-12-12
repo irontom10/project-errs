@@ -1,5 +1,7 @@
 # ERRS Deployment & Operations
 
+See [portable installation and offline MDB exchange](PORTABLE.md) for the default configuration.
+
 Spring Boot 4.0.5 (Java 21) shop-management application replacing Autos2000
 (legacy MS Access). Thymeleaf + htmx server-rendered UI, MariaDB storage,
 PDFBox PDF generation, springdoc OpenAPI 3.1.
@@ -12,7 +14,7 @@ in the autos2000 repo (business rules + acceptance criteria), `kb/11`/`kb/12`
 
 | Component | Dev instance | Notes |
 |---|---|---|
-| App | `./mvnw spring-boot:run` → http://127.0.0.1:8090 | profile `dev` by default |
+| App | `./mvnw spring-boot:run` → http://127.0.0.1:8090 | set `SPRING_PROFILES_ACTIVE=dev` for disposable MariaDB |
 | Database | docker `errs-engine-db` (mariadb:11), host port **33080** → 3306 | DB `errs_db_2`, user `errs`/`errs` |
 | OpenAPI | `/v3/api-docs` (JSON), `/swagger-ui/index.html` | snapshot: `docs/openapi.json` |
 | Reports | `/reports` (index + per category), `/api/v1/reports/{id}` | 107 families / 263 legacy names |
@@ -98,7 +100,7 @@ NEVER point it at production. After (re)provisioning, shop 363 needs the
 
 ## 3. Configuration
 
-`src/main/resources/application.properties`:
+Explicit development settings in `application-dev.properties` and the base configuration include
 
 - `server.port=8090`
 - `spring.profiles.active=dev`
@@ -112,8 +114,8 @@ deployments run one instance per shop.
 
 ## 4. Profiles & security
 
-- **`dev`** (default): everything permitted, CSRF disabled. LOCAL USE ONLY.
-- **`app`** (any other profile, e.g. `SPRING_PROFILES_ACTIVE=app`):
+- **`dev`** (opt-in): everything permitted, CSRF disabled. LOCAL USE ONLY.
+- **`portable`** (default) and **`server`** use
   `AppSecurityConfig` — form login at `/login` (rendered by
   `LoginController`), all requests authenticated except `/`, `/login`,
   `/setup`, `/public/**`, `/error`, static resources. Logout via

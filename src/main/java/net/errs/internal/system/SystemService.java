@@ -46,6 +46,10 @@ public class SystemService {
 
     /** Serialize first-owner creation on the shop row; never reopen initialized shops. */
     public void bootstrap(String username, String password, Long employeeId) {
+        bootstrap(username, password, employeeId, null);
+    }
+
+    public void bootstrap(String username, String password, Long employeeId, String shopName) {
         if (username == null || username.isBlank() || password == null || password.isBlank()) {
             throw new ErrsException.Validation("username and password required");
         }
@@ -57,6 +61,8 @@ public class SystemService {
             if (!Boolean.FALSE.equals(initialized)) throw new ErrsException.State("setup closed");
             EngineDb.exec(conn, "INSERT INTO shop_users (username,password_hash,employee_id,active,shop_id,is_owner)"
                     + " VALUES (?,?,?,TRUE,?,TRUE)", username.trim(), encoder.encode(password), employeeId, shopId);
+            if (shopName != null && !shopName.isBlank())
+                EngineDb.exec(conn, "UPDATE shops SET name=? WHERE shop_id=?", shopName.trim(), shopId);
             EngineDb.exec(conn, "UPDATE shops SET auth_initialized = TRUE WHERE shop_id = ?", shopId);
             return null;
         });
@@ -162,7 +168,7 @@ public class SystemService {
                     username.trim(), encoder.encode(password), employeeId,
                     engines.engine().config().shopId());
         } catch (SQLException e) {
-            if (e.getErrorCode() == 1062) {
+            if (e.getErrorCode() == 1062 || "23505".equals(e.getSQLState())) {
                 throw new ErrsException.Duplicate(
                         "username already exists: " + username);
             }

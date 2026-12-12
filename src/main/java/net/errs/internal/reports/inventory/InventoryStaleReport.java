@@ -86,7 +86,7 @@ public class InventoryStaleReport implements ReportFamily {
         String baseQuery = """
                 SELECT base.partNumber, base.description, base.onHand,
                        DATE(base.lastMovement) AS lastMovementOn,
-                       DATEDIFF(CURDATE(), DATE(base.lastMovement))
+                       TIMESTAMPDIFF(DAY, DATE(base.lastMovement), CURDATE())
                            AS daysStale,
                        base.onHand * base.unitCost AS extValue
                 FROM (

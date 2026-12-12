@@ -63,7 +63,7 @@ public class SetupController {
         }
         system.bootstrap(form.get("username"), password,
                 form.get("employeeId") == null || form.get("employeeId").isBlank()
-                        ? null : Long.parseLong(form.get("employeeId")));
+                        ? null : Long.parseLong(form.get("employeeId")), form.get("shopName"));
         return "redirect:/login?setup=done";
     }
 }

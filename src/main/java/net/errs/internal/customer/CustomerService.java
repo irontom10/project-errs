@@ -56,8 +56,8 @@ public class CustomerService {
             return EngineDb.queryList(c,
                     "SELECT c.customer_id, c.customer_kind,"
                     + " COALESCE(c.company_name, ''), COALESCE(c.first_name, ''),"
-                    + " COALESCE(c.last_name, ''), COALESCE(c.customer_since, ''),"
-                    + " COALESCE(c.credit_limit, ''), c.tax_exempt,"
+                    + " COALESCE(c.last_name, ''), COALESCE(CONCAT('', c.customer_since), ''),"
+                    + " COALESCE(CONCAT('', c.credit_limit), ''), c.tax_exempt,"
                     + " COALESCE(c.tax_exemption_reference, ''),"
                     + " COALESCE(c.notes, ''), COALESCE(c.internal_comments, ''),"
                     + " COALESCE(c.customer_type, ''), COALESCE(c.customer_source, ''),"
@@ -167,8 +167,8 @@ public class CustomerService {
             CustomerRow row = EngineDb.querySingle(c,
                     "SELECT customer_id, customer_kind,"
                     + " COALESCE(company_name, ''), COALESCE(first_name, ''),"
-                    + " COALESCE(last_name, ''), COALESCE(customer_since, ''),"
-                    + " COALESCE(credit_limit, ''), tax_exempt,"
+                    + " COALESCE(last_name, ''), COALESCE(CONCAT('', customer_since), ''),"
+                    + " COALESCE(CONCAT('', credit_limit), ''), tax_exempt,"
                     + " COALESCE(tax_exemption_reference, ''),"
                     + " COALESCE(notes, ''), COALESCE(internal_comments, ''),"
                     + " COALESCE(customer_type, ''), COALESCE(customer_source, '')"

@@ -3,6 +3,7 @@
 <head th:replace="~{internal/layout/a2kbase :: head('Work Order')}"></head>
 <body>
 <div class="a2k-desktop">
+  <div th:if="${importedShop == true}" style="background:#fff4cd;color:#401800;padding:5px">Autos2000 history preview. Balances and stock are incomplete. Only selected text edits can be exported.</div>
       <!-- legacy frmWODetail form menu bar (vm/shots/menubar.png +
            partsmenu.png + kb/07 verified Work Order/System lists);
            uncaptured menus show an honest no-capture note, items
@@ -310,7 +311,7 @@
                     <td class="num" th:text="${#numbers.formatDecimal(l.qty, 1, 'COMMA', 2, 'POINT')}">h</td>
                     <td class="num" th:text="'$' + ${#numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}">r</td>
                     <td th:text="${l.taxable} ? 'Y' : ''">t</td>
-                    <td class="num" th:text="'$' + ${#numbers.formatDecimal(l.qty * l.price, 1, 'COMMA', 2, 'POINT')}">e</td>
+                    <td class="num" th:text="${l.qty == null} ? '—' : '$' + ${#numbers.formatDecimal(l.qty * l.price, 1, 'COMMA', 2, 'POINT')}">e</td>
                   </tr>
                 </tbody>
               </table>
@@ -476,27 +477,27 @@
           <table class="a2k-totals">
             <tr>
               <td>Labor</td>
-              <td th:text="'$' + ${#numbers.formatDecimal(totals.laborTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+              <td th:text="${totals.laborTotal == null} ? '—' : '$' + ${#numbers.formatDecimal(totals.laborTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
               <td>Sub Total</td>
-              <td th:text="'$' + ${#numbers.formatDecimal(totals.grossTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+              <td th:text="${totals.grossTotal == null} ? '—' : '$' + ${#numbers.formatDecimal(totals.grossTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
             </tr>
             <tr>
               <td>Parts</td>
-              <td th:text="'$' + ${#numbers.formatDecimal(totals.partsTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+              <td th:text="${totals.partsTotal == null} ? '—' : '$' + ${#numbers.formatDecimal(totals.partsTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
               <td>Discount</td>
-              <td th:text="'$' + ${#numbers.formatDecimal(totals.discountTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+              <td th:text="${totals.discountTotal == null} ? '—' : '$' + ${#numbers.formatDecimal(totals.discountTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
             </tr>
             <tr>
               <td>Shop</td>
-              <td th:text="'$' + ${#numbers.formatDecimal(totals.feesTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+              <td th:text="${totals.feesTotal == null} ? '—' : '$' + ${#numbers.formatDecimal(totals.feesTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
               <td>Tax</td>
-              <td th:text="'$' + ${#numbers.formatDecimal(totals.taxAmount, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+              <td th:text="${totals.taxAmount == null} ? '—' : '$' + ${#numbers.formatDecimal(totals.taxAmount, 1, 'COMMA', 2, 'POINT')}">0.00</td>
             </tr>
             <tr>
               <td>Sublet</td>
-              <td th:text="'$' + ${#numbers.formatDecimal(totals.subletTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+              <td th:text="${totals.subletTotal == null} ? '—' : '$' + ${#numbers.formatDecimal(totals.subletTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
               <td class="grand">Grand Total</td>
-              <td class="grand" th:text="'$' + ${#numbers.formatDecimal(totals.grandTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+              <td class="grand" th:text="${totals.grandTotal == null} ? '—' : '$' + ${#numbers.formatDecimal(totals.grandTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
             </tr>
           </table>
           <div class="a2k-plain" style="text-align:right;"

@@ -143,7 +143,7 @@ class EngineCustomerTest {
     @Test
     void importedHistoricalRowsReadable() throws Exception {
         // shop 1 holds replay/imported history: read-only access works
-        var rows = customers.list("", 0, 5);
+        var rows = customers.list("", null, 0, 5);
         assertTrue(rows.size() <= 5);
         // balance comes from the engine, never recomputed in the module
         if (!rows.isEmpty()) {

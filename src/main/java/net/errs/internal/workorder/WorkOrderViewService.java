@@ -176,7 +176,7 @@ public class WorkOrderViewService {
         List<WoRow> out = new java.util.ArrayList<>();
         for (WoRow r : rows) {
             WoCalculator.Totals t = engines.engine().workOrders()
-                    .computeTotals(conn, r.id());
+                    .displayTotals(conn, r.id());
             out.add(new WoRow(r.id(), r.number(), r.status(), r.customer(),
                     r.vehicle(), r.received(), r.complaint(),
                     t.grandTotal(), r.customerId(), r.company(),
@@ -332,7 +332,7 @@ public class WorkOrderViewService {
                         return m;
                     }, woId));
             head.put("totals", engines.engine().workOrders()
-                    .computeTotals(conn, woId));
+                    .displayTotals(conn, woId));
             return head;
         });
     }
