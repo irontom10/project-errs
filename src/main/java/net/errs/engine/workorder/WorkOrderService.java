@@ -310,12 +310,14 @@ public final class WorkOrderService {
     public WoCalculator.Totals displayTotals(Connection conn, long woId) throws SQLException {
         if ("H2".equals(conn.getMetaData().getDatabaseProductName())) {
             var historical = EngineDb.querySingle(conn,
-                    "SELECT * FROM mdb_work_totals WHERE work_order_id=?", rs ->
+                    "SELECT t.* FROM mdb_work_totals t"
+                    + " JOIN work_orders w ON w.work_order_id = t.work_order_id"
+                    + " WHERE w.work_order_id = ? AND w.shop_id = ?", rs ->
                     new WoCalculator.Totals(rs.getBigDecimal("labor"), rs.getBigDecimal("parts"),
                             null, rs.getBigDecimal("sublet"), rs.getBigDecimal("shop_fee"),
                             rs.getBigDecimal("discount"), rs.getBigDecimal("subtotal"), null,
                             Money.sum(rs.getBigDecimal("tax"),rs.getBigDecimal("tax2")),
-                            rs.getBigDecimal("total")), woId);
+                            rs.getBigDecimal("total")), woId, shopId);
             if (historical != null) return historical;
         }
         return computeTotals(conn,woId);
@@ -324,14 +326,14 @@ public final class WorkOrderService {
     public WoCalculator.Totals computeTotals(Connection conn, long woId)
             throws SQLException {
         List<WoCalculator.Line> lines = new ArrayList<>();
-        var rate = EngineDb.querySingle(conn,
-                "SELECT sales_tax_rate FROM work_orders WHERE work_order_id = ?",
-                rs -> rs.getBigDecimal(1), woId);
-        var taxExempt = EngineDb.querySingle(conn,
-                "SELECT tax_exempt FROM work_orders WHERE work_order_id = ?",
-                rs -> rs.getBoolean(1), woId);
-        BigDecimal effectiveRate = Boolean.TRUE.equals(taxExempt)
-                ? BigDecimal.ZERO : Money.nz(rate);
+        BigDecimal effectiveRate = EngineDb.querySingle(conn,
+                "SELECT sales_tax_rate, tax_exempt FROM work_orders"
+                + " WHERE work_order_id = ? AND shop_id = ?",
+                rs -> rs.getBoolean("tax_exempt") ? BigDecimal.ZERO
+                        : Money.nz(rs.getBigDecimal("sales_tax_rate")), woId, shopId);
+        if (effectiveRate == null) {
+            throw new ErrsException.Validation("unknown work order: " + woId);
+        }
         for (var r : EngineDb.queryList(conn,
                 "SELECT estimated_hours, hourly_rate, taxable"
                 + " FROM work_order_labor WHERE work_order_id = ?",
@@ -767,8 +769,8 @@ public final class WorkOrderService {
         var wo = EngineDb.queryRow(conn,
                 "SELECT work_order_id, work_order_number, customer_id, status,"
                 + " sales_tax_rate, tax_exempt FROM work_orders"
-                + " WHERE work_order_id = ? AND deleted_at IS NULL FOR UPDATE",
-                woId);
+                + " WHERE work_order_id = ? AND shop_id = ? AND deleted_at IS NULL FOR UPDATE",
+                woId, shopId);
         if (wo == null) {
             throw new ErrsException.Validation("unknown work order: " + woId);
         }
