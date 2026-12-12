@@ -54,6 +54,13 @@
         (ev.target.matches && ev.target.matches('.a2k-menubar'))) closeMenus();
   }, true);
   document.addEventListener('errs:themechange', function () { closeMenus(); });
+  function openMenuButton() {
+    return document.querySelector('.a2k-menubar > div > button.open');
+  }
+  document.addEventListener('focusin', function (ev) {
+    var button = openMenuButton();
+    if (button && !button.parentElement.contains(ev.target)) closeMenus();
+  });
 
   document.addEventListener('click', function (ev) {
     var btn = ev.target.closest('.a2k-menubar > div > button');
@@ -84,16 +91,20 @@
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
-      var account = document.querySelector('.errs-account-trigger.open');
-      closeMenus();
-      if (account) account.focus();
+      var button = openMenuButton();
+      if (button) {
+        closeMenus();
+        button.focus();
+        ev.preventDefault();
+        return;
+      }
       var open = document.querySelectorAll('.a2k-dialog-backdrop');
       // only close dialogs explicitly marked closable
       open.forEach(function (d) {
         if (d.dataset.closable === '1') d.remove();
       });
     }
-    if (ev.key === 'F10') { // legacy menubar focus
+    if (ev.key === 'F10' && !ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.metaKey) { // legacy menubar focus
       var first = document.querySelector('.a2k-menubar button');
       if (first) { first.focus(); ev.preventDefault(); }
     }
