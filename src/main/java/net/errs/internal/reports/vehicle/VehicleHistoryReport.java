@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * data set; edit=1 is accepted and ignored).
  *
  * <p>One row per work order of the running shop with the vehicle,
- * owner, odometer in/out and per-WO labor/parts/invoice totals (the
+ * historical work-order customer, odometer in/out and per-WO labor/parts/invoice totals (the
  * legacy report's parts/labor detail subreports render from the same
  * work_order_parts / work_order_labor rows).
  *
@@ -57,8 +57,8 @@ public class VehicleHistoryReport implements ReportFamily {
                 ReportService.Column.text("customerName", "Customer"),
                 ReportService.Column.text("vehicle", "Vehicle"),
                 ReportService.Column.text("licensePlate", "Plate"),
-                ReportService.Column.number("odometerIn", "Odo In"),
-                ReportService.Column.number("odometerOut", "Odo Out"),
+                new ReportService.Column("odometerIn", "Odo In", "number", 80, true, false),
+                new ReportService.Column("odometerOut", "Odo Out", "number", 80, true, false),
                 ReportService.Column.text("status", "Status"),
                 ReportService.Column.money("laborTotal", "Labor"),
                 ReportService.Column.money("partsTotal", "Parts"),
@@ -133,16 +133,15 @@ public class VehicleHistoryReport implements ReportFamily {
                            (SELECT COALESCE(SUM(i.total_amount), 0)
                               FROM invoices i
                              WHERE i.work_order_id = w.work_order_id
-                               AND i.shop_id = ?) AS invoiceTotal
+                               AND i.shop_id = ? AND i.status <> 'void') AS invoiceTotal
                       FROM work_orders w
                       LEFT JOIN assets a
                         ON a.asset_id = w.asset_id
-                """ + VehSql.ownerJoin("a") + """
-                """ + VehSql.ownerCustomerJoin() + """
+                      LEFT JOIN customers c ON c.customer_id = w.customer_id
                 """ + innerWhere + " " + """
                 ) base
                 """ + outerWhere + " " + """
-                ORDER BY base.receivedOn DESC, base.woNumber
+                ORDER BY base.receivedOn DESC, base.woNumber, base.woId
                 """;
 
         return reports.executeReport(baseQuery, VehSql.countOf(baseQuery),

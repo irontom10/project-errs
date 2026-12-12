@@ -21,16 +21,14 @@
           <svg viewBox="0 0 24 24" width="20" height="20"><text x="12" y="19" font-size="18" font-weight="bold" fill="#e8c33d" text-anchor="middle">?</text></svg>
           <span class="cap">Customer<br> Detail</span>
         </button>
-        <button type="button" class="a2k-tbbtn" onclick="window.print()">
+        <a class="a2k-tbbtn" th:href="@{/reports/print/customer-list}">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="14" width="18" height="6" rx="1" fill="#9a9a9a"/><rect x="6" y="4" width="12" height="8" fill="#fff" stroke="#888"/><rect x="6" y="15" width="12" height="6" fill="#fff" stroke="#888"/></svg>
           <span class="cap">Print<br> Customer List</span>
-        </button>
-        <span class="a2k-tbbtn disabled"
-              title="email list print surface not implemented in ERRS
-              (kb/13 delta)">
+        </a>
+        <a class="a2k-tbbtn" th:href="@{/reports/print/email-cust-list}">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="14" width="18" height="6" rx="1" fill="#9a9a9a"/><rect x="6" y="4" width="12" height="8" fill="#fff" stroke="#888"/><rect x="6" y="15" width="12" height="6" fill="#fff" stroke="#888"/></svg>
           <span class="cap">Print<br> Email List</span>
-        </span>
+        </a>
         <a class="a2k-tbbtn" href="/">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
           <span class="cap">Exit</span>
@@ -42,7 +40,9 @@
                 border-bottom:1px solid var(--a2k-chrome-dark);">
         <form method="get" action="/customers" id="cl-sort"
               style="display:flex; gap:6px; align-items:center;">
-          <input type="hidden" name="q" th:value="${q}"/>
+          <label class="a2k-label" for="customer-search">Search:</label>
+          <input id="customer-search" class="a2k-input" name="q" th:value="${q}"/>
+          <button type="submit" class="a2k-toolbtn">Find</button>
           <label class="a2k-label" style="font-weight:bold;">
             Sort Customers by:</label>
           <select class="a2k-select" name="sort" style="width:120px"
@@ -137,7 +137,7 @@
         <a th:if="${page > 0}"
            th:href="@{/customers(page=${page - 1},sort=${sort},q=${q})}">
           prev</a>
-        <a th:href="@{/customers(page=${page + 1},sort=${sort},q=${q})}">
+        <a th:if="${page + 1 < pages}" th:href="@{/customers(page=${page + 1},sort=${sort},q=${q})}">
           next</a>
       </div>
     </div>

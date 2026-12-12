@@ -13,6 +13,8 @@
         <a class="a2k-toolbtn"
            th:href="@{/customers/{id}/vehicles(id=${customer.id})}">
           Vehicles</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/view/cust-history(customerId=${customer.id})}">Customer History</a>
+        <a class="a2k-toolbtn" th:href="@{/reports/print/cust-history(customerId=${customer.id})}">Print History</a>
         <span class="a2k-heading-blue"
               th:text="${customer.company} + ' ' + ${customer.first} + ' ' + ${customer.last}">
           name</span>

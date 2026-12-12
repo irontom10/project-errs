@@ -58,18 +58,11 @@ public class EmailCustomerListReport implements ReportFamily {
                 WHERE c.deleted_at IS NULL
                   AND cc.email IS NOT NULL
                   AND cc.email != ''
-                ORDER BY cc.email
+                ORDER BY cc.email, companyName, firstName, lastName
                 """;
         
-        String countQuery = """
-                SELECT COUNT(DISTINCT cc.email)
-                FROM customers c
-                JOIN customer_contacts cc ON cc.customer_id = c.customer_id
-                WHERE c.deleted_at IS NULL
-                  AND cc.email IS NOT NULL
-                  AND cc.email != ''
-                """;
-        
+        String countQuery = MktSql.countOf(baseQuery);
+
         return reports.executeReport(baseQuery, countQuery, List.of(), 
                 params, columns());
     }

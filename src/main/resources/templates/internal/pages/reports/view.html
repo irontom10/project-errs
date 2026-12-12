@@ -4,7 +4,7 @@
 <body><div class="a2k-desktop"><div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
 <main class="errs-report-workspace"><div class="a2k-window"><div th:replace="~{internal/fragments/a2k/titlebar :: tb(${reportName})}"></div>
 <form class="errs-report-tools" method="get" th:action="@{/reports/view/{id}(id=${reportId})}">
-<th:block th:each="f : ${params.filters}"><input th:if="${f.key != 'from' and f.key != 'to' and f.key != 'page' and f.key != 'size' and f.key != 'copies' and !(f.key == 'q' and (reportId == 'customer-list' or reportId == 'new-cust')) and !(f.key == 'customerId' and (reportId == 'cust-history' or reportId == 'wo-invoice' or reportId == 'finished-jobs' or reportId == 'ro-totals')) and !(f.key == 'mode' and reportId == 'cust-targeting') and !((f.key == 'mode1' or f.key == 'mode2') and reportId == 'daily-closing')}" type="hidden" th:name="${f.key}" th:value="${f.value}"/></th:block>
+<th:block th:each="f : ${params.filters}"><input th:if="${f.key != 'from' and f.key != 'to' and f.key != 'page' and f.key != 'size' and f.key != 'copies' and !(f.key == 'q' and (reportId == 'customer-list' or reportId == 'new-cust' or reportId == 'vehicle-history')) and !(f.key == 'customerId' and (reportId == 'cust-history' or reportId == 'wo-invoice' or reportId == 'finished-jobs' or reportId == 'ro-totals')) and !((f.key == 'asset' or f.key == 'customer') and reportId == 'vehicle-history') and !(f.key == 'mode' and reportId == 'cust-targeting') and !((f.key == 'mode1' or f.key == 'mode2') and reportId == 'daily-closing')}" type="hidden" th:name="${f.key}" th:value="${f.value}"/></th:block>
 <label for="from">From <input id="from" class="a2k-input" type="date" name="from" th:value="${params.from != null ? params.from : result.metadata['effectiveFrom']}"/></label>
 <label for="to">To <input id="to" class="a2k-input" type="date" name="to" th:value="${params.to != null ? params.to : result.metadata['effectiveTo']}"/></label>
 <label th:if="${reportId == 'customer-list' or reportId == 'new-cust'}">Customer search<input class="a2k-input" name="q" th:value="${params.filters['q']}"/></label>
@@ -15,6 +15,11 @@
 <th:block th:if="${reportId == 'daily-closing'}">
 <label>Transaction type<select class="a2k-select" name="mode1"><option value="both" th:selected="${params.filters['mode1'] == null or params.filters['mode1'] == 'both'}">Both</option><option value="wo" th:selected="${params.filters['mode1'] == 'wo'}">Work orders</option><option value="counter" th:selected="${params.filters['mode1'] == 'counter'}">Counter sales</option></select></label>
 <label>Work order status<select class="a2k-select" name="mode2"><option value="closed" th:selected="${params.filters['mode2'] == null or params.filters['mode2'] == 'closed'}">Closed</option><option value="reopened" th:selected="${params.filters['mode2'] == 'reopened'}">Reopened</option><option value="both" th:selected="${params.filters['mode2'] == 'both'}">Both</option></select></label></th:block>
+<th:block th:if="${reportId == 'vehicle-history'}">
+<label>Vehicle ID<input class="a2k-input" type="number" min="1" name="asset" th:value="${params.filters['asset']}"/></label>
+<label>Customer ID<input class="a2k-input" type="number" min="1" name="customer" th:value="${params.filters['customer']}"/></label>
+<label>Search<input class="a2k-input" name="q" th:value="${params.filters['q']}"/></label>
+</th:block>
 <label for="size">Rows per page <select id="size" name="size" class="a2k-select"><option th:each="s : ${ {25,50,100,250,500,1000} }" th:value="${s}" th:selected="${params.size == s}" th:text="${s}"></option></select></label>
 <button class="a2k-btn" type="submit">Run</button>
 <button class="a2k-toolbtn" type="submit" th:formaction="@{/reports/print/{id}(id=${reportId})}">Print preview</button>
