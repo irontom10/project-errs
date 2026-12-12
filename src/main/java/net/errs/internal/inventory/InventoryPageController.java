@@ -34,13 +34,16 @@ public class InventoryPageController {
                        @RequestParam(required = false) Long locationId,
                        @RequestParam(defaultValue = "1") int page,
                        @RequestParam(defaultValue = "50") int size,
+                       @RequestParam(defaultValue = "false") boolean showValue,
                        Model model) {
         shell(model);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("locationId", locationId);
         model.addAttribute("locations", inventory.locations());
         model.addAttribute("rows", inventory.onHand(q, locationId, page, size));
-        model.addAttribute("value", inventory.valuation().total());
+        if (showValue) {
+            model.addAttribute("value", inventory.valuationTotal());
+        }
         model.addAttribute("policy", inventory.negativePolicy());
         return "internal/pages/inventory/list";
     }
