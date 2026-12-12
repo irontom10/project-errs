@@ -113,10 +113,18 @@ public class UserPermissions {
 
     private void replacePermissions(long userId, boolean owner, List<String> allModules, List<String> allowed) {
         new EngineDb(ds).inTx(conn -> {
+            // Serialize owner changes/deactivation on the same shop row.
+            EngineDb.querySingle(conn, "SELECT shop_id FROM shops WHERE shop_id = ? FOR UPDATE", rs->rs.getLong(1),shop.shopId());
             if (EngineDb.querySingle(conn,
                     "SELECT user_id FROM shop_users WHERE user_id = ? AND shop_id = ? FOR UPDATE",
                     rs -> rs.getLong(1), userId, shop.shopId()) == null) {
                 throw new ErrsException.NotFound("account not found");
+            }
+            var old = EngineDb.queryRow(conn,"SELECT is_owner,active FROM shop_users WHERE user_id=? AND shop_id=?",userId,shop.shopId());
+            var previous = EngineDb.queryList(conn,"SELECT module_key FROM shop_user_permissions WHERE user_id=? AND allowed=TRUE ORDER BY module_key",rs->rs.getString(1),userId);
+            if (!owner && Boolean.TRUE.equals(EngineDb.querySingle(conn,"SELECT (is_owner AND active) FROM shop_users WHERE user_id=? AND shop_id=?",rs->rs.getBoolean(1),userId,shop.shopId()))) {
+                long remaining=EngineDb.querySingle(conn,"SELECT COUNT(*) FROM shop_users WHERE shop_id=? AND user_id<>? AND is_owner=TRUE AND active=TRUE AND password_hash IS NOT NULL AND password_hash<>''",rs->rs.getLong(1),shop.shopId(),userId);
+                if(remaining==0)throw new ErrsException.State("Cannot remove the last active owner");
             }
             EngineDb.exec(conn, "UPDATE shop_users SET is_owner = ? WHERE user_id = ? AND shop_id = ?",
                     owner, userId, shop.shopId());
@@ -125,6 +133,9 @@ public class UserPermissions {
                 EngineDb.exec(conn, "INSERT INTO shop_user_permissions (user_id,module_key,allowed) VALUES (?,?,?)",
                         userId, key, allowed.contains(key));
             }
+            net.errs.engine.EngineAudit.detail(conn,"PERMISSIONS","shop_user/"+userId,
+                    "owner="+old.get("is_owner")+"; allowed="+previous,
+                    "owner="+owner+"; allowed="+new TreeSet<>(allowed));
             return null;
         });
     }

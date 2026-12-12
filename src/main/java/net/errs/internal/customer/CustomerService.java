@@ -110,7 +110,8 @@ public class CustomerService {
         if (!request.value("q").isBlank()) net.errs.common.web.ListForm.like(sql,args,"CONCAT_WS(' ',customer,company)",request.value("q"));
         return new EngineDb(ds).inTx(conn -> {
             long count = EngineDb.querySingle(conn,"SELECT COUNT(*)"+sql,rs->rs.getLong(1),args.toArray());
-            args.add(net.errs.common.web.ListForm.SIZE); args.add(request.offset());
+            request.checkExport(count);
+            args.add(request.limit()); args.add(request.offset());
             var rows=EngineDb.queryList(conn,"SELECT *"+sql+" ORDER BY "+request.sort()+request.direction()+",internal_id LIMIT ? OFFSET ?",rs -> {
                 List<String> cells=new java.util.ArrayList<>();
                 for(var col:LIST_COLUMNS) cells.add(net.errs.common.web.ListForm.text(rs.getString(col.key())));

@@ -77,7 +77,8 @@ public class WorkOrderViewService {
             if ("text".equals(col.type())) net.errs.common.web.ListForm.like(sql,args,expressions.get(col.key()),request.value(col.key()));
         }
         // Compatibility with existing links to closed balances and old searches.
-        if (!request.value("q").isBlank()) net.errs.common.web.ListForm.like(sql,args,"w.work_order_number",request.value("q"));
+        if (!request.value("q").isBlank()) net.errs.common.web.ListForm.like(sql,args,
+                closed ? "w.work_order_number" : "CONCAT_WS(' ',w.work_order_number,c.company_name,c.last_name,c.first_name)",request.value("q"));
         net.errs.common.web.ListForm.date(sql,args,"w.received_at",request.value("receivedMin").isBlank()?request.value("from"):request.value("receivedMin"),false);
         net.errs.common.web.ListForm.date(sql,args,"w.received_at",request.value("receivedMax").isBlank()?request.value("to"):request.value("receivedMax"),true);
         if (closed && List.of("paid","unpaid").contains(request.value("paid"))) {
@@ -103,11 +104,13 @@ public class WorkOrderViewService {
                     rows.sort((request.descending()?cmp.reversed():cmp).thenComparing(WoRow::id));
                 }
                 count = rows.size();
-                rows = rows.subList(Math.min(request.offset(),rows.size()), Math.min(request.offset()+net.errs.common.web.ListForm.SIZE,rows.size()));
+                request.checkExport(count);
+                rows = rows.subList(Math.min(request.offset(),rows.size()), Math.min(request.offset()+request.limit(),rows.size()));
             } else {
                 count = EngineDb.querySingle(conn, "SELECT COUNT(*) FROM ("+filtered.replaceFirst("SELECT w.work_order_id,.*? FROM work_orders","SELECT w.work_order_id FROM work_orders")+") results",rs->rs.getLong(1),args.toArray());
                 var pageArgs = new java.util.ArrayList<>(args);
-                pageArgs.add(net.errs.common.web.ListForm.SIZE); pageArgs.add(request.offset());
+                request.checkExport(count);
+                pageArgs.add(request.limit()); pageArgs.add(request.offset());
                 rows = withTotals(conn,EngineDb.queryList(conn,filtered+" ORDER BY "+order+" LIMIT ? OFFSET ?",WorkOrderViewService::mapRow,pageArgs.toArray()));
             }
             return new net.errs.common.web.ListForm.Result(rows.stream().map(row ->

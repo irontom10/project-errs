@@ -280,7 +280,7 @@ a preliminary guard; review each financial route, including service-layer calls,
 before relying on it for a production authorization boundary.
 
 The common list form is initially used by Work Orders (open/closed) and Customers.
-CSV/print currently cover the displayed filtered page. Monetary filtering and
+CSV export includes the complete filtered result (up to 100,000 rows); print covers the displayed page. Monetary filtering and
 sorting compute the authoritative engine totals for all matching WOs; benchmark
 before enabling this for very large historical result sets. No client-side
 accounting or filtering is introduced.
@@ -288,4 +288,4 @@ accounting or filtering is introduced.
 The branch needs compilation, migration and browser tests on the disposable
 database. Use the existing engine suite and test both app and dev profiles.
 
-Authenticated write requests entering EngineDb.inTx append an actor/operation event in the same transaction. This is an initial transactional audit hook, not complete field-level before/after coverage: direct JDBC writes and non-web clients still need explicit instrumentation. Give the production application INSERT/SELECT but not UPDATE/DELETE privileges on errs_audit_events.
+Authenticated requests with writes through EngineDb.exec/insertReturnKey append an actor/operation event in the same transaction. Permission and account activation/employee changes also record before/after values. This is an initial transactional audit hook, not complete field-level coverage: direct JDBC writes and non-web clients still need explicit instrumentation. Give the production application INSERT/SELECT but not UPDATE/DELETE privileges on errs_audit_events.

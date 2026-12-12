@@ -64,6 +64,12 @@ public class CustomerPageController implements NavMenuContributor {
                 ? "internal/fragments/table/table :: listForm" : "internal/pages/customer/list";
     }
 
+    @GetMapping(value="/customers",params="export=csv")
+    public org.springframework.http.ResponseEntity<byte[]> export(@RequestParam Map<String,String> params) {
+        var request=net.errs.common.web.ListForm.request(params,CustomerService.LIST_COLUMNS,"customer",false);
+        return net.errs.common.web.ListForm.csv(CustomerService.LIST_COLUMNS,customers.grid(request),"customers.csv");
+    }
+
     @GetMapping("/customers/{id}")
     public String detail(@PathVariable long id, Model model) {
         var customer = customers.get(id);

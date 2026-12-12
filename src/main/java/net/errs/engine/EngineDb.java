@@ -38,6 +38,7 @@ public final class EngineDb {
         final DataSource source;
         final Connection connection;
         boolean rollbackOnly;
+        boolean wrote;
         Scope(DataSource source, Connection connection) {
             this.source = source;
             this.connection = connection;
@@ -92,7 +93,7 @@ public final class EngineDb {
             if (scope.rollbackOnly) {
                 throw new ErrsException.Invariant("nested transaction failed; rollback required");
             }
-            EngineAudit.append(conn);
+            if (scope.wrote) EngineAudit.append(conn);
             conn.commit();
             return result;
         } catch (SQLException e) {
@@ -182,8 +183,13 @@ public final class EngineDb {
             throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             bind(ps, args);
-            ps.executeUpdate();
+            if (ps.executeUpdate() > 0) markWrite(conn);
         }
+    }
+
+    private static void markWrite(Connection conn) {
+        Scope scope = TxHolder.CURRENT.get();
+        if (scope != null && scope.connection == conn) scope.wrote = true;
     }
 
     /** INSERT returning the AUTO_INCREMENT key. */
@@ -192,7 +198,7 @@ public final class EngineDb {
         try (PreparedStatement ps = conn.prepareStatement(sql,
                 Statement.RETURN_GENERATED_KEYS)) {
             bind(ps, args);
-            ps.executeUpdate();
+            if (ps.executeUpdate() > 0) markWrite(conn);
             try (ResultSet rs = ps.getGeneratedKeys()) {
                 if (rs.next()) return rs.getLong(1);
                 throw new ErrsException.Invariant("insert produced no key: " + sql);

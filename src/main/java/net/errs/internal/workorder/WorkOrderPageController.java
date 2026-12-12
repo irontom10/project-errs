@@ -93,6 +93,14 @@ public class WorkOrderPageController implements NavMenuContributor {
                 ? "internal/fragments/table/table :: listForm" : "internal/pages/workorder/list";
     }
 
+    @GetMapping(value={"/workorders","/workorders/closed"},params="export=csv")
+    public org.springframework.http.ResponseEntity<byte[]> export(@RequestParam Map<String,String> params,
+            jakarta.servlet.http.HttpServletRequest servlet) {
+        boolean closed=servlet.getRequestURI().endsWith("/closed");
+        var request=net.errs.common.web.ListForm.request(params,WorkOrderViewService.LIST_COLUMNS,"number",true);
+        return net.errs.common.web.ListForm.csv(WorkOrderViewService.LIST_COLUMNS,view.grid(request,closed),"workorders.csv");
+    }
+
     @GetMapping("/workorders/new")
     public String wizard(@RequestParam Map<String, String> params,
                          Model model) {

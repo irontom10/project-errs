@@ -195,15 +195,21 @@ public class SystemService {
 
     /** Update a user (active flag, employee link). Shop-scoped. */
     public void updateUser(long userId, boolean active, Long employeeId) {
-        try (Connection conn = ds.getConnection()) {
-            EngineDb.exec(conn,
-                    "UPDATE shop_users SET active = ?, employee_id = ?"
-                    + " WHERE user_id = ? AND shop_id = ?",
-                    active, employeeId, userId,
-                    engines.engine().config().shopId());
-        } catch (SQLException e) {
-            throw new ErrsException.Invariant("user update failed", e);
-        }
+        new EngineDb(ds).inTx(conn -> {
+            long shopId=engines.engine().config().shopId();
+            EngineDb.querySingle(conn,"SELECT shop_id FROM shops WHERE shop_id=? FOR UPDATE",rs->rs.getLong(1),shopId);
+            var old=EngineDb.queryRow(conn,"SELECT active,employee_id,is_owner FROM shop_users WHERE user_id=? AND shop_id=? FOR UPDATE",userId,shopId);
+            if(old==null)throw new ErrsException.NotFound("account not found");
+            if(!active && Boolean.TRUE.equals(EngineDb.querySingle(conn,"SELECT (active AND is_owner) FROM shop_users WHERE user_id=? AND shop_id=?",rs->rs.getBoolean(1),userId,shopId))){
+                long remaining=EngineDb.querySingle(conn,"SELECT COUNT(*) FROM shop_users WHERE shop_id=? AND user_id<>? AND active=TRUE AND is_owner=TRUE AND password_hash IS NOT NULL AND password_hash<>''",rs->rs.getLong(1),shopId,userId);
+                if(remaining==0)throw new ErrsException.State("Cannot deactivate the last active owner");
+            }
+            EngineDb.exec(conn,"UPDATE shop_users SET active=?,employee_id=? WHERE user_id=? AND shop_id=?",active,employeeId,userId,shopId);
+            net.errs.engine.EngineAudit.detail(conn,"ACCOUNT_UPDATE","shop_user/"+userId,
+                    "active="+old.get("active")+"; employee="+old.get("employee_id"),
+                    "active="+active+"; employee="+employeeId);
+            return null;
+        });
     }
 
     /** List employees (for user-employee linking). */

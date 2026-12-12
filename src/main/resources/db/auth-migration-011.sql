@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS errs_audit_events (
   actor_user_id BIGINT UNSIGNED NOT NULL,
   action VARCHAR(16) NOT NULL,
   target VARCHAR(1024) NOT NULL,
+  before_value TEXT NULL,
+  after_value TEXT NULL,
   occurred_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   INDEX idx_errs_audit_shop_time(shop_id,occurred_at)
 );
