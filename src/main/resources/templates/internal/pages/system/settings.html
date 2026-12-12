@@ -33,10 +33,6 @@
             <label for="active">Active shop</label>
             <select class="a2k-select" name="active" id="active"><option value="true" th:selected="${shop['active']}">Yes</option><option value="false" th:selected="${!shop['active']}">No</option></select>
           </fieldset>
-          <div th:if="${tab.key == 'company'}" class="system-note">
-            Security is controlled by the deployed application profile. <a class="a2k-link" th:href="@{/system/users}">Manage users and permissions</a>.
-            Backup history is not connected to ERRS; no last-run dates are assumed.
-          </div>
           <fieldset class="system-fields" th:classappend="${tab.key == 'estimate' or tab.key == 'invoice' or tab.key == 'counter' or tab.key == 'warranty' or tab.key == 'more' ? ' policy-fields' : ''}">
             <legend th:text="${tab.label}"></legend>
             <th:block th:each="f : ${tab.fields}">
