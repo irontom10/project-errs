@@ -176,8 +176,9 @@ public class EstimatePageController implements NavMenuContributor {
     @PostMapping("/estimates/{id}/convert")
     public String convert(@PathVariable long id,
                           @RequestParam Map<String, String> form) {
+        String number = form.get("woNumber");
         long woId = engines.engine().estimates().convertToWo(id,
-                form.getOrDefault("woNumber", wos.nextWoNumber()),
+                number == null || number.isBlank() ? wos.nextWoNumber() : number.trim(),
                 blankId(form.get("employeeId")),
                 form.get("taxRate") == null || form.get("taxRate").isBlank()
                         ? null : new java.math.BigDecimal(
