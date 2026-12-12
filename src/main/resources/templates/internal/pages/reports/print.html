@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title th:text="Report">Report</title>
+  <title th:text="${title}">Report</title>
   <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
 </head>
 <body>
@@ -16,8 +16,8 @@
 <p th:if="${params.from != null or params.to != null}">From: <span th:text="${params.from}"></span> &nbsp; To: <span th:text="${params.to}"></span></p>
 <p class="doc-warning" th:if="${result.totalCount > #lists.size(result.rows)}">INCOMPLETE REPORT: <span th:text="${#lists.size(result.rows)}"></span> records rendered. Narrow your filters before printing.</p>
 <table class="doc-table"><thead><tr><th th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.label}"></th></tr></thead>
-<tbody><tr th:each="row : ${result.rows}"><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.type == 'money' and row[col.key] != null ? '$' + #numbers.formatDecimal(row[col.key], 1, 'COMMA', 2, 'POINT') : row[col.key]}"></td></tr>
+<tbody><tr th:each="row : ${result.rows}"><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.type == 'money' and row[col.key] instanceof T(java.lang.Number) ? '$' + #numbers.formatDecimal(row[col.key], 1, 'COMMA', 2, 'POINT') : row[col.key]}"></td></tr>
 <tr th:if="${#lists.isEmpty(result.rows)}"><td th:colspan="${#lists.size(columns)}">No records.</td></tr></tbody>
-<tfoot th:unless="${#maps.isEmpty(result.totals)}"><tr><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${result.totals[col.key] == null ? '' : (col.type == 'money' ? '$' + #numbers.formatDecimal(result.totals[col.key], 1, 'COMMA', 2, 'POINT') : result.totals[col.key])}"></td></tr></tfoot></table><footer class="report-footer" th:text="${printedOn}"></footer></main>
+<tfoot th:unless="${#maps.isEmpty(result.totals)}"><tr><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${result.totals[col.key] == null ? '' : (col.type == 'money' and result.totals[col.key] instanceof T(java.lang.Number) ? '$' + #numbers.formatDecimal(result.totals[col.key], 1, 'COMMA', 2, 'POINT') : result.totals[col.key])}"></td></tr></tfoot></table><footer class="report-footer" th:text="${printedOn}"></footer></main>
 </body>
 </html>

@@ -46,3 +46,7 @@ html,body { margin:0; background:#1f2937; color:#111; font:10pt Arial, sans-seri
  .doc-band { break-after:avoid; }
  .doc-head,.doc-info { break-inside:avoid; }
 }
+
+.worksheet .doc-table th,.worksheet .doc-table td { border:1px solid #111; padding:4px 5px; }
+.worksheet .doc-table .write-row td { height:27px; }
+.worksheet .write-box { border:1px solid #111; min-height:88px; padding:6px; white-space:pre-wrap; }

@@ -420,6 +420,15 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "redirect:/workorders";
     }
 
+    /** Price-free mechanic worksheet for one shop-scoped work order. */
+    @GetMapping("/workorders/{id}/worksheet")
+    public String worksheet(@PathVariable long id, Model model) {
+        view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("worksheetParts", view.partsWindow(id));
+        model.addAttribute("title", "Mechanic Worksheet");
+        return "internal/pages/workorder/worksheet";
+    }
+
     @GetMapping("/workorders/{id}/invoice")
     public String invoice(@PathVariable long id, Model model) {
         view.invoice(id).forEach((k, v) -> model.addAttribute(k, v));

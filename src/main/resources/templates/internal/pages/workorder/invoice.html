@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title th:text="Invoice">Invoice</title>
+  <title th:text="${title}">Invoice</title>
   <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
 </head>
 <body>
@@ -13,24 +13,24 @@
 <div th:if="${status == 'void'}" class="doc-warning">VOID INVOICE — NOT PAYABLE</div>
 <div class="doc-info"><div class="doc-box"><b>Bill to</b><span th:if="${billTo != null and !#strings.isEmpty(billTo)}" th:text="${billTo}"></span><span th:unless="${billTo != null and !#strings.isEmpty(billTo)}" th:text="${currentCustomer}"></span><small th:unless="${billTo != null and !#strings.isEmpty(billTo)}"> (current customer record)</small></div>
 <div class="doc-box"><b>Document reference</b><span th:text="${number}"></span></div></div>
-<section th:if="${!#lists.isEmpty(lines.?[kind == 'part'])}">
+<section th:if="${!#lists.isEmpty(lines.?[#this['kind'] == 'part'])}">
  <h2 class="doc-band">Parts</h2>
  <table class="doc-table"><thead><tr><th>#</th><th>Description</th><th class="num">Qty / Hours</th><th class="num">Unit Price / Rate</th><th class="num">Amount</th></tr></thead>
- <tbody><tr th:each="l : ${lines.?[kind == 'part']}">
+ <tbody><tr th:each="l : ${lines.?[#this['kind'] == 'part']}">
  <td th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.qty}"></td>
  <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.total == null ? '' : '$' + #numbers.formatDecimal(l.total, 1, 'COMMA', 2, 'POINT')}"></td>
  </tr></tbody></table></section>
-<section th:if="${!#lists.isEmpty(lines.?[kind == 'labor'])}">
+<section th:if="${!#lists.isEmpty(lines.?[#this['kind'] == 'labor'])}">
  <h2 class="doc-band">Labor</h2>
  <table class="doc-table"><thead><tr><th>#</th><th>Description</th><th class="num">Qty / Hours</th><th class="num">Unit Price / Rate</th><th class="num">Amount</th></tr></thead>
- <tbody><tr th:each="l : ${lines.?[kind == 'labor']}">
+ <tbody><tr th:each="l : ${lines.?[#this['kind'] == 'labor']}">
  <td th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.qty}"></td>
  <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.total == null ? '' : '$' + #numbers.formatDecimal(l.total, 1, 'COMMA', 2, 'POINT')}"></td>
  </tr></tbody></table></section>
-<section th:if="${!#lists.isEmpty(lines.?[kind != 'part' and kind != 'labor' and kind != 'tax'])}">
+<section th:if="${!#lists.isEmpty(lines.?[#this['kind'] != 'part' and #this['kind'] != 'labor' and #this['kind'] != 'tax'])}">
  <h2 class="doc-band">Other charges / adjustments</h2>
  <table class="doc-table"><thead><tr><th>#</th><th>Description</th><th class="num">Qty / Hours</th><th class="num">Unit Price / Rate</th><th class="num">Amount</th></tr></thead>
- <tbody><tr th:each="l : ${lines.?[kind != 'part' and kind != 'labor' and kind != 'tax']}">
+ <tbody><tr th:each="l : ${lines.?[#this['kind'] != 'part' and #this['kind'] != 'labor' and #this['kind'] != 'tax']}">
  <td th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.qty}"></td>
  <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.total == null ? '' : '$' + #numbers.formatDecimal(l.total, 1, 'COMMA', 2, 'POINT')}"></td>
  </tr></tbody></table></section>
