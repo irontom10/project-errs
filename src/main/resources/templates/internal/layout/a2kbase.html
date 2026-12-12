@@ -31,3 +31,16 @@
   <script th:src="@{/scripts/a2k.js}"></script>
   <link rel="stylesheet" th:href="@{/css/errs-workorder.css}"/>
 </head>
+
+<head th:fragment="adaptiveHead(title)">
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="${title}">ERRS</title>
+  <link rel="stylesheet" th:href="@{/css/a2k.css}"/>
+  <link rel="stylesheet" th:href="@{/css/errs-native.css}"/>
+  <link rel="stylesheet" th:href="@{/css/errs-reports.css}"/>
+  <script th:src="@{/scripts/errs-theme.js}"></script>
+  <script th:src="@{/scripts/htmx.min.js}"></script>
+  <script th:src="@{/scripts/a2k.js}"></script>
+  <link rel="stylesheet" th:href="@{/css/errs-adaptive.css}"/>
+</head>

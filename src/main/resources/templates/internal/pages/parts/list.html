@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Part Search')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Part Search')}"></head>
+<body class="errs-adaptive errs-part-search">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -12,7 +12,7 @@
       <div class="a2k-toolbar" style="gap:2px;">
         <button type="button" class="a2k-tbbtn" id="ps-detail">
           <svg viewBox="0 0 24 24" width="20" height="20"><text x="12" y="19" font-size="18" font-weight="bold" fill="#e8c33d" text-anchor="middle">?</text></svg>
-          <span class="cap">Pat<br> Detail</span>
+          <span class="cap">Part<br> Detail</span>
         </button>
         <span class="a2k-tbbtn disabled"
               title="Mighty Catalog search is an external legacy
@@ -24,13 +24,14 @@
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="14" width="16" height="6" fill="#c0c0c0" stroke="#666"/><path d="M8 12 L12 4 L16 12 Z" fill="#c0c0c0" stroke="#666"/></svg>
           <span class="cap">Continue</span>
         </button>
-        <a class="a2k-tbbtn" href="/">
+        <a class="a2k-tbbtn" th:href="${wo != null} ? @{/workorders/{id}/parts(id=${wo})} : @{/}">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
           <span class="cap">Exit</span>
         </a>
       </div>
 
-      <form method="get" action="/parts">
+      <form method="get" th:action="@{/parts}" id="parts-search-form">
+        <input type="hidden" name="wo" th:if="${wo != null}" th:value="${wo}"/>
         <!-- heading band: blue "Part Search" + Tire Estimate / Search -->
         <div style="display:flex; align-items:center; padding:4px 8px;
                     background:var(--a2k-body);">
@@ -45,12 +46,11 @@
         </div>
 
         <!-- legacy two-column search field grid -->
-        <table style="width:100%; border-collapse:collapse; padding:6px;
-                      background:var(--a2k-body);">
+        <table class="part-search-fields">
           <tr>
             <td style="width:50%; padding:3px 8px;">
               <label class="a2k-label">Part Number</label>
-              <input class="a2k-input" style="background:#ffff00;"
+              <input class="a2k-input part-number-search"
                      name="partNumber" th:value="${form['partNumber']}"/>
             </td>
             <td style="padding:3px 8px;">
@@ -123,10 +123,11 @@
             </td>
           </tr>
         </table>
-
+      </form>
+      <div class="part-search-results">
         <!-- legacy result datasheet: yellow cells, black gridlines,
              white-on-blue selection (vm/shots/partadded.png) -->
-        <div class="a2k-gridwrap" style="height:220px;">
+        <div class="a2k-gridwrap part-results-grid" tabindex="0" role="region" aria-label="Part search results">
           <table class="a2k-grid" id="ps-grid">
             <thead>
               <tr>
@@ -183,16 +184,15 @@
                 </td>
               </tr>
               <tr th:if="${#lists.isEmpty(rows)}">
-                <td colspan="8" class="a2k-center">No parts match.</td>
+                <td th:colspan="${wo != null ? 9 : 8}" class="a2k-center">No parts match.</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <!-- legacy detail panel: filled from the selected row -->
-        <div style="display:flex; gap:6px; padding:6px 8px;
-                    background:var(--a2k-body);">
-          <div style="flex:1;">
+        <div class="part-selected-detail">
+          <div class="part-selected-identity">
             <div style="margin-bottom:3px;">
               <label class="a2k-label">Part #</label>
               <input class="a2k-input" id="pd-num" readonly/>
@@ -221,9 +221,7 @@
               <input class="a2k-input" id="pd-sku" readonly/>
             </div>
           </div>
-          <div style="flex:1; display:grid;
-                      grid-template-columns:auto 1fr; gap:2px 6px;
-                      align-items:center;">
+          <div class="part-selected-values">
             <label class="a2k-label">Hazard Waste</label>
             <input class="a2k-input money" id="pd-hazard" readonly/>
             <label class="a2k-label">FET</label>
@@ -257,7 +255,7 @@
             <input class="a2k-input" id="pd-min" readonly/>
           </div>
         </div>
-      </form>
+      </div>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
@@ -295,6 +293,7 @@
   if (grid) grid.addEventListener('click', function (ev) {
     var tr = ev.target.closest('tbody tr[data-id]');
     if (!tr) return;
+    if (ev.target.closest('button, a, input, select, form')) return;
     grid.querySelectorAll('tbody tr').forEach(function (r) {
       r.classList.remove('sel');
     });

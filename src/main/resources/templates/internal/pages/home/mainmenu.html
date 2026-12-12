@@ -1,33 +1,31 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('ERRS Main Menu')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('ERRS Main Menu')}"></head>
+<body class="errs-adaptive errs-home">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
-  <div style="display:flex; justify-content:center; padding:36px 0;">
-    <div class="a2k-window" style="min-width:640px;">
+  <main class="errs-home-wrap">
+    <div class="a2k-window errs-home-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('ERRS Main Menu')}"></div>
       <div class="a2k-maroon-band a2k-h1" style="margin:0;">ERRS Main Menu</div>
-      <div class="a2k-panel"
-           style="display:grid; grid-template-columns:320px 250px; gap:16px;
-                  min-height:330px;">
-        <div>
+      <div class="a2k-panel errs-home-grid">
+        <div class="errs-home-identity">
           <div style="font-size:15px; font-weight:bold; color:#fff;"
                th:text="${shopName}">Shop</div>
           <div style="color:#fff; font-size:13px;">
             User ID # <span th:text="${userId}">693</span>
           </div>
-          <div style="margin-top:70px; text-align:center;">
+          <div class="errs-home-brand">
             <div style="font-size:36px; font-weight:bold; color:#e8a33d;
                         letter-spacing:2px;">ERRS</div>
             <div style="color:#fff; font-size:12px;">
               Complete Shop Management Solution
             </div>
           </div>
-          <div class="a2k-center" style="color:#fff; margin-top:46px;"
+          <div class="a2k-center errs-home-phone"
                th:text="${shopPhone} ?: ''">phone</div>
         </div>
-        <div>
+        <nav class="errs-home-links" aria-label="Shop modules">
           <a class="a2k-mainmenu-item" href="/workorders/splash">Work Orders / Estimates</a>
           <a class="a2k-mainmenu-item" href="/canned">Canned Jobs Maintenance</a>
           <a class="a2k-mainmenu-item" href="/employees">Employee Maintenance</a>
@@ -40,10 +38,10 @@
           <a class="a2k-mainmenu-item" href="/reports">Reports / Marketing</a>
           <a class="a2k-mainmenu-item" href="/system">System Utilities</a>
           <a class="a2k-mainmenu-item" href="/logout">Exit ERRS</a>
-        </div>
+        </nav>
       </div>
     </div>
-  </div>
+  </main>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
 </body>

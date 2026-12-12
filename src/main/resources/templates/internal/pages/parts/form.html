@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Part Maintenance')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Part Maintenance')}"></head>
+<body class="errs-adaptive errs-part-form">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -12,7 +12,7 @@
         <a class="a2k-toolbtn" href="/parts/categories">Categories</a>
       </div>
       <form method="post"
-            th:action="${part == null} ? '/parts/new'
+            th:action="${part == null} ? @{/parts/new}
               : @{'/parts/' + ${part.partId} + '/edit'}"
             style="padding:8px;">
         <div class="a2k-fieldrow">

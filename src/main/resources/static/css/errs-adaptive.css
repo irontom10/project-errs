@@ -1,0 +1,64 @@
+/* Responsive maintenance screens. Only pages opting into adaptiveHead use this. */
+.errs-adaptive { overflow-wrap:anywhere; }
+.errs-adaptive .a2k-desktop, .errs-adaptive .a2k-window,
+.errs-adaptive .a2k-desktop > div { min-width:0; max-width:100%; }
+.errs-adaptive .a2k-toolbar, .errs-adaptive .a2k-statusbar { flex-wrap:wrap; }
+.errs-adaptive .a2k-fieldrow {
+  grid-template-columns:minmax(0,120px) minmax(0,1fr) minmax(0,120px) minmax(0,1fr);
+  max-width:100%; gap:6px 10px;
+}
+.errs-adaptive .a2k-fieldrow > * { min-width:0; max-width:100%; }
+.errs-adaptive .a2k-fieldrow .a2k-input,
+.errs-adaptive .a2k-fieldrow .a2k-select { width:100%; min-width:0; max-width:100%; }
+.errs-adaptive .a2k-gridwrap, .errs-adaptive .a2k-gridwrap-light { max-width:100%; min-width:0; overflow:auto; }
+.errs-adaptive .a2k-grid td { overflow-wrap:anywhere; }
+.errs-adaptive .a2k-h1 { font-size:17px; }
+.errs-home-wrap { display:flex; justify-content:center; padding:24px 8px; min-width:0; }
+.errs-home-window { width:min(100%,820px); }
+.errs-home-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; padding:16px; }
+.errs-home-identity { display:flex; flex-direction:column; justify-content:space-between; gap:12px; min-width:0; }
+.errs-home-brand { text-align:center; padding:24px 0; }
+.errs-home-phone { color:inherit; }
+.errs-home-links { min-width:0; display:flex; flex-direction:column; gap:3px; }
+.errs-home-links a { overflow-wrap:anywhere; }
+.errs-part-detail .part-notes { white-space:pre-wrap; grid-column:2 / -1; }
+.errs-part-detail .part-vendor-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,100px); gap:6px; }
+.errs-part-detail .part-price-input { width:100px; max-width:100%; }
+.errs-part-detail .part-price-note { padding:6px; }
+.errs-part-detail .a2k-grid td:not(.num) { white-space:normal; }
+.errs-part-detail .a2k-grid td form { align-items:center; }
+.errs-part-search .part-search-fields { width:100%; table-layout:fixed; border-collapse:collapse; background:var(--a2k-body); }
+.errs-part-search .part-search-fields td { vertical-align:top; }
+.errs-part-search .part-search-fields td > label:not(:has(input)) { display:block; }
+.errs-part-search .part-search-fields .a2k-input,
+.errs-part-search .part-search-fields .a2k-select { width:100%; min-width:0; max-width:100%; }
+html:not([data-errs-theme="native"]) .part-number-search { background:#ffff00; }
+.errs-part-search .part-results-grid { height:clamp(200px,36vh,440px); }
+.errs-part-search .part-selected-detail { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; padding:8px; background:var(--a2k-body); }
+.errs-part-search .part-selected-identity { min-width:0; }
+.errs-part-search .part-selected-identity label { display:block; }
+.errs-part-search .part-selected-identity .a2k-input,
+.errs-part-search .part-selected-identity .a2k-textarea { width:100%!important; min-width:0; max-width:100%; }
+.errs-part-search .part-selected-values { display:grid; grid-template-columns:minmax(0,125px) minmax(0,1fr); gap:4px 6px; align-items:center; }
+.errs-part-search .part-selected-values .a2k-input { width:100%; min-width:0; max-width:100%; }
+@media(max-width:720px) {
+  .errs-adaptive .a2k-fieldrow { grid-template-columns:minmax(0,110px) minmax(0,1fr); }
+  .errs-adaptive .a2k-fieldrow .wide { grid-column:2 / -1; }
+  .errs-home-grid, .errs-part-search .part-selected-detail { grid-template-columns:minmax(0,1fr); }
+  .errs-home-brand { padding:8px 0; }
+  .errs-home-links .a2k-mainmenu-item { padding:10px; }
+  .errs-adaptive .a2k-input, .errs-adaptive .a2k-select, .errs-adaptive .a2k-textarea { min-height:36px; font-size:16px; }
+  .errs-adaptive .a2k-btn, .errs-adaptive .a2k-toolbtn { min-height:36px; min-width:0; }
+  .errs-adaptive .a2k-statusbar .cell.blank { display:none; }
+  .errs-part-detail .part-toolbar-stock { flex:1 1 100%; margin-left:0; }
+  .errs-part-detail .part-toolbar-actions { flex:1 1 100%; }
+  .errs-part-detail .part-vendor-fields { grid-template-columns:minmax(0,1fr); }
+  .errs-part-search .part-search-fields, .errs-part-search .part-search-fields tbody,
+  .errs-part-search .part-search-fields tr, .errs-part-search .part-search-fields td { display:block; width:100%!important; }
+  .errs-part-search .part-search-fields .a2k-select { width:100%!important; }
+  .errs-part-search .part-selected-values { grid-template-columns:minmax(0,115px) minmax(0,1fr); }
+  html:not([data-errs-theme="native"]) .errs-adaptive .a2k-menubar > div { position:static!important; }
+  html:not([data-errs-theme="native"]) .errs-adaptive .a2k-dropdown { left:0; right:0; min-width:0; max-height:60vh; overflow:auto; }
+  html:not([data-errs-theme="native"]) .errs-adaptive .a2k-dropdown a,
+  html:not([data-errs-theme="native"]) .errs-adaptive .a2k-dropdown .off { white-space:normal; }
+}

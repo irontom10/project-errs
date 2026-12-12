@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Part Detail')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Part Detail')}"></head>
+<body class="errs-adaptive errs-part-detail">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -44,8 +44,8 @@
           <span th:text="${part.taxable ? 'Yes' : 'No'}">T</span>
           <span class="a2k-label">Active</span>
           <span th:text="${part.active ? 'Yes' : 'No'}">A</span>
-          <span class="a2k-label wide">Notes</span>
-          <span class="wide" th:text="${part.notes ?: ''}">notes</span>
+          <span class="a2k-label">Notes</span>
+          <span class="part-notes" th:text="${part.notes ?: ''}">notes</span>
         </div>
       </div>
 
@@ -65,7 +65,7 @@
                 <form method="post" th:action="@{'/parts/' + ${part.partId} + '/prices'}"
                       style="display:flex; gap:4px;">
                   <input type="hidden" name="levelCode" th:value="${pr.levelCode}"/>
-                  <input class="a2k-input" style="width:90px;" name="unitPrice"
+                  <input class="a2k-input part-price-input" name="unitPrice" aria-label="New unit price" inputmode="decimal"
                          th:value="${pr.unitPrice == null ? '' : pr.unitPrice.toPlainString()}"/>
                   <button class="a2k-toolbtn" type="submit">Save</button>
                 </form>
@@ -74,8 +74,7 @@
           </tbody>
         </table>
       </div>
-      <div class="a2k-note">part_prices stores the current price per level;
-        the schema carries no historical price dimension (reported gap).</div>
+      <div class="a2k-note part-price-note">Current prices by level. Historical prices are not available.</div>
 
       <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Alternate Part Numbers</div>
       <div class="a2k-gridwrap">
@@ -145,9 +144,9 @@
                   th:text="${v.name}">v</option>
         </select>
         <span class="a2k-label">Vendor Part #</span>
-        <span style="display:grid; grid-template-columns:1fr 120px; gap:6px;">
+        <span class="part-vendor-fields">
           <input class="a2k-input" name="vendorPartNumber" required/>
-          <input class="a2k-input" name="lastUnitCost" placeholder="cost"/>
+          <input class="a2k-input" name="lastUnitCost" placeholder="cost" aria-label="Last unit cost" inputmode="decimal"/>
         </span>
         <span></span>
         <button class="a2k-toolbtn" type="submit">Add</button>
