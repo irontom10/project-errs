@@ -170,8 +170,8 @@
           </select>
           <button class="a2k-toolbtn" type="submit">Clock</button>
         </form>
-        <form method="post" th:action="@{/workorders/{id}/complete(id=${id})}"
-              th:if="${status == 'open' or status == 'in_progress' or status == 'waiting'}"
+        <form method="post" th:if="${linesEditable}"
+              th:action="${invoice == null} ? @{/workorders/{id}/complete(id=${id})} : @{/workorders/{id}/reclose(id=${id})}"
               style="display:flex; gap:4px; align-items:center;">
           <label class="a2k-label">Method:</label>
           <select class="a2k-select" style="width:90px" name="method">
@@ -180,29 +180,21 @@
             <option value="CREDIT">CREDIT</option>
           </select>
           <label class="a2k-label">Terms:</label>
-          <select class="a2k-select" style="width:90px" name="terms">
+          <select class="a2k-select" style="width:90px" name="terms" th:disabled="${#lists.isEmpty(terms)}">
+            <option th:if="${#lists.isEmpty(terms)}" value="">None</option>
             <option th:each="t : ${terms}" th:value="${t.code}"
                     th:selected="${t.code == companyPrefs['paymentTerms']}"
                     th:text="${t.code}">13</option>
           </select>
-          <button class="a2k-toolbtn" type="submit">Complete</button>
+          <button class="a2k-toolbtn" type="submit"
+                  th:text="${invoice == null ? 'Complete' : 'Re-close'}">Complete</button>
         </form>
         <form method="post" th:action="@{/workorders/{id}/reopen(id=${id})}"
-              th:if="${status == 'completed' or status == 'invoiced' or status == 'closed'}"
+              th:if="${status == 'completed' or status == 'invoiced'}"
               style="display:flex; gap:4px; align-items:center;">
           <input class="a2k-input" style="width:180px" name="reason"
                  placeholder="reopen reason"/>
           <button class="a2k-toolbtn" type="submit">Reopen</button>
-        </form>
-        <form method="post" th:action="@{/workorders/{id}/reclose(id=${id})}"
-              th:if="${status != 'open' and status != 'in_progress' and status != 'waiting' and status != 'completed' and status != 'invoiced' and status != 'closed'}"
-              style="display:flex; gap:4px; align-items:center;">
-          <select class="a2k-select" style="width:90px" name="terms">
-            <option th:each="t : ${terms}" th:value="${t.code}"
-                    th:selected="${t.code == companyPrefs['paymentTerms']}"
-                    th:text="${t.code}">13</option>
-          </select>
-          <button class="a2k-toolbtn" type="submit">Re-close</button>
         </form>
         <form method="post" th:action="@{/workorders/{id}/delete(id=${id})}"
               th:if="${status == 'open' or status == 'in_progress' or status == 'waiting'}"

@@ -99,45 +99,67 @@ class EngineOnboardingTest {
             assertEquals(302,post("/setup/import/skip","_csrf="+csrf).statusCode());
             assertEquals(403,send("/setup/import",null,null).statusCode());
             assertTrue(get("/").contains("Experiment mode"));
-            assertEquals(302,post("/customers","_csrf="+csrf(get("/"))
-                    +"&customerKind=business&companyName=FleetTest").statusCode());
-            assertTrue(get("/customers").contains("FleetTest"));
-            var estimate=post("/estimates","_csrf="+csrf(get("/"))
-                    +"&customerId=1&estimateNumber=201&problem=NoExpiry");
-            assertEquals(302,estimate.statusCode());
-            assertTrue(get(java.net.URI.create(estimate.headers().firstValue("location").orElseThrow())
-                    .getPath()).contains("NoExpiry"));
-            assertEquals(302,post("/parts/new","_csrf="+csrf(get("/"))
-                    +"&partNumber=LowTest&description=Sample&stockItem=on&minimumQuantity=2").statusCode());
-            assertTrue(get("/inventory/low").contains("LowTest"));
-            assertTrue(get("/reports/view/customer-list?size=10").contains(">10</option>"));
-            var csv = send("/api/v1/reports/customer-list/csv", null, null);
-            assertEquals(200, csv.statusCode());
-            assertEquals("attachment; filename=\"customer-list.csv\"",
-                    csv.headers().firstValue("Content-Disposition").orElseThrow());
-            assertTrue(csv.body().contains("FleetTest"));
-            String pricing = "/parts/price-update";
-            String prompt = get(pricing);
-            assertTrue(prompt.contains("Create missing price levels"));
-            assertEquals(302,post(pricing+"/setup","_csrf="+csrf(prompt)).statusCode());
-            assertTrue(get(pricing).contains("Run Update"));
-            assertEquals(302,post("/parts/1/prices","_csrf="+csrf(get("/"))
-                    +"&levelCode=A&unitPrice=10.00").statusCode());
-            assertEquals(302,post(pricing+"/setup","_csrf="+csrf(get("/"))).statusCode());
-            assertTrue(get(pricing).contains("10.00"));
-            assertEquals(302,post(pricing,"_csrf="+csrf(get(pricing))
-                    +"&partIds=1&percentA=5&percentB=0&percentC=0&percentD=0").statusCode());
-            assertTrue(get(pricing).contains("10.50"));
-            String history = "/reports/view/inventory-single-ro";
-            assertTrue(get(history).contains("Enter both a part and a work order"));
-            assertTrue(get(history+"?part=LowTest").contains("value=\"LowTest\""));
-            assertTrue(get(history+"?part=LowTest&wo=1").contains("No records."));
+            checkPopulatedListsAndPricing();
             assertTrue(get("/workorders/closed").contains("No work orders."));
             assertTrue(get("/workorders/closed?from=2026-12-12&to=2026-12-12&paid=unpaid")
                     .contains("No work orders."));
+            checkReclose();
         }
         try (var context=launch("--experiment"); var client=browser) {
             assertTrue(get("/setup").contains("First-time setup"));
         }
+    }
+
+    private void checkPopulatedListsAndPricing() throws Exception {
+        assertEquals(302,post("/customers","_csrf="+csrf(get("/"))
+                +"&customerKind=business&companyName=FleetTest").statusCode());
+        assertTrue(get("/customers").contains("FleetTest"));
+        var estimate=post("/estimates","_csrf="+csrf(get("/"))
+                +"&customerId=1&estimateNumber=201&problem=NoExpiry");
+        assertEquals(302,estimate.statusCode());
+        assertTrue(get(java.net.URI.create(estimate.headers().firstValue("location").orElseThrow())
+                .getPath()).contains("NoExpiry"));
+        assertEquals(302,post("/parts/new","_csrf="+csrf(get("/"))
+                +"&partNumber=LowTest&description=Sample&stockItem=on&minimumQuantity=2").statusCode());
+        assertTrue(get("/inventory/low").contains("LowTest"));
+        assertTrue(get("/reports/view/customer-list?size=10").contains(">10</option>"));
+        var csv = send("/api/v1/reports/customer-list/csv", null, null);
+        assertEquals(200, csv.statusCode());
+        assertEquals("attachment; filename=\"customer-list.csv\"",
+                csv.headers().firstValue("Content-Disposition").orElseThrow());
+        assertTrue(csv.body().contains("FleetTest"));
+        String pricing = "/parts/price-update";
+        String prompt = get(pricing);
+        assertTrue(prompt.contains("Create missing price levels"));
+        assertEquals(302,post(pricing+"/setup","_csrf="+csrf(prompt)).statusCode());
+        assertTrue(get(pricing).contains("Run Update"));
+        assertEquals(302,post("/parts/1/prices","_csrf="+csrf(get("/"))
+                +"&levelCode=A&unitPrice=10.00").statusCode());
+        assertEquals(302,post(pricing+"/setup","_csrf="+csrf(get("/"))).statusCode());
+        assertTrue(get(pricing).contains("10.00"));
+        assertEquals(302,post(pricing,"_csrf="+csrf(get(pricing))
+                +"&partIds=1&percentA=5&percentB=0&percentC=0&percentD=0").statusCode());
+        assertTrue(get(pricing).contains("10.50"));
+        String history = "/reports/view/inventory-single-ro";
+        assertTrue(get(history).contains("Enter both a part and a work order"));
+        assertTrue(get(history+"?part=LowTest").contains("value=\"LowTest\""));
+        assertTrue(get(history+"?part=LowTest&wo=1").contains("No records."));
+    }
+
+    private void checkReclose() throws Exception {
+        assertEquals(302,post("/workorders","_csrf="+csrf(get("/"))
+                +"&customerId=1&woNumber=101&complaint=Test").statusCode());
+        String wo = "/workorders/1";
+        assertEquals(302,post(wo+"/labor","_csrf="+csrf(get(wo))
+                +"&description=Diagnostic&hours=1.25&rate=165").statusCode());
+        String first = get(wo);
+        assertTrue(first.contains("action=\"/workorders/1/complete\""));
+        assertEquals(302,post(wo+"/complete","_csrf="+csrf(first)+"&method=CASH").statusCode());
+        assertEquals(302,post(wo+"/reopen","_csrf="+csrf(get(wo))+"&reason=Correction").statusCode());
+        String reopened = get(wo);
+        assertFalse(reopened.contains("action=\"/workorders/1/complete\""));
+        assertTrue(reopened.contains("action=\"/workorders/1/reclose\""));
+        assertEquals(302,post(wo+"/reclose","_csrf="+csrf(reopened)+"&method=CASH").statusCode());
+        assertTrue(get(wo+"/invoice").contains("101-C2"));
     }
 }
