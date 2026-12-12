@@ -46,10 +46,10 @@
               <td class="num" th:text="'$' + ${#numbers.formatDecimal(
                    l.price, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               <td th:text="${l.mechanic}">m</td>
-              <td class="num" th:text="'$' + ${#numbers.formatDecimal(
+              <td class="num" th:text="${l.hours == null} ? '—' : '$' + ${#numbers.formatDecimal(
                    l.hours * l.price, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               <td class="num"
-                  th:text="${#numbers.formatDecimal(l.hours, 1, 2)}">0.00</td>
+                  th:text="${l.hours == null ? '—' : l.hours}">0.00</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
               <td colspan="5">No labor lines.</td>

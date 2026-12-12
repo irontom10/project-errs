@@ -367,7 +367,7 @@
                   <tr th:each="l : ${labor}">
                     <td class="num" th:text="${l.line}">1</td>
                     <td th:text="${l.description}">d</td>
-                    <td class="num" th:text="${#numbers.formatDecimal(l.qty, 1, 'COMMA', 2, 'POINT')}">h</td>
+                    <td class="num" th:text="${l.qty}">h</td>
                     <td class="num" th:text="'$' + ${#numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}">r</td>
                     <td th:text="${l.taxable} ? 'Y' : ''">t</td>
                     <td class="num" th:text="${l.qty == null} ? '—' : '$' + ${#numbers.formatDecimal(l.qty * l.price, 1, 'COMMA', 2, 'POINT')}">e</td>

@@ -39,7 +39,7 @@
               <td th:text="${m.locationCode}">l</td>
               <td class="num"
                   th:classappend="${m.quantityChange.signum() &lt; 0} ? 'warn'"
-                  th:text="${#numbers.formatDecimal(m.quantityChange, 1, 2)}">0</td>
+                  th:text="${m.quantityChange}">0</td>
               <td th:text="${m.movementKind}">k</td>
               <td class="num"
                   th:text="${m.unitCost == null ? '' :

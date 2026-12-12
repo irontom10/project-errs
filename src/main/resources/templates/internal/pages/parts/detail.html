@@ -17,7 +17,7 @@
         </div>
         <span class="a2k-hint-onblack part-toolbar-stock">
           On hand (this shop):
-          <span th:text="${#numbers.formatDecimal(part.onHand, 1, 2)}">0</span>
+          <span th:text="${part.onHand}">0</span>
         </span>
       </div>
       <div class="a2k-panel" style="padding:6px;">
@@ -36,10 +36,10 @@
           <span th:text="${part.stockItem ? 'Yes' : 'No'}">S</span>
           <span class="a2k-label">Min Quan</span>
           <span th:text="${part.minimumQuantity == null ? '(unset)' :
-                    #numbers.formatDecimal(part.minimumQuantity, 1, 2)}">0</span>
+                    part.minimumQuantity}">0</span>
           <span class="a2k-label">Re-Order Quan</span>
           <span th:text="${part.reorderQuantity == null ? '(unset)' :
-                    #numbers.formatDecimal(part.reorderQuantity, 1, 2)}">0</span>
+                    part.reorderQuantity}">0</span>
           <span class="a2k-label">Taxable</span>
           <span th:text="${part.taxable ? 'Yes' : 'No'}">T</span>
           <span class="a2k-label">Active</span>
@@ -162,7 +162,7 @@
               <td th:text="${kc.componentNumber}">c</td>
               <td th:text="${kc.componentDescription}">d</td>
               <td class="num"
-                  th:text="${#numbers.formatDecimal(kc.quantity, 1, 2)}">0</td>
+                  th:text="${kc.quantity}">0</td>
               <td>
                 <form method="post"
                       th:action="@{'/parts/' + ${part.partId} + '/kit-components/remove'}">
@@ -222,7 +222,7 @@
               <td th:text="${mv.occurredAt}">d</td>
               <td th:text="${mv.locationCode}">l</td>
               <td class="num" th:classappend="${mv.quantityChange.signum() &lt; 0} ? 'warn'"
-                  th:text="${#numbers.formatDecimal(mv.quantityChange, 1, 2)}">0</td>
+                  th:text="${mv.quantityChange}">0</td>
               <td th:text="${mv.movementKind}">k</td>
               <td class="num" th:text="${mv.unitCost == null ? '' :
                         #numbers.formatDecimal(mv.unitCost, 1, 2)}">0</td>

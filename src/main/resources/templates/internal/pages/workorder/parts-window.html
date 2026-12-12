@@ -49,7 +49,7 @@
               <td th:text="${p.description}">d</td>
               <td th:text="${p.installer}">i</td>
               <td class="num"
-                  th:text="${#numbers.formatDecimal(p.qty, 1, 1)}">q</td>
+                  th:text="${p.qty}">q</td>
               <td class="num" th:text="${p.hazard}">h</td>
               <td class="num" th:text="${p.coreDep}">c</td>
               <td class="num" th:text="${p.cost}">c</td>
