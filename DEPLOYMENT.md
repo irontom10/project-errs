@@ -254,3 +254,6 @@ instance against HIST is read-mostly and low-risk.
   legacy plaintext passwords (`tblSecUsers`) are deliberately not
   imported. Permissions are module-granular (legacy `tblSec` is
   menu-head/item-granular); the difference is documented in §4.
+### Company preferences (migration 011)
+
+Apply `src/main/resources/db/company-preferences-migration-011.sql` to the **disposable/test database first**, using the same migration procedure as above. The migration is additive and idempotent; no screenshot values are seeded. Existing shop identity remains in `shops`. Company settings require this table; existing pages continue to read unset defaults if the table is absent. After validation apply it to the target deployment and rebuild/restart. Reference-only controls are stored, not executed; security, backup, ledger account mappings, external paths, and posting rules remain governed by deployment/engine configuration.

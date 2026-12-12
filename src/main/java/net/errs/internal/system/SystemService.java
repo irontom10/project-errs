@@ -23,12 +23,15 @@ public class SystemService {
     private final DataSource ds;
     private final EngineHolder engines;
     private final PasswordEncoder encoder;
+    private final net.errs.common.web.ShopContext shop;
 
     public SystemService(DataSource ds, EngineHolder engines,
-                         PasswordEncoder encoder) {
+                         PasswordEncoder encoder,
+                         net.errs.common.web.ShopContext shop) {
         this.ds = ds;
         this.engines = engines;
         this.encoder = encoder;
+        this.shop = shop;
     }
 
     /** True while no active account of the served shop has credentials
@@ -70,8 +73,8 @@ public class SystemService {
     public Map<String, Object> systemInfo() {
         Map<String, Object> m = new LinkedHashMap<>(shopSettings());
         m.put("userCount", engines.engine().readTx(conn -> EngineDb.querySingle(
-                conn, "SELECT COUNT(*) FROM shop_users",
-                rs -> rs.getLong(1))));
+                conn, "SELECT COUNT(*) FROM shop_users WHERE shop_id = ?",
+                rs -> rs.getLong(1), shop.shopId())));
         m.put("migrationCount", engines.engine().readTx(conn ->
                 EngineDb.querySingle(conn,
                         "SELECT COUNT(*) FROM schema_migrations",
@@ -83,26 +86,72 @@ public class SystemService {
         return m;
     }
 
-    /** Update shop settings. */
+    /** A partial update does not clear omitted identity fields. */
     public void updateShopSettings(Map<String, String> form) {
-        try (Connection conn = ds.getConnection()) {
-            EngineDb.exec(conn,
-                    "UPDATE shops SET name = ?, address_line1 = ?,"
-                    + " address_line2 = ?, city = ?, region = ?,"
-                    + " postal_code = ?, country_code = ?,"
-                    + " currency_code = ?, phone = ?, active = ?"
-                    + " WHERE shop_id = ?",
-                    form.get("name"), form.get("addressLine1"),
-                    form.get("addressLine2"), form.get("city"),
-                    form.get("region"), form.get("postalCode"),
-                    form.getOrDefault("countryCode", "US"),
-                    form.getOrDefault("currencyCode", "USD"),
-                    form.get("phone"),
-                    Boolean.parseBoolean(form.getOrDefault("active", "true")),
-                    engines.engine().config().shopId());
-        } catch (SQLException e) {
-            throw new ErrsException.Invariant("shop update failed", e);
-        }
+        engines.engine().db().inTx(conn -> { updateIdentity(conn, form); return null; });
+        shop.invalidate();
+    }
+
+    private void updateIdentity(Connection conn, Map<String, String> form)
+            throws SQLException {
+        var old = EngineDb.queryRow(conn, "SELECT name, address_line1, address_line2,"
+                + " city, region, postal_code, country_code, currency_code, phone, active"
+                + " FROM shops WHERE shop_id = ? FOR UPDATE", shop.shopId());
+        if (old == null) throw new ErrsException.NotFound("shop not found");
+        String name = pick(form, old, "name", "name");
+        if (name == null || name.isBlank()) throw new ErrsException.Validation("Company name required");
+        String country = pick(form, old, "countryCode", "country_code");
+        String currency = pick(form, old, "currencyCode", "currency_code");
+        if (country == null || !country.matches("[A-Za-z]{2}")
+                || currency == null || !currency.matches("[A-Za-z]{3}"))
+            throw new ErrsException.Validation("Use two-letter country and three-letter currency codes");
+        boolean active = form.containsKey("active")
+                ? Boolean.parseBoolean(form.get("active"))
+                : Boolean.TRUE.equals(old.get("active"))
+                    || (old.get("active") instanceof Number n && n.intValue() != 0);
+        EngineDb.exec(conn, "UPDATE shops SET name = ?, address_line1 = ?,"
+                + " address_line2 = ?, city = ?, region = ?, postal_code = ?,"
+                + " country_code = ?, currency_code = ?, phone = ?, active = ? WHERE shop_id = ?",
+                name.trim(), pick(form, old, "addressLine1", "address_line1"),
+                pick(form, old, "addressLine2", "address_line2"),
+                pick(form, old, "city", "city"), pick(form, old, "region", "region"),
+                pick(form, old, "postalCode", "postal_code"),
+                country.toUpperCase(java.util.Locale.ROOT),
+                currency.toUpperCase(java.util.Locale.ROOT),
+                pick(form, old, "phone", "phone"), active, shop.shopId());
+    }
+
+    private static String pick(Map<String, String> form, Map<String, Object> old,
+                               String key, String column) {
+        return form.containsKey(key) ? form.get(key)
+                : old.get(column) == null ? null : old.get(column).toString();
+    }
+
+    public ShopPreferences.Snapshot preferences(boolean includeLogo) {
+        return engines.engine().readTx(conn ->
+                ShopPreferences.read(conn, shop.shopId(), includeLogo));
+    }
+
+    public void savePreferences(String tab, Map<String, String> form) {
+        var validated = ShopPreferences.validate(ShopPreferences.tab(tab), form);
+        engines.engine().db().inTx(conn -> {
+            if (!ShopPreferences.read(conn, shop.shopId(), false).installed())
+                throw new ErrsException.State("Apply company-preferences migration 011 first");
+            if ("company".equals(tab)) updateIdentity(conn, form);
+            ShopPreferences.write(conn, shop.shopId(), validated);
+            return null;
+        });
+        if ("company".equals(tab)) shop.invalidate();
+    }
+
+    public void saveLogo(byte[] bytes) {
+        String encoded = bytes == null ? "" : ShopPreferences.normalizeLogo(bytes);
+        engines.engine().db().inTx(conn -> {
+            if (!ShopPreferences.read(conn, shop.shopId(), false).installed())
+                throw new ErrsException.State("Apply company-preferences migration 011 first");
+            ShopPreferences.write(conn, shop.shopId(), Map.of("logoData", encoded));
+            return null;
+        });
     }
 
     /** List all users of the served shop (shop_users). */

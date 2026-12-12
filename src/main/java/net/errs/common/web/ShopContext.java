@@ -31,15 +31,21 @@ public class ShopContext {
     }
 
     /** Shop display name, cached after first read. */
-    public String shopName() {
+    public synchronized String shopName() {
         loadShop();
         return shopName;
     }
 
     /** Shop phone, cached after first read; null when unset. */
-    public String phone() {
+    public synchronized String phone() {
         loadShop();
         return phone;
+    }
+
+    /** Refresh display identity after a committed company settings update. */
+    public synchronized void invalidate() {
+        shopName = null;
+        phone = null;
     }
 
     private void loadShop() {

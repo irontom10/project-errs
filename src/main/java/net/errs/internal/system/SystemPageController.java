@@ -33,7 +33,8 @@ public class SystemPageController implements NavMenuContributor {
         // Main Menu / Logout; data-utility items are infrastructure
         // (out-of-scope class)
         return new NavMenu("System", List.of(
-                new NavItem("Shop Settings", "/system/settings"),
+                new NavItem("System Utilities", "/system"),
+                new NavItem("Company Information", "/system/settings"),
                 new NavItem("System Information", "/system/info"),
                 new NavItem("User Management", "/system/users"),
                 new NavItem("Zip Codes", "/system/zip-codes"),
@@ -45,7 +46,8 @@ public class SystemPageController implements NavMenuContributor {
 
     @GetMapping("/system")
     public String hub(Model model) {
-        model.addAttribute("title", "System");
+        model.addAttribute("title", "System Utilities");
+        model.addAttribute("shop", system.shopSettings());
         return "internal/pages/system/hub";
     }
 
@@ -61,16 +63,43 @@ public class SystemPageController implements NavMenuContributor {
     }
 
     @GetMapping("/system/settings")
-    public String settings(Model model) {
+    public String settings(@RequestParam(defaultValue = "company") String tab,
+                           Model model) {
+        var selected = ShopPreferences.tab(tab);
+        var prefs = system.preferences("logo".equals(tab));
         model.addAttribute("shop", system.shopSettings());
-        model.addAttribute("title", "Shop Settings");
+        model.addAttribute("tabs", ShopPreferences.TABS);
+        model.addAttribute("tab", selected);
+        model.addAttribute("prefs", prefs.values());
+        model.addAttribute("installed", prefs.installed());
+        model.addAttribute("title", "Company Information");
         return "internal/pages/system/settings";
     }
 
     @PostMapping("/system/settings")
     public String updateSettings(@RequestParam Map<String, String> form) {
-        system.updateShopSettings(form);
-        return "redirect:/system/settings";
+        String tab = form.get("tab");
+        if (tab == null) { // retain the original identity-only form contract
+            system.updateShopSettings(form);
+            return "redirect:/system/settings?saved";
+        }
+        system.savePreferences(tab, form);
+        return "redirect:/system/settings?tab=" + tab + "&saved";
+    }
+
+    @PostMapping("/system/settings/logo")
+    public String uploadLogo(@RequestParam("logo")
+            org.springframework.web.multipart.MultipartFile logo) throws java.io.IOException {
+        if (logo.isEmpty() || logo.getSize() > 2_000_000)
+            throw new net.errs.engine.ErrsException.Validation("Select a PNG or JPEG under 2 MB");
+        system.saveLogo(logo.getBytes());
+        return "redirect:/system/settings?tab=logo&saved";
+    }
+
+    @PostMapping("/system/settings/logo/remove")
+    public String removeLogo() {
+        system.saveLogo(null);
+        return "redirect:/system/settings?tab=logo&saved";
     }
 
     @GetMapping("/system/users")

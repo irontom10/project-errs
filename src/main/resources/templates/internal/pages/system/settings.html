@@ -1,43 +1,79 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Shop Settings')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Company Information')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
-  <div style="padding:8px;">
+  <main class="system-wrap">
     <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Shop Settings')}"></div>
-      <div class="a2k-plain">
-        <form method="post" action="/system/settings" class="a2k-fieldrow">
-          <label class="a2k-label">Shop name</label>
-          <input class="a2k-input" name="name" th:value="${shop['name']}"/>
-          <label class="a2k-label">Address line 1</label>
-          <input class="a2k-input" name="addressLine1" th:value="${shop['address_line1']}"/>
-          <label class="a2k-label">Address line 2</label>
-          <input class="a2k-input" name="addressLine2" th:value="${shop['address_line2']}"/>
-          <label class="a2k-label">City</label>
-          <input class="a2k-input" name="city" th:value="${shop['city']}"/>
-          <label class="a2k-label">Region</label>
-          <input class="a2k-input" name="region" th:value="${shop['region']}"/>
-          <label class="a2k-label">Postal code</label>
-          <input class="a2k-input" name="postalCode" th:value="${shop['postal_code']}"/>
-          <label class="a2k-label">Country code</label>
-          <input class="a2k-input" name="countryCode" th:value="${shop['country_code']}"/>
-          <label class="a2k-label">Currency code</label>
-          <input class="a2k-input" name="currencyCode" th:value="${shop['currency_code']}"/>
-          <label class="a2k-label">Phone</label>
-          <input class="a2k-input" name="phone" th:value="${shop['phone']}"/>
-          <label class="a2k-label">Active</label>
-          <select class="a2k-select" name="active">
-            <option value="true" th:selected="${shop['active']}">Yes</option>
-            <option value="false" th:selected="${!shop['active']}">No</option>
-          </select>
-          <span></span>
-          <button class="a2k-btn" type="submit">Save Settings</button>
+      <h1 class="a2k-titlebar">Company Information</h1>
+      <div class="a2k-toolbar"><a class="a2k-toolbtn" th:href="@{/system}">System Utilities</a><a class="a2k-toolbtn" th:href="@{/system/users}">Setup Security</a></div>
+      <nav class="system-tabs" aria-label="Company settings sections">
+        <a th:each="t : ${tabs}" th:href="@{/system/settings(tab=${t.key})}"
+           th:text="${t.label}" th:classappend="${t.key == tab.key ? ' active' : ''}"
+           th:attr="aria-current=${t.key == tab.key ? 'page' : null}"></a>
+      </nav>
+      <div class="a2k-plain system-content">
+        <p th:if="${param.saved != null}" role="status">Settings saved.</p>
+        <p th:unless="${installed}" role="alert">Company preferences require database migration 011. Apply the migration before saving these settings.</p>
+        <p>Save changes before switching tabs. Fields marked <b>Reference only</b> are retained for migration and do not change engine behavior.</p>
+        <form method="post" th:action="@{/system/settings}">
+          <input type="hidden" name="tab" th:value="${tab.key}"/>
+          <fieldset th:if="${tab.key == 'company'}" class="system-fields">
+            <legend>Company identity</legend>
+            <label for="name">Company name</label><input class="a2k-input" id="name" name="name" type="text" th:value="${shop['name']}" required/>
+            <label for="addressLine1">Address line 1</label><input class="a2k-input" id="addressLine1" name="addressLine1" type="text" th:value="${shop['address_line1']}"/>
+            <label for="addressLine2">Address line 2</label><input class="a2k-input" id="addressLine2" name="addressLine2" type="text" th:value="${shop['address_line2']}"/>
+            <label for="city">City</label><input class="a2k-input" id="city" name="city" type="text" th:value="${shop['city']}"/>
+            <label for="region">State / province</label><input class="a2k-input" id="region" name="region" type="text" th:value="${shop['region']}"/>
+            <label for="postalCode">Zip / postal code</label><input class="a2k-input" id="postalCode" name="postalCode" type="text" th:value="${shop['postal_code']}"/>
+            <label for="countryCode">Country code</label><input class="a2k-input" id="countryCode" name="countryCode" type="text" th:value="${shop['country_code']}" maxlength="2"/>
+            <label for="phone">Phone number</label><input class="a2k-input" id="phone" name="phone" type="tel" th:value="${shop['phone']}"/>
+            <label for="currencyCode">Currency code</label><input class="a2k-input" id="currencyCode" name="currencyCode" type="text" th:value="${shop['currency_code']}" maxlength="3"/>
+            <label for="active">Active shop</label>
+            <select class="a2k-select" name="active" id="active"><option value="true" th:selected="${shop['active']}">Yes</option><option value="false" th:selected="${!shop['active']}">No</option></select>
+          </fieldset>
+          <div th:if="${tab.key == 'company'}" class="system-note">
+            Security is controlled by the deployed application profile. <a class="a2k-link" th:href="@{/system/users}">Manage users and permissions</a>.
+            Backup history is not connected to ERRS; no last-run dates are assumed.
+          </div>
+          <fieldset class="system-fields" th:classappend="${tab.key == 'estimate' or tab.key == 'invoice' or tab.key == 'counter' or tab.key == 'warranty' or tab.key == 'more' ? ' policy-fields' : ''}">
+            <legend th:text="${tab.label}"></legend>
+            <th:block th:each="f : ${tab.fields}">
+              <label th:for="${f.key}"><span th:text="${f.label}"></span><small th:unless="${f.live}">Reference only</small></label>
+              <textarea th:if="${f.type == 'textarea'}" class="a2k-textarea" th:id="${f.key}" th:name="${f.key}" th:text="${prefs[f.key]}" maxlength="16000" rows="6"></textarea>
+              <select th:if="${f.type == 'yesno'}" class="a2k-select" th:id="${f.key}" th:name="${f.key}">
+                <option value="" th:selected="${#strings.isEmpty(prefs[f.key])}">Not configured</option>
+                <option value="true" th:selected="${prefs[f.key] == 'true'}">Yes</option>
+                <option value="false" th:selected="${prefs[f.key] == 'false'}">No</option>
+              </select>
+              <select th:if="${f.type == 'select'}" class="a2k-select" th:id="${f.key}" th:name="${f.key}">
+                <option value="" th:selected="${#strings.isEmpty(prefs[f.key])}">Not configured</option>
+                <option th:each="choice : ${f.choices}" th:value="${choice}" th:text="${choice}" th:selected="${prefs[f.key] == choice}"></option>
+              </select>
+              <input th:if="${f.type == 'text'}" class="a2k-input" th:id="${f.key}" th:name="${f.key}" th:value="${prefs[f.key]}" maxlength="512"/>
+              <input th:if="${f.type == 'money' or f.type == 'percent' or f.type == 'integer'}" class="a2k-input" type="number" min="0" th:attr="step=${f.type == 'integer' ? '1' : '0.0001'},max=${f.type == 'percent' ? 100 : null}" th:id="${f.key}" th:name="${f.key}" th:value="${prefs[f.key]}"/>
+            </th:block>
+          </fieldset>
+          <div class="system-actions"><button class="a2k-btn" type="submit" th:disabled="${!installed}">Save Settings</button></div>
         </form>
+        <section th:if="${tab.key == 'logo'}" class="system-logo">
+          <h2>Logo file</h2>
+          <img th:if="${!#strings.isEmpty(prefs['logoData'])}" th:src="'data:image/png;base64,' + ${prefs['logoData']}" alt="Current company logo"/>
+          <form method="post" enctype="multipart/form-data" th:action="@{/system/settings/logo}">
+            <label for="logo-file">Upload PNG or JPEG (2 MB maximum)</label>
+            <input type="file" id="logo-file" name="logo" accept="image/png,image/jpeg" required/>
+            <button class="a2k-btn" type="submit" th:disabled="${!installed}">Upload logo</button>
+          </form>
+          <form method="post" th:action="@{/system/settings/logo/remove}" th:if="${!#strings.isEmpty(prefs['logoData'])}">
+            <button class="a2k-btn" type="submit">Remove logo</button>
+          </form>
+        </section>
+        <p th:if="${tab.key == 'interfaces'}">Legacy paths and QuickBooks export account names are saved as reference information. No Windows paths are executed, and these names do not override ERRS ledger accounts.</p>
+        <p th:if="${tab.key == 'defaults'}"><a class="a2k-link" th:href="@{/reports/view/preferences}">Print shop identity preferences</a>. Numbering, inventory timing and automatic charges remain engine-managed until their behavior is implemented and verified.</p>
       </div>
     </div>
-  </div>
+  </main>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
 </body>
