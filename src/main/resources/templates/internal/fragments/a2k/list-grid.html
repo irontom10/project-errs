@@ -33,6 +33,7 @@
     <a class="a2k-btn" th:href="${resetUrl}">Clear filters</a>
     <label>Rows per page
       <select class="a2k-select" th:form="${formId}" name="size">
+        <option th:if="${pagination.size != 10 and pagination.size != 25 and pagination.size != 50 and pagination.size != 100 and pagination.size != 250 and pagination.size != 500}" th:value="${pagination.size}" th:text="${pagination.size}" selected></option>
         <option th:each="n : ${ {10,25,50,100,250,500} }" th:value="${n}"
                 th:selected="${pagination.size == n}" th:text="${n}"></option>
       </select>

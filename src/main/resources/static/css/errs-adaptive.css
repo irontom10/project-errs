@@ -161,3 +161,5 @@ html[data-errs-theme="native"] .system-tabs a.active { color:#ffd700; border-col
 .errs-list-pager button[aria-current="page"] { font-weight:bold; outline:1px solid currentColor; }
 html[data-errs-theme="native"] .errs-list-grid th { background:#374151; color:#ffd700; }
 html[data-errs-theme="native"] .errs-grid-filters input { background:#111827; color:#ffd700; border:1px solid #64748b; }
+
+.errs-list-scroll { max-height:65vh; overflow:auto; }

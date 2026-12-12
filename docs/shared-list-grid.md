@@ -1,0 +1,20 @@
+# Shared list grid
+
+The server-rendered ListGrid contract is the new default for list pages.
+Define columns with stable public keys, labels, text/number/date types and
+trusted SQL expressions in Java. Use the shared head, controls and pager
+fragments. Each GET form retains its filters and sort, and filter/sort
+submissions restart on page one. Row mutation forms remain independent.
+COUNT and row queries must share the predicate; apply sorting before LIMIT
+and use a unique tie breaker. Never accept raw SQL from HTTP input or filter
+only the loaded page. Numeric ranges are inclusive; dates include the
+entire ending day. Nulls are not silently interpreted as zero except where
+the domain already defines zero (for example an empty inventory ledger).
+Keep shop scope on all ledger and financial reads.
+
+Initial conversions: Parts Search (including work-order context and detail
+selection) and Inventory List. Existing API overloads remain available.
+Other list pages can adopt the same components in subsequent commits.
+No new database migration is required. No old PHP/JavaScript or CDN
+dependencies are imported. Search is submitted explicitly, not on every
+keystroke.

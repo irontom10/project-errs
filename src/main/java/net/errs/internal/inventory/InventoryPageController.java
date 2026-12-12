@@ -35,12 +35,18 @@ public class InventoryPageController {
                        @RequestParam(defaultValue = "1") int page,
                        @RequestParam(defaultValue = "50") int size,
                        @RequestParam(defaultValue = "false") boolean showValue,
+                       @RequestParam java.util.Map<String,String> form,
                        Model model) {
         shell(model);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("locationId", locationId);
         model.addAttribute("locations", inventory.locations());
-        model.addAttribute("rows", inventory.onHand(q, locationId, page, size));
+        var result = inventory.onHand(q, locationId, page, size, form);
+        var columns = InventoryService.listColumns();
+        model.addAttribute("rows", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort", net.errs.common.web.ListGrid.sort(form, columns, "partNumber"));
+        model.addAttribute("form", form);
         if (showValue) {
             model.addAttribute("value", inventory.valuationTotal());
         }
