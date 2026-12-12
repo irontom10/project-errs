@@ -326,9 +326,10 @@
                 <label class="a2k-label">Description</label>
                 <input class="a2k-input" name="description"/>
                 <label class="a2k-label">Qty</label>
-                <input class="a2k-input" name="quantity"/>
+                <input class="a2k-input" name="quantity" type="number" step="0.0001" required
+                   oninput="this.setCustomValidity(this.valueAsNumber === 0 ? 'Enter a nonzero quantity.' : '')"/>
                 <label class="a2k-label">Unit price</label>
-                <input class="a2k-input" name="unitPrice" placeholder="Blank = automatic pricing" inputmode="decimal"/>
+                <input class="a2k-input" name="unitPrice" type="number" step="0.0001" placeholder="Blank = automatic pricing" inputmode="decimal"/>
                 <label class="a2k-label">Actual vendor</label>
                 <input class="a2k-input" name="vendorName" placeholder="Vendor name or code"/>
                 <label class="a2k-label">Acquisition cost</label>
@@ -387,9 +388,9 @@
                 <label class="a2k-label">Description</label>
                 <input class="a2k-input" name="description"/>
                 <label class="a2k-label">Hours</label>
-                <input class="a2k-input" name="hours"/>
+                <input class="a2k-input" name="hours" type="number" step="0.001" min="0" required/>
                 <label class="a2k-label">Rate</label>
-                <input class="a2k-input" name="rate" placeholder="Blank = customer rate" inputmode="decimal"/>
+                <input class="a2k-input" name="rate" type="number" step="0.0001" placeholder="Blank = customer rate" inputmode="decimal"/>
                 <label class="a2k-label">Taxable</label>
                 <select class="a2k-select" name="taxable">
                   <option value="true" th:selected="${companyPrefs['taxLabor'] != 'false'}">Yes</option>
@@ -429,9 +430,9 @@
           <label class="a2k-label">Description</label>
           <input class="a2k-input" name="description"/>
           <label class="a2k-label">Sale price</label>
-          <input class="a2k-input" name="salePrice"/>
+          <input class="a2k-input" name="salePrice" type="number" step="0.0001" required/>
           <label class="a2k-label">Cost</label>
-          <input class="a2k-input" name="cost"/>
+          <input class="a2k-input" name="cost" type="number" step="0.0001" required/>
           <label class="a2k-label">Taxable</label>
           <select class="a2k-select" name="taxable">
             <option value="true">Yes</option>
@@ -470,7 +471,7 @@
           <label class="a2k-label">Description</label>
           <input class="a2k-input" name="description"/>
           <label class="a2k-label">Amount</label>
-          <input class="a2k-input" name="amount"/>
+          <input class="a2k-input" name="amount" type="number" step="0.01" required/>
           <span></span>
           <button class="a2k-btn" type="submit">Add charge</button>
         </form>
@@ -514,7 +515,7 @@
                   th:action="@{/workorders/{id}/edit(id=${id})}"
                   class="a2k-fieldrow wo-edit-fields">
               <label class="a2k-label">Sales Tax Rate</label>
-              <input class="a2k-input" name="salesTaxRate"
+              <input class="a2k-input" name="salesTaxRate" type="number" min="0" step="0.00000001"
                      th:value="${sales_tax_rate}"/>
               <label class="a2k-label">Tax Exempt</label>
               <select class="a2k-select" name="taxExempt">
@@ -533,13 +534,13 @@
               <input class="a2k-input" type="date" name="completedAt"
                      th:value="${completed_at}"/>
               <label class="a2k-label">Mileage</label>
-              <input class="a2k-input" name="odometerIn"
+              <input class="a2k-input" name="odometerIn" type="number" min="0" step="1"
                      th:value="${odometer_in}"/>
               <label class="a2k-label">Mileage Out</label>
-              <input class="a2k-input" name="odometerOut"
+              <input class="a2k-input" name="odometerOut" type="number" min="0" step="1"
                      th:value="${odometer_out}"/>
               <label class="a2k-label">PO Number</label>
-              <input class="a2k-input" name="poNumber"
+              <input class="a2k-input" name="poNumber" maxlength="100"
                      th:value="${purchase_order_reference}"/>
               <span class="cap"
                     title="legacy fields without an ERRS column render
