@@ -110,6 +110,18 @@ class EngineOnboardingTest {
             assertEquals(302,post("/parts/new","_csrf="+csrf(get("/"))
                     +"&partNumber=LowTest&description=Sample&stockItem=on&minimumQuantity=2").statusCode());
             assertTrue(get("/inventory/low").contains("LowTest"));
+            String pricing = "/parts/price-update";
+            String prompt = get(pricing);
+            assertTrue(prompt.contains("Create missing price levels"));
+            assertEquals(302,post(pricing+"/setup","_csrf="+csrf(prompt)).statusCode());
+            assertTrue(get(pricing).contains("Run Update"));
+            assertEquals(302,post("/parts/1/prices","_csrf="+csrf(get("/"))
+                    +"&levelCode=A&unitPrice=10.00").statusCode());
+            assertEquals(302,post(pricing+"/setup","_csrf="+csrf(get("/"))).statusCode());
+            assertTrue(get(pricing).contains("10.00"));
+            assertEquals(302,post(pricing,"_csrf="+csrf(get(pricing))
+                    +"&partIds=1&percentA=5&percentB=0&percentC=0&percentD=0").statusCode());
+            assertTrue(get(pricing).contains("10.50"));
             String history = "/reports/view/inventory-single-ro";
             assertTrue(get(history).contains("Enter both a part and a work order"));
             assertTrue(get(history+"?part=LowTest").contains("value=\"LowTest\""));

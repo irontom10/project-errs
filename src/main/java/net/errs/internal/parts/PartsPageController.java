@@ -259,13 +259,21 @@ public class PartsPageController {
                               @RequestParam(required = false) String group,
                               Model model) {
         shell(model);
-        model.addAttribute("rows", parts.abcdRows(vendor, group));
+        var missing = parts.missingPriceLevels();
+        model.addAttribute("missingLevels", missing);
+        model.addAttribute("rows", missing.isEmpty() ? parts.abcdRows(vendor, group) : List.of());
         model.addAttribute("vendors", parts.vendorOptions());
         model.addAttribute("groups", groups.list(null));
         model.addAttribute("vendor", vendor == null ? "" : vendor);
         model.addAttribute("group", group == null ? "" : group);
         model.addAttribute("title", "Parts Price Update");
         return "internal/pages/parts/price-update";
+    }
+
+    @PostMapping("/parts/price-update/setup")
+    public String setupPriceLevels() {
+        parts.setupPriceLevels();
+        return "redirect:/parts/price-update";
     }
 
     @PostMapping("/parts/price-update")

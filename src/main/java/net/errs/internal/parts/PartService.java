@@ -588,9 +588,26 @@ public class PartService {
     /** One row of the legacy Parts Price Update datasheet. */
     public record AbcdRow(long partId, String partNumber, String description,
                           String groupDescription, String vendorName,
-                          BigDecimal lastUnitCost, long onHand,
+                          BigDecimal lastUnitCost, BigDecimal onHand,
                           BigDecimal priceA, BigDecimal priceB,
                           BigDecimal priceC, BigDecimal priceD) {}
+
+    public List<String> missingPriceLevels() {
+        var codes = priceLevels().stream().map(LevelRow::code).toList();
+        return java.util.Arrays.stream(ABCD).filter(code -> !codes.contains(code)).toList();
+    }
+
+    /** Only create missing levels on explicit setup. Never populate or change part prices. */
+    public void setupPriceLevels() {
+        db.inTx(conn -> {
+            for (String code : ABCD) {
+                EngineDb.exec(conn, "INSERT INTO price_levels (shop_id, code, description)"
+                        + " SELECT shop_id, ?, ? FROM shops WHERE shop_id = ? AND NOT EXISTS (SELECT 1 FROM price_levels"
+                        + " WHERE shop_id = ? AND code = ?)", code, "Price " + code, shopId, shopId, code);
+            }
+            return null;
+        });
+    }
 
     /** Shop price level ids for codes A-D (validated present). */
     private Map<String, Long> abcdLevelIds(Connection conn)
@@ -657,7 +674,7 @@ public class PartService {
                     rs -> new AbcdRow(rs.getLong(1), rs.getString(2),
                             rs.getString(3), rs.getString(4),
                             rs.getString(5), rs.getBigDecimal(6),
-                            rs.getLong(7), rs.getBigDecimal(8),
+                            rs.getBigDecimal(7), rs.getBigDecimal(8),
                             rs.getBigDecimal(9), rs.getBigDecimal(10),
                             rs.getBigDecimal(11)),
                     shopId, shopId,
@@ -670,7 +687,7 @@ public class PartService {
     /**
      * Run Update (legacy qryPartsUpdateABCD): apply a percent increase to
      * the PriceA-D tiers of the selected parts. Only existing part_prices
-     * rows change; rounded HALF_UP to cents. Null percents skip a tier.
+     * rows change; rounded HALF_UP to cents. Null and zero percents leave the tier untouched.
      * Returns the number of price rows updated.
      */
     public int bulkPriceUpdate(List<Long> partIds, BigDecimal[] percents) {
@@ -686,18 +703,22 @@ public class PartService {
             int n = 0;
             for (int t = 0; t < ABCD.length; t++) {
                 BigDecimal pct = percents[t];
-                if (pct == null) {
+                if (pct == null || pct.signum() == 0) {
                     continue;
                 }
                 Object[] args = new Object[partIds.size() + 2];
-                args[0] = pct;
+                if (pct.compareTo(BigDecimal.valueOf(-100)) < 0) {
+                    throw new ErrsException.Validation("A price cannot decrease by more than 100%.");
+                }
+                // Avoid integer division in portable SQL when the input is a whole percent.
+                args[0] = BigDecimal.ONE.add(pct.movePointLeft(2));
                 for (int i = 0; i < partIds.size(); i++) {
                     args[i + 1] = partIds.get(i);
                 }
                 args[args.length - 1] = levels.get(ABCD[t]);
                 n += execUpdate(conn,
                         "UPDATE part_prices SET unit_price ="
-                        + " ROUND(unit_price * (1 + ? / 100), 2)"
+                        + " ROUND(unit_price * ?, 2)"
                         + " WHERE part_id IN (" + in + ")"
                         + " AND price_level_id = ?", args);
             }

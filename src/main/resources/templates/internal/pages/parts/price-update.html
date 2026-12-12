@@ -7,6 +7,14 @@
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Parts Price Update')}"></div>
+      <form class="a2k-plain" th:unless="${missingLevels.isEmpty()}"
+            method="post" th:action="@{/parts/price-update/setup}">
+        <p>Price updates need levels A through D. Missing levels include
+          <strong th:text="${#strings.listJoin(missingLevels, ', ')}"></strong>.</p>
+        <p>Existing levels and part prices will stay unchanged.</p>
+        <button class="a2k-btn" type="submit">Create missing price levels</button>
+      </form>
+      <th:block th:if="${missingLevels.isEmpty()}">
       <div class="a2k-toolbar">
         <form method="get" action="/parts/price-update"
               style="display:flex; gap:4px; align-items:center;">
@@ -32,23 +40,23 @@
       <div class="a2k-plain" th:if="${updated != null}">
         <span th:text="${updated}">0</span> price rows updated.
       </div>
-      <form method="post" action="/parts/price-update">
+      <form method="post" th:action="@{/parts/price-update}">
         <input type="hidden" name="vendor" th:value="${vendor}"/>
         <input type="hidden" name="group" th:value="${group}"/>
         <div class="a2k-toolbar">
           <span class="a2k-label">Price Level Updates:</span>
           <label class="a2k-label" for="percentA">Price A Percent:</label>
           <input class="a2k-input" style="width:70px" id="percentA"
-                 name="percentA"/>
+                 name="percentA" type="number" min="-100" step="any" required/>
           <label class="a2k-label" for="percentB">Price B Percent:</label>
           <input class="a2k-input" style="width:70px" id="percentB"
-                 name="percentB"/>
+                 name="percentB" type="number" min="-100" step="any" required/>
           <label class="a2k-label" for="percentC">Price C Percent:</label>
           <input class="a2k-input" style="width:70px" id="percentC"
-                 name="percentC"/>
+                 name="percentC" type="number" min="-100" step="any" required/>
           <label class="a2k-label" for="percentD">Price D Percent:</label>
           <input class="a2k-input" style="width:70px" id="percentD"
-                 name="percentD"/>
+                 name="percentD" type="number" min="-100" step="any" required/>
           <button class="a2k-toolbtn" type="button"
                   onclick="toggleParts(true)">Select All</button>
           <button class="a2k-toolbtn" type="button"
@@ -111,6 +119,7 @@
         <span class="a2k-hint">rows shown (capped at 500 — narrow by
         vendor or group)</span>
       </div>
+      </th:block>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
