@@ -72,7 +72,7 @@
                   <input type="hidden" name="description" th:value="${c.title}"/>
                   <input type="hidden" name="taxable" th:value="${c.taxable}"/>
                   <label>Hours <input class="a2k-input" name="hours" type="number" step="any" min="0" required th:value="${c.defaultHours}"/></label>
-                  <label>Rate <input class="a2k-input" name="rate" type="number" step="any" min="0" required/></label>
+                  <label>Rate <input class="a2k-input" name="rate" type="number" step="any" min="0" placeholder="Automatic"/></label>
                   <button class="a2k-btn" type="submit">Add labor</button>
                 </form>
                 <span th:unless="${c.active}">Inactive</span>

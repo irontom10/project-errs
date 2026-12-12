@@ -111,8 +111,8 @@ public final class EstimateService {
         return db.inTx(conn -> {
             var est = EngineDb.queryRow(conn,
                     "SELECT estimate_id, customer_id, asset_id, status"
-                    + " FROM estimates WHERE estimate_id = ? FOR UPDATE",
-                    estimateId);
+                    + " FROM estimates WHERE estimate_id = ? AND shop_id = ? FOR UPDATE",
+                    estimateId, shopId);
             if (est == null) {
                 throw new ErrsException.Validation(
                         "unknown estimate " + estimateId);
@@ -132,27 +132,36 @@ public final class EstimateService {
                     estimateId, woId);
             var lines = EngineDb.queryList(conn,
                     "SELECT line_kind, part_id, description, quantity,"
-                    + " unit_price, taxable FROM estimate_lines"
+                    + " unit_price, taxable, estimate_line_id, labor_code_id FROM estimate_lines"
                     + " WHERE estimate_id = ? ORDER BY line_number",
                     (RowMapper<Object[]>) rs -> new Object[]{
                             rs.getString(1), rs.getObject(2), rs.getString(3),
                             rs.getBigDecimal(4), rs.getBigDecimal(5),
-                            rs.getBoolean(6)},
+                            rs.getBoolean(6), rs.getLong(7), rs.getObject(8)},
                     estimateId);
+            var pricing = new net.errs.engine.pricing.PricingService(db, shopId);
             for (Object[] l : lines) {
                 String kind = (String) l[0];
                 BigDecimal qty = (BigDecimal) l[3];
                 BigDecimal price = (BigDecimal) l[4];
                 boolean taxable = (Boolean) l[5];
                 switch (kind) {
-                    case "labor" -> workOrders.addLabor(woId,
-                            (String) l[2], qty, price, taxable, null, null,
-                            false);
-                    case "part" -> workOrders.addPart(woId,
-                            l[1] == null ? null : ((Number) l[1]).longValue(),
-                            null, (String) l[2], qty, price, null,
-                            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                            taxable, false);
+                    case "labor" -> {
+                        long lineId = workOrders.addLabor(woId, (String) l[2], qty, price,
+                                taxable, l[7] == null ? null : ((Number) l[7]).longValue(),
+                                null, false);
+                        var quote = pricing.decision("estimate", (Long) l[6]);
+                        if (quote != null) pricing.snapshot("wo_labor", lineId, quote);
+                    }
+                    case "part" -> {
+                        var quote = pricing.decision("estimate", (Long) l[6]);
+                        long lineId = workOrders.addPart(woId,
+                                l[1] == null ? null : ((Number) l[1]).longValue(),
+                                quote == null ? null : quote.vendorId(), (String) l[2], qty,
+                                price, quote == null ? null : quote.cost(), BigDecimal.ZERO,
+                                BigDecimal.ZERO, BigDecimal.ZERO, taxable, false);
+                        if (quote != null) pricing.snapshot("wo_part", lineId, quote);
+                    }
                     case "sublet" -> workOrders.addSublet(woId, null,
                             (String) l[2], price, null, taxable);
                     case "fee", "discount" -> workOrders.addCharge(woId, kind,
@@ -172,7 +181,7 @@ public final class EstimateService {
         try {
             var est = EngineDb.queryRow(conn,
                     "SELECT status FROM estimates WHERE estimate_id = ?"
-                    + " FOR UPDATE", estimateId);
+                    + " AND shop_id = ? FOR UPDATE", estimateId, shopId);
             if (est == null) {
                 throw new ErrsException.Validation(
                         "unknown estimate " + estimateId);

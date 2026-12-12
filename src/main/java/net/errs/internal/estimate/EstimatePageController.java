@@ -135,15 +135,33 @@ public class EstimatePageController implements NavMenuContributor {
         if (partId == null) {
             partId = wos.resolvePartId(form.get("partNumber"));
         }
-        engines.engine().estimates().addLine(id,
-                new EstimateService.Line(
-                        form.get("kind"),
-                        partId,
-                        blankId(form.get("laborCodeId")),
-                        form.get("description"),
-                        new java.math.BigDecimal(form.get("quantity")),
-                        new java.math.BigDecimal(form.get("unitPrice")),
-                        Boolean.parseBoolean(form.get("taxable"))));
+        String kind = form.get("kind");
+        final Long selectedPart = "part".equals(kind) ? partId : null;
+        var engine = engines.engine();
+        engine.db().inTx(conn -> {
+            var pricing = engine.pricing();
+            long customerId = pricing.customerOf("estimate", id);
+            Long code = "labor".equals(kind) ? blankId(form.get("laborCodeId")) : null;
+            String entered = form.get("unitPrice");
+            java.math.BigDecimal price = entered == null || entered.isBlank() ? null
+                    : net.errs.engine.Money.parse(entered);
+            net.errs.engine.pricing.PricingService.Quote quote = null;
+            if (price == null) {
+                if ("labor".equals(kind)) quote = pricing.labor(customerId, code);
+                else if ("part".equals(kind)) {
+                    String cost = form.get("unitCost");
+                    quote = pricing.part(customerId, selectedPart, blankId(form.get("vendorId")),
+                            cost == null || cost.isBlank() ? null : net.errs.engine.Money.parse(cost));
+                } else throw new net.errs.engine.ErrsException.Validation("Enter a line price");
+                price = quote.price();
+            }
+            long lineId = engine.estimates().addLine(id, new EstimateService.Line(kind,
+                    selectedPart, code, form.get("description"),
+                    net.errs.engine.Money.parse(form.get("quantity")), price,
+                    Boolean.parseBoolean(form.get("taxable"))));
+            if (quote != null) pricing.snapshot("estimate", lineId, quote);
+            return null;
+        });
         return "redirect:/estimates/" + id;
     }
 

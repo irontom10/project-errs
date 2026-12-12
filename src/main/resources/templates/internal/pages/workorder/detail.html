@@ -327,7 +327,11 @@
                 <label class="a2k-label">Qty</label>
                 <input class="a2k-input" name="quantity"/>
                 <label class="a2k-label">Unit price</label>
-                <input class="a2k-input" name="unitPrice"/>
+                <input class="a2k-input" name="unitPrice" placeholder="Blank = automatic pricing" inputmode="decimal"/>
+                <label class="a2k-label">Actual vendor ID</label>
+                <input class="a2k-input" name="vendorId" type="number" min="1" placeholder="Optional if one vendor"/>
+                <label class="a2k-label">Acquisition cost</label>
+                <input class="a2k-input" name="unitCost" type="number" min="0" step="any" placeholder="Blank = vendor cost"/>
                 <label class="a2k-label">Taxable</label>
                 <select class="a2k-select" name="taxable">
                   <option value="true" th:selected="${companyPrefs['taxParts'] != 'false'}">Yes</option>
@@ -384,7 +388,7 @@
                 <label class="a2k-label">Hours</label>
                 <input class="a2k-input" name="hours"/>
                 <label class="a2k-label">Rate</label>
-                <input class="a2k-input" name="rate" th:value="${companyPrefs['laborRateA']}" inputmode="decimal"/>
+                <input class="a2k-input" name="rate" placeholder="Blank = customer rate" inputmode="decimal"/>
                 <label class="a2k-label">Taxable</label>
                 <select class="a2k-select" name="taxable">
                   <option value="true" th:selected="${companyPrefs['taxLabor'] != 'false'}">Yes</option>

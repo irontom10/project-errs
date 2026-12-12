@@ -245,17 +245,23 @@ public class WorkOrderPageController implements NavMenuContributor {
     @PostMapping("/workorders/{id}/labor")
     public String addLabor(@PathVariable long id,
                            @RequestParam Map<String, String> form) {
-        engines.engine().workOrders().addLabor(id,
-                form.get("description"), new BigDecimal(form.get("hours")),
-                new BigDecimal(form.get("rate")),
-                Boolean.parseBoolean(form.get("taxable")),
-                form.get("laborCodeId") == null
-                        || form.get("laborCodeId").isBlank()
-                        ? null : Long.parseLong(form.get("laborCodeId")),
-                form.get("employeeId") == null
-                        || form.get("employeeId").isBlank()
-                        ? null : Long.parseLong(form.get("employeeId")),
-                Boolean.parseBoolean(form.get("warranty")));
+        var engine = engines.engine();
+        engine.db().inTx(conn -> {
+            Long code = blankId(form.get("laborCodeId"));
+            BigDecimal rate = optionalMoney(form.get("rate"));
+            net.errs.engine.pricing.PricingService.Quote quote = null;
+            if (rate == null) {
+                var pricing = engine.pricing();
+                quote = pricing.labor(pricing.customerOf("wo", id), code);
+                rate = quote.price();
+            }
+            long lineId = engine.workOrders().addLabor(id, form.get("description"),
+                    net.errs.engine.Money.parse(form.get("hours")), rate,
+                    Boolean.parseBoolean(form.get("taxable")), code,
+                    blankId(form.get("employeeId")), Boolean.parseBoolean(form.get("warranty")));
+            if (quote != null) engine.pricing().snapshot("wo_labor", lineId, quote);
+            return null;
+        });
         return "redirect:/workorders/" + id;
     }
 
@@ -273,16 +279,27 @@ public class WorkOrderPageController implements NavMenuContributor {
                 partId = view.resolvePartId(num.trim());
             }
         }
-        engines.engine().workOrders().addPart(id, partId,
-                blankId(form.get("vendorId")),
-                form.get("description"),
-                new BigDecimal(form.get("quantity")),
-                new BigDecimal(form.get("unitPrice")),
-                form.get("unitCost") == null || form.get("unitCost").isBlank()
-                        ? null : new BigDecimal(form.get("unitCost")),
-                null, null, null,
-                Boolean.parseBoolean(form.get("taxable")),
-                Boolean.parseBoolean(form.get("warranty")));
+        final Long selectedPart = partId;
+        var engine = engines.engine();
+        engine.db().inTx(conn -> {
+            Long vendor = blankId(form.get("vendorId"));
+            BigDecimal price = optionalMoney(form.get("unitPrice"));
+            BigDecimal cost = optionalMoney(form.get("unitCost"));
+            net.errs.engine.pricing.PricingService.Quote quote = null;
+            if (price == null) {
+                var pricing = engine.pricing();
+                quote = pricing.part(pricing.customerOf("wo", id), selectedPart, vendor, cost);
+                price = quote.price();
+                cost = quote.cost();
+                vendor = quote.vendorId();
+            }
+            long lineId = engine.workOrders().addPart(id, selectedPart, vendor,
+                    form.get("description"), net.errs.engine.Money.parse(form.get("quantity")),
+                    price, cost, null, null, null, Boolean.parseBoolean(form.get("taxable")),
+                    Boolean.parseBoolean(form.get("warranty")));
+            if (quote != null) engine.pricing().snapshot("wo_part", lineId, quote);
+            return null;
+        });
         return "redirect:/workorders/" + id;
     }
 
@@ -458,6 +475,10 @@ public class WorkOrderPageController implements NavMenuContributor {
         model.addAttribute("documentShop", view.documentShop());
         model.addAttribute("title", "Invoice");
         return "internal/pages/workorder/invoice";
+    }
+
+    private static BigDecimal optionalMoney(String s) {
+        return s == null || s.isBlank() ? null : net.errs.engine.Money.parse(s);
     }
 
     private static Long blankId(String s) {
