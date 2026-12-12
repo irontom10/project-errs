@@ -1,65 +1,23 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head(${reportName} + ' - Print')}"></head>
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="Report">Report</title>
+  <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
+</head>
 <body>
-<div class="a2k-print">
-  <div style="padding:16px;">
-    <!-- legacy frmCopysToPrint: copies control (1..5, persists across
-         reprints; from/to carried like the interactive view's Run form) -->
-    <form method="get"
-          th:action="@{/reports/print/{id}(id=${reportId})}"
-          style="margin-bottom:12px; display:flex; gap:4px; align-items:center;">
-      <input type="hidden" name="from" th:if="${params.from != null}"
-             th:value="${params.from}"/>
-      <input type="hidden" name="to" th:if="${params.to != null}"
-             th:value="${params.to}"/>
-      <label class="a2k-label" for="copies">Copies:</label>
-      <input class="a2k-input" style="width:60px" id="copies" name="copies"
-             type="number" min="1" max="5" th:value="${copies}"/>
-      <button class="a2k-toolbtn" type="submit">Set</button>
-    </form>
-
-    <!-- N copies: each re-renders the same result in the same order;
-         every copy except the last starts a new printed page -->
-    <div th:each="c : ${#numbers.sequence(1, copies)}"
-         th:style="${c < copies} ? 'page-break-after:always;' : ''">
-      <h1 th:text="${reportName}">Report</h1>
-      <div th:if="${params.from != null or params.to != null}">
-        <span th:if="${params.from != null}">From: <span th:text="${params.from}"></span></span>
-        <span th:if="${params.to != null}">To: <span th:text="${params.to}"></span></span>
-      </div>
-
-      <table style="width:100%; border-collapse:collapse; margin-top:16px;">
-        <thead>
-          <tr style="border-bottom:2px solid #000;">
-            <th th:each="col : ${columns}"
-                style="text-align:left; padding:4px;"
-                th:text="${col.label}">Col</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr th:each="row : ${result.rows}" style="border-bottom:1px solid #ccc;">
-            <td th:each="col : ${columns}"
-                style="padding:4px;"
-                th:text="${row[col.key]}">Val</td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr style="font-weight:bold; border-top:2px solid #000;">
-            <td colspan="2" style="text-align:right;">TOTALS:</td>
-            <td th:each="col : ${columns}"
-                th:if="${col.showInTotal}"
-                th:text="${result.totals[col.key]}">0.00</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-
-    <div style="margin-top:16px;">
-      <button class="a2k-btn" type="button" onclick="window.print()">Print</button>
-      <button class="a2k-btn" type="button" onclick="history.back()">Back</button>
-    </div>
-  </div>
-</div>
+<nav class="doc-actions"><strong>ERRS / REPORT PREVIEW</strong><form method="get" th:action="@{/reports/print/{id}(id=${reportId})}">
+<input th:if="${params.from != null}" type="hidden" name="from" th:value="${params.from}"/><input th:if="${params.to != null}" type="hidden" name="to" th:value="${params.to}"/>
+<th:block th:each="f : ${params.filters}"><input th:if="${f.key != 'from' and f.key != 'to' and f.key != 'page' and f.key != 'size' and f.key != 'copies'}" type="hidden" th:name="${f.key}" th:value="${f.value}"/></th:block><label>Copies <input name="copies" type="number" min="1" max="5" th:value="${copies}"/></label><button type="submit">Apply</button></form>
+<button type="button" onclick="window.print()" th:disabled="${result.totalCount > #lists.size(result.rows)}">Print / Save PDF</button><button type="button" onclick="history.back()">Back</button></nav>
+<main th:each="copy : ${#numbers.sequence(1,copies)}" class="paper copy" th:classappend="${#lists.size(columns) > 6} ? 'wide' : ''">
+<div class="report-heading"><h1 th:text="${reportName}"></h1><b>Total: <span th:text="${result.totalCount}"></span></b></div>
+<p th:if="${params.from != null or params.to != null}">From: <span th:text="${params.from}"></span> &nbsp; To: <span th:text="${params.to}"></span></p>
+<p class="doc-warning" th:if="${result.totalCount > #lists.size(result.rows)}">INCOMPLETE REPORT: <span th:text="${#lists.size(result.rows)}"></span> records rendered. Narrow your filters before printing.</p>
+<table class="doc-table"><thead><tr><th th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.label}"></th></tr></thead>
+<tbody><tr th:each="row : ${result.rows}"><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.type == 'money' and row[col.key] != null ? '$' + #numbers.formatDecimal(row[col.key], 1, 'COMMA', 2, 'POINT') : row[col.key]}"></td></tr>
+<tr th:if="${#lists.isEmpty(result.rows)}"><td th:colspan="${#lists.size(columns)}">No records.</td></tr></tbody>
+<tfoot th:unless="${#maps.isEmpty(result.totals)}"><tr><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${result.totals[col.key] == null ? '' : (col.type == 'money' ? '$' + #numbers.formatDecimal(result.totals[col.key], 1, 'COMMA', 2, 'POINT') : result.totals[col.key])}"></td></tr></tfoot></table><footer class="report-footer" th:text="${printedOn}"></footer></main>
 </body>
 </html>

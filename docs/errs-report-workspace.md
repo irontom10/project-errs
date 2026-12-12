@@ -1,0 +1,7 @@
+# ERRS report workspace and paper documents
+
+This is a functional first pass, not a pixel-parity claim. References inspected: autos2000@1efbea0 vm/shots/rep_inv_print.png, rep_est_print.png, rep_mechsheet.png and errs_cmp/rep_cust_completelist_page.png. Invoice and estimate are individual white paper documents with separate parts/labor, totals and signature; the generic report preview has a printed title, record count, date, repeated table headers, copy breaks and CSS page numbering (supported Chromium versions). No fictional shop address, payment balances or missing vehicle fields are inserted. Mechanic worksheet and individual invoice template variants remain open.
+
+Report catalog is sorted and searchable. Report view retains current filter values in Run/Print/CSV/PDF and paging forms; totals cells align with their headers. Print requests 1,000 rows (existing ReportParams max); incomplete previews warn and disable the print button. Direct PDF and CSV still use the old endpoint (known 100-row effective limit); their warning is shown in the report workspace. Do not treat large exports as complete. The individual document read paths now include shop scoping; estimate line amounts use engine Money.product. Invoice tax is presented once in the summary rather than duplicated as a line.
+
+No browser, Maven, database or print driver tests were executed from the GitHub connector. Verify on the disposable DB before merging. The shared native theme remains opt-in, but these report/document templates are common to both themes. 

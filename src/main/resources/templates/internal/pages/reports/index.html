@@ -1,34 +1,8 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Reports')}"></head>
-<body>
-<div class="a2k-desktop">
-  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
-  <div style="padding:8px;">
-    <div class="a2k-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Reports')}"></div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Report</th><th>Category</th><th>Legacy Reports</th><th>Actions</th></tr></thead>
-          <tbody>
-            <tr th:each="f : ${families}">
-              <td><a class="a2k-link" th:href="@{/reports/view/{id}(id=${f.reportId})}"
-                     th:text="${f.reportName}">Report</a></td>
-              <td th:text="${f.category}">Cat</td>
-              <td th:text="${#strings.listJoin(f.legacyReportNames, ', ')}">Legacy</td>
-              <td>
-                <a class="a2k-toolbtn" th:href="@{/reports/view/{id}(id=${f.reportId})}">View</a>
-                <a class="a2k-toolbtn" th:href="@{/reports/print/{id}(id=${f.reportId})}">Print</a>
-                <a class="a2k-toolbtn" th:href="@{/api/v1/reports/{id}/pdf(id=${f.reportId})}">PDF</a>
-                <a class="a2k-toolbtn" th:href="@{/api/v1/reports/{id}/csv(id=${f.reportId})}">CSV</a>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
-</div>
-</body>
-</html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{internal/layout/a2kbase :: head('Reports')}"></head>
+<body><div class="a2k-desktop"><div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+<main class="errs-report-workspace errs-report-catalog"><div class="a2k-window"><div th:replace="~{internal/fragments/a2k/titlebar :: tb('Reports / Marketing')}"></div>
+<div class="errs-report-tools"><label for="report-search">Find report <input id="report-search" class="a2k-input" type="search" style="width:260px" placeholder="Name, category, legacy ID" autocomplete="off"/></label><span id="report-count" th:text="${#lists.size(families)} + ' reports'"></span><a class="a2k-toolbtn" th:href="@{/reports/daily-closing}">Daily closing</a></div>
+<div class="a2k-gridwrap-light"><table class="a2k-grid a2k-grid-light"><thead><tr><th>Report</th><th>Category</th><th>Legacy report identifiers</th><th>Action</th></tr></thead>
+<tbody id="report-rows"><tr th:each="f : ${families}"><td><a class="a2k-link-dark" th:href="@{/reports/view/{id}(id=${f.reportId})}" th:text="${f.reportName}"></a></td><td th:text="${f.category}"></td><td th:text="${#strings.listJoin(f.legacyReportNames, ', ')}"></td><td><a class="a2k-toolbtn" th:href="@{/reports/view/{id}(id=${f.reportId})}">Open</a></td></tr></tbody></table><p id="report-empty" th:hidden="${!#lists.isEmpty(families)}">No matching reports.</p></div>
+</div></main><div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div></div><script th:src="@{/scripts/errs-report-catalog.js}"></script></body></html>

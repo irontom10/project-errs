@@ -352,8 +352,11 @@ public class WorkOrderViewService {
             Map<String, Object> inv = EngineDb.querySingle(conn,
                     "SELECT i.invoice_id, i.invoice_number, i.status,"
                     + " i.subtotal, i.tax_amount, i.total_amount,"
-                    + " i.issued_on, i.bill_to_name FROM invoices i"
-                    + " WHERE i.work_order_id = ?"
+                    + " i.issued_on, i.bill_to_name,"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ', COALESCE(c.last_name, '')))"
+                    + " FROM invoices i JOIN customers c ON c.customer_id = i.customer_id"
+                    + " WHERE i.work_order_id = ? AND i.shop_id = ?"
                     + " ORDER BY i.invoice_id DESC LIMIT 1",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -365,8 +368,9 @@ public class WorkOrderViewService {
                         m.put("total", rs.getBigDecimal(6));
                         m.put("issued", rs.getString(7));
                         m.put("billTo", rs.getString(8));
+                        m.put("currentCustomer", rs.getString(9));
                         return m;
-                    }, woId);
+                    }, woId, engines.engine().config().shopId());
             if (inv == null) {
                 throw new ErrsException.State(
                         "work order " + woId + " has no invoice");

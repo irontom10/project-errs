@@ -55,7 +55,9 @@ public class ReportPageController implements NavMenuContributor {
 
     @GetMapping("/reports")
     public String index(Model model) {
-        model.addAttribute("families", families.values());
+        model.addAttribute("families", families.values().stream()
+                .sorted(java.util.Comparator.comparing(ReportFamily::category)
+                        .thenComparing(ReportFamily::reportName)).toList());
         model.addAttribute("title", "Reports");
         return "internal/pages/reports/index";
     }
@@ -64,6 +66,7 @@ public class ReportPageController implements NavMenuContributor {
     public String category(@PathVariable String category, Model model) {
         List<ReportFamily> filtered = families.values().stream()
                 .filter(f -> f.category().equalsIgnoreCase(category))
+                .sorted(java.util.Comparator.comparing(ReportFamily::reportName))
                 .toList();
         model.addAttribute("families", filtered);
         model.addAttribute("category", category);
@@ -141,7 +144,7 @@ public class ReportPageController implements NavMenuContributor {
                         ? java.time.LocalDate.parse(to) : null,
                 filterMap,
                 0,
-                10000, // print all
+                1000, // maximum supported by ReportParams; truncation is shown
                 "",
                 "asc");
         
@@ -155,6 +158,9 @@ public class ReportPageController implements NavMenuContributor {
         // legacy frmCopysToPrint: number of print copies (1..5)
         model.addAttribute("copies", ReportService.clampCopies(copies));
         model.addAttribute("printMode", true);
+        model.addAttribute("printedOn", java.time.LocalDate.now().format(
+                java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d, uuuu",
+                        java.util.Locale.US)));
         model.addAttribute("title", family.reportName() + " - Print");
         return "internal/pages/reports/print";
     }

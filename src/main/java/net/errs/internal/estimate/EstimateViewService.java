@@ -70,7 +70,7 @@ public class EstimateViewService {
                     + " , e.asset_id FROM estimates e"
                     + " JOIN customers c ON c.customer_id = e.customer_id"
                     + " LEFT JOIN assets a ON a.asset_id = e.asset_id"
-                    + " WHERE e.estimate_id = ?",
+                    + " WHERE e.estimate_id = ? AND e.shop_id = ?",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong(1));
@@ -82,7 +82,7 @@ public class EstimateViewService {
                         m.put("vehicle", rs.getString(7));
                         m.put("assetId", rs.getObject(8));
                         return m;
-                    }, estimateId);
+                    }, estimateId, engines.engine().config().shopId());
             if (head == null) {
                 throw new ErrsException.Validation(
                         "estimate not found: " + estimateId);
@@ -99,6 +99,8 @@ public class EstimateViewService {
                         m.put("qty", rs.getBigDecimal(4));
                         m.put("price", rs.getBigDecimal(5));
                         m.put("taxable", rs.getBoolean(6));
+                        m.put("amount", net.errs.engine.Money.product(
+                                rs.getBigDecimal(4), rs.getBigDecimal(5)));
                         return m;
                     }, estimateId));
             head.put("total", estimateTotal(conn, estimateId));

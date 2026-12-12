@@ -1,51 +1,41 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Estimate Print')}"></head>
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="Estimate">Estimate</title>
+  <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
+</head>
 <body>
-<div class="a2k-desktop">
-  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
-  <div style="padding:8px; display:flex; justify-content:center;">
-    <div class="a2k-window" style="width:760px; background:#fff;">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Estimate ' + ${number})}"></div>
-      <div style="padding:16px; background:#fff; color:#000; font-size:12px;">
-        <div style="text-align:center; font-size:18px; font-weight:bold;">
-          ESTIMATE <span th:text="${number}">1</span></div>
-        <div style="margin-top:8px;" th:text="${customer}">customer</div>
-        <div th:text="${problem}">problem</div>
-        <table style="width:100%; border-collapse:collapse; margin-top:10px;">
-          <thead>
-            <tr style="border-bottom:1px solid #000;">
-              <th style="text-align:left;">#</th>
-              <th style="text-align:left;">Description</th>
-              <th style="text-align:right;">Qty</th>
-              <th style="text-align:right;">Price</th>
-              <th style="text-align:right;">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr th:each="l : ${lines}" style="border-bottom:1px solid #ccc;">
-              <td th:text="${l.line}">1</td>
-              <td th:text="${l.description}">d</td>
-              <td style="text-align:right;" th:text="${l.qty}">q</td>
-              <td style="text-align:right;" th:text="${l.price}">p</td>
-              <td style="text-align:right;"
-                  th:text="${l.qty} * ${l.price}">e</td>
-            </tr>
-          </tbody>
-        </table>
-        <div style="text-align:right; font-weight:bold; margin-top:10px;">
-          TOTAL <span th:text="${total}">0.00</span>
-        </div>
-        <div style="margin-top:16px;">
-          <button class="a2k-btn" type="button"
-                  onclick="window.print()">Print</button>
-          <button class="a2k-btn" type="button"
-                  onclick="history.back()">Back</button>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
-</div>
+<nav class="doc-actions"><strong>ERRS / ESTIMATE</strong><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/estimates/{id}(id=${id})}">Back to estimate</a></nav>
+<main class="paper">
+<header class="doc-head"><div><h1>ESTIMATE</h1><p>ERRS</p></div><div class="doc-meta"><p><b>Estimate #</b> <span th:text="${number}"></span></p><p th:if="${!#strings.isEmpty(validUntil)}"><b>Valid until:</b> <span th:text="${validUntil}"></span></p><p><b>Status:</b> <span th:text="${status}"></span></p></div></header>
+<div class="doc-info"><div class="doc-box"><b>Customer</b><span th:text="${customer}"></span></div><div class="doc-box"><b>Vehicle / equipment</b><span th:text="${vehicle}"></span></div></div>
+<h2 class="doc-band">Problem / complaint</h2><div class="doc-box doc-complaint" th:text="${problem}"></div>
+<section th:if="${!#lists.isEmpty(lines.?[kind == 'part'])}">
+ <h2 class="doc-band">Parts</h2>
+ <table class="doc-table"><thead><tr><th>#</th><th>Description</th><th class="num">Qty / Hours</th><th class="num">Unit Price / Rate</th><th class="num">Amount</th></tr></thead>
+ <tbody><tr th:each="l : ${lines.?[kind == 'part']}">
+ <td th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.qty}"></td>
+ <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.amount == null ? '' : '$' + #numbers.formatDecimal(l.amount, 1, 'COMMA', 2, 'POINT')}"></td>
+ </tr></tbody></table></section>
+<section th:if="${!#lists.isEmpty(lines.?[kind == 'labor'])}">
+ <h2 class="doc-band">Labor</h2>
+ <table class="doc-table"><thead><tr><th>#</th><th>Description</th><th class="num">Qty / Hours</th><th class="num">Unit Price / Rate</th><th class="num">Amount</th></tr></thead>
+ <tbody><tr th:each="l : ${lines.?[kind == 'labor']}">
+ <td th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.qty}"></td>
+ <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.amount == null ? '' : '$' + #numbers.formatDecimal(l.amount, 1, 'COMMA', 2, 'POINT')}"></td>
+ </tr></tbody></table></section>
+<section th:if="${!#lists.isEmpty(lines.?[kind != 'part' and kind != 'labor'])}">
+ <h2 class="doc-band">Other lines</h2>
+ <table class="doc-table"><thead><tr><th>#</th><th>Description</th><th class="num">Qty / Hours</th><th class="num">Unit Price / Rate</th><th class="num">Amount</th></tr></thead>
+ <tbody><tr th:each="l : ${lines.?[kind != 'part' and kind != 'labor']}">
+ <td th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.qty}"></td>
+ <td class="num" th:text="${l.price == null ? '' : '$' + #numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}"></td><td class="num" th:text="${l.amount == null ? '' : '$' + #numbers.formatDecimal(l.amount, 1, 'COMMA', 2, 'POINT')}"></td>
+ </tr></tbody></table></section>
+
+<table class="doc-total"><tr><td>Estimate total</td><td th:text="${total == null ? '' : '$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}"></td></tr></table>
+<div class="doc-sign">Authorization signature: <span></span></div>
+</main>
 </body>
 </html>
