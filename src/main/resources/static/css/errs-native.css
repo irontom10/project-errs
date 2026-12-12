@@ -63,5 +63,33 @@ html[data-errs-theme="native"] .a2k-print { background:#fff; color:#111; color-s
   html[data-errs-theme="native"] .a2k-menubar,html[data-errs-theme="native"] .a2k-statusbar,html[data-errs-theme="native"] .a2k-titlebar,.errs-theme-switch { display:none!important; }
   html[data-errs-theme="native"] .a2k-window { border:0; box-shadow:none; }
 }
-.errs-theme-switch { margin-left:auto; }
+.errs-theme-switch { margin-left:auto; flex:0 0 auto; }
 .errs-theme-switch button { cursor:pointer; }
+
+/* Native navigation: one scrollable row; dropdowns are positioned against
+ * the viewport by a2k.js and are not clipped by the scrolling strip. */
+html[data-errs-theme="native"] .a2k-menubar {
+  flex-wrap:nowrap; align-items:center; min-width:0; max-width:100%;
+  overflow-x:auto; overflow-y:hidden; white-space:nowrap;
+  scrollbar-width:thin;
+}
+html[data-errs-theme="native"] .a2k-menubar > div { flex:0 0 auto; }
+html[data-errs-theme="native"] .a2k-menubar button { white-space:nowrap; }
+html[data-errs-theme="native"] .a2k-menubar .a2k-dropdown {
+  position:fixed; min-width:0; width:max-content; overflow:auto;
+}
+html[data-errs-theme="native"] .a2k-menubar .a2k-dropdown a,
+html[data-errs-theme="native"] .a2k-menubar .a2k-dropdown .off {
+  white-space:normal; overflow-wrap:anywhere;
+}
+/* Part actions are independent of the on-hand indicator. */
+.part-detail-toolbar { align-items:center; }
+.part-detail-toolbar .part-toolbar-actions {
+  display:flex; flex:1 1 auto; min-width:0; flex-wrap:wrap; gap:4px;
+}
+.part-detail-toolbar .part-toolbar-stock {
+  flex:0 1 auto; margin-left:auto; white-space:normal;
+}
+html[data-errs-theme="native"] .part-detail-toolbar .part-toolbar-stock {
+  color:#e5e7eb;
+}

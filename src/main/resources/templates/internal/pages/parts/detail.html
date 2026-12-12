@@ -7,13 +7,15 @@
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Part Detail')}"></div>
-      <div class="a2k-toolbar">
+      <div class="a2k-toolbar part-detail-toolbar">
+        <div class="part-toolbar-actions">
         <a class="a2k-toolbtn" href="/parts">Part Search</a>
         <a class="a2k-toolbtn" th:href="@{'/parts/' + ${part.partId} + '/edit'}">Edit Part</a>
         <a class="a2k-toolbtn" href="/parts/categories">Categories</a>
         <a class="a2k-toolbtn" th:href="@{/reports/view/inventory-part-history(part=${part.partId})}">Movement History</a>
         <a class="a2k-toolbtn" th:href="@{/reports/view/inventory-onorder(part=${part.partId})}">Open Purchase Orders</a>
-        <span class="a2k-hint-onblack" style="margin-left:auto;">
+        </div>
+        <span class="a2k-hint-onblack part-toolbar-stock">
           On hand (this shop):
           <span th:text="${#numbers.formatDecimal(part.onHand, 1, 2)}">0</span>
         </span>
