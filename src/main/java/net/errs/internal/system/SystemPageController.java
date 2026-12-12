@@ -52,6 +52,38 @@ public class SystemPageController implements NavMenuContributor {
         return "internal/pages/system/hub";
     }
 
+    @GetMapping("/system/data-utilities")
+    public String dataUtilities(Model model) {
+        return submenu(model, "Data Utilities Management", List.of(
+                new NavItem("Database Information", "/system/info"),
+                new NavItem("Interface Export History", "/reports/view/interface-exports")));
+    }
+
+    @GetMapping("/system/utilities-programs")
+    public String utilitiesPrograms(Model model) {
+        return submenu(model, "Utilities Programs", List.of(
+                new NavItem("User Management", "/system/users"),
+                new NavItem("Internal Reminders", "/reminders/internal"),
+                new NavItem("Preferences Report", "/reports/view/preferences")));
+    }
+
+    @GetMapping("/system/dropdown-lists")
+    public String dropdownLists(Model model) {
+        return submenu(model, "Edit Drop Down Lists", List.of(
+                new NavItem("Zip Codes", "/system/zip-codes"),
+                new NavItem("Vehicle Catalog", "/system/vehicle-catalog"),
+                new NavItem("Part Categories", "/parts/categories"),
+                new NavItem("Part Groups", "/parts/groups"),
+                new NavItem("Labor Track Types", "/labor/tracks")));
+    }
+
+    private String submenu(Model model, String title, List<NavItem> items) {
+        model.addAttribute("title", title);
+        model.addAttribute("shop", system.shopSettings());
+        model.addAttribute("items", items);
+        return "internal/pages/system/submenu";
+    }
+
     @GetMapping("/system/info")
     public String info(Model model) {
         Map<String, Object> info = system.systemInfo();

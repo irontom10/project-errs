@@ -15,9 +15,9 @@
           <a class="a2k-mainmenu-item" th:href="@{/system/info}">System Information</a>
           <form method="post" th:action="@{/logout}"><button class="a2k-mainmenu-item" type="submit">Login as new user</button></form>
           <form method="post" th:action="@{/logout}"><button class="a2k-mainmenu-item" type="submit">Logout of ERRS</button></form>
-          <details><summary>Data Utilities Management</summary><p>Database backups and imports are administered outside the web application.</p><a th:href="@{/system/info}">Database information</a><a th:href="@{/reports/view/interface-exports}">Interface export history</a></details>
-          <details><summary>Utilities Programs</summary><a th:href="@{/system/users}">User management</a><a th:href="@{/reminders/internal}">Internal reminders</a><a th:href="@{/reports/view/preferences}">Preferences report</a></details>
-          <details><summary>Edit Drop Down Lists</summary><a th:href="@{/system/zip-codes}">Zip codes</a><a th:href="@{/system/vehicle-catalog}">Vehicle catalog</a><a th:href="@{/parts/categories}">Part categories</a><a th:href="@{/parts/groups}">Part groups</a><a th:href="@{/labor/tracks}">Labor track types</a></details>
+          <a class="a2k-mainmenu-item" th:href="@{/system/data-utilities}">Data Utilities Management</a>
+          <a class="a2k-mainmenu-item" th:href="@{/system/utilities-programs}">Utilities Programs</a>
+          <a class="a2k-mainmenu-item" th:href="@{/system/dropdown-lists}">Edit Drop Down Lists</a>
           <a class="a2k-mainmenu-item" th:href="@{/}">Return to Main Menu</a>
         </nav>
       </div>
