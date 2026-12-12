@@ -1,0 +1,67 @@
+/* ERRS native theme — opt-in layer over existing a2k markup.
+ * The legacy theme remains default. No accounting or route changes. */
+html[data-errs-theme="native"] {
+  --a2k-desktop:#1f2937; --a2k-chrome:#374151;
+  --a2k-chrome-dark:#475569; --a2k-chrome-light:#64748b;
+  --a2k-maroon:#000080; --a2k-black:#0b1220;
+  --a2k-white:#e5e7eb; --a2k-yellow:#ffd700;
+  --a2k-navy:#000080; --a2k-blue:#ffd700;
+  --a2k-sheet:#1f2937; --a2k-sheet-sel:#404d64;
+  --a2k-titlepanel:#374151; --a2k-grid-line:#4b5563;
+  --a2k-titlebar:#000080; --a2k-titlebar-inactive:#374151;
+  --a2k-menubar:#000080; --a2k-body:#263244;
+  color-scheme:dark;
+}
+@font-face { font-family:ERRS Mono; src:url('../fonts/jetbrains/JetBrainsMonoNerdFontMono-Regular.ttf') format('truetype'); font-display:swap; }
+html[data-errs-theme="native"] body { font-family:ERRS Mono,monospace; font-size:12px; color:#e5e7eb; }
+html[data-errs-theme="native"] .a2k-window { border:1px solid #596579; box-shadow:none; }
+html[data-errs-theme="native"] .a2k-menubar { border-bottom:2px solid #ffd700; padding:6px; gap:1px; }
+html[data-errs-theme="native"] .a2k-menubar button { color:#ffd700; padding:7px 9px; }
+html[data-errs-theme="native"] .a2k-menubar button:hover,html[data-errs-theme="native"] .a2k-menubar button.open { color:#000080; background:#ffd700; }
+html[data-errs-theme="native"] .a2k-dropdown { background:#1f2937; border:1px solid #ffd700; box-shadow:3px 3px 0 #111827; }
+html[data-errs-theme="native"] .a2k-dropdown a { color:#ffd700; padding:7px 14px; }
+html[data-errs-theme="native"] .a2k-dropdown a:hover { color:#111827; background:#ffd700; }
+html[data-errs-theme="native"] .a2k-titlebar { color:#ffd700; padding:7px 9px; border-bottom:1px solid #ffd700; font-size:13px; }
+html[data-errs-theme="native"] .a2k-titlebar button { background:#374151; color:#e5e7eb; border:1px solid #64748b; padding:3px 6px; }
+html[data-errs-theme="native"] .a2k-toolbar,html[data-errs-theme="native"] .a2k-dialog-head { padding:6px 8px; border-bottom:1px solid #ffd700; }
+html[data-errs-theme="native"] .a2k-toolbar .a2k-label,html[data-errs-theme="native"] .a2k-toolbar .a2k-toolbtn { color:#ffd700; }
+html[data-errs-theme="native"] .a2k-btn,html[data-errs-theme="native"] .a2k-toolbtn { background:#1f2937; color:#ffd700; border:1px solid #bda523; padding:5px 9px; text-decoration:none; cursor:pointer; }
+html[data-errs-theme="native"] .a2k-btn:hover,html[data-errs-theme="native"] .a2k-toolbtn:hover { background:#ffd700; color:#111827; }
+html[data-errs-theme="native"] .a2k-btn:disabled { color:#94a3b8; border-color:#64748b; cursor:default; }
+html[data-errs-theme="native"] .a2k-input,html[data-errs-theme="native"] .a2k-select,html[data-errs-theme="native"] .a2k-textarea { border:1px solid #64748b; background:#111827; color:#ffd700; padding:5px 7px; }
+html[data-errs-theme="native"] .a2k-input[readonly] { background:#374151; color:#cbd5e1; }
+html[data-errs-theme="native"] :focus-visible { outline:2px solid #ffd700; outline-offset:2px; }
+html[data-errs-theme="native"] .a2k-label,html[data-errs-theme="native"] .a2k-label-plain,html[data-errs-theme="native"] .a2k-plain { color:#e5e7eb; }
+html[data-errs-theme="native"] .a2k-panel { background:#1f2937; color:#e5e7eb; }
+html[data-errs-theme="native"] .a2k-panelbox,html[data-errs-theme="native"] .a2k-totals { background:#1f2937; color:#e5e7eb; border:1px solid #64748b; }
+html[data-errs-theme="native"] .a2k-panelbox .t { background:#374151; color:#ffd700; border:1px solid #64748b; }
+html[data-errs-theme="native"] .a2k-actions .a2k-toolbtn,html[data-errs-theme="native"] .a2k-tab { background:#374151; color:#ffd700; border:1px solid #64748b; padding:5px 9px; }
+html[data-errs-theme="native"] .a2k-tab.open { background:#000080; border-color:#ffd700; }
+html[data-errs-theme="native"] .a2k-tab.off { color:#94a3b8; }
+html[data-errs-theme="native"] .a2k-heading-panel { background:#1f2937; border-color:#64748b; }
+html[data-errs-theme="native"] .a2k-heading-panel .t,html[data-errs-theme="native"] .a2k-heading-navy,html[data-errs-theme="native"] .a2k-heading-blue { color:#ffd700; font-family:inherit; font-style:normal; }
+html[data-errs-theme="native"] .a2k-h1 { font-family:inherit; color:#ffd700; font-size:20px; }
+html[data-errs-theme="native"] .a2k-gridwrap,html[data-errs-theme="native"] .a2k-gridwrap-light { background:#1f2937; }
+html[data-errs-theme="native"] .a2k-grid { background:#1f2937; color:#e5e7eb; }
+html[data-errs-theme="native"] .a2k-grid th { background:#000080; color:#ffd700; border:1px solid #64748b; padding:5px 8px; }
+html[data-errs-theme="native"] .a2k-grid td { background:#1f2937; color:#e5e7eb; border:1px solid #4b5563; padding:4px 8px; }
+html[data-errs-theme="native"] .a2k-grid tr:nth-child(even) td { background:#263244; }
+html[data-errs-theme="native"] .a2k-grid tr:hover td,html[data-errs-theme="native"] .a2k-grid tr.sel td { background:#404d64; color:#fff; }
+html[data-errs-theme="native"] .a2k-grid tr.sel td:first-child { box-shadow:inset 3px 0 #ffd700; }
+html[data-errs-theme="native"] .a2k-grid .a2k-link,html[data-errs-theme="native"] .a2k-link-dark { color:#ffd700; }
+html[data-errs-theme="native"] .a2k-grid .warn,html[data-errs-theme="native"] .a2k-grid .a2k-error { color:#fca5a5; }
+html[data-errs-theme="native"] .a2k-totals .grand { background:#173b2b; color:#86efac; }
+html[data-errs-theme="native"] .a2k-mainmenu-item { color:#ffd700; background:#374151; border:1px solid #64748b; padding:7px 12px; margin:3px 0; }
+html[data-errs-theme="native"] .a2k-mainmenu-item:hover { background:#000080; border-color:#ffd700; }
+html[data-errs-theme="native"] .a2k-mainmenu-item.disabled { color:#94a3b8; }
+html[data-errs-theme="native"] .a2k-statusbar { color:#cbd5e1; background:#111827; border-color:#64748b; padding:5px 8px; }
+html[data-errs-theme="native"] .a2k-statusbar .cell { border:1px solid #475569; }
+/* Documents remain paper-like, not dark mode. */
+html[data-errs-theme="native"] .a2k-print { background:#fff; color:#111; color-scheme:light; }
+@media print {
+  html[data-errs-theme="native"],html[data-errs-theme="native"] body { background:white!important; color:black!important; color-scheme:light; }
+  html[data-errs-theme="native"] .a2k-menubar,html[data-errs-theme="native"] .a2k-statusbar,html[data-errs-theme="native"] .a2k-titlebar,.errs-theme-switch { display:none!important; }
+  html[data-errs-theme="native"] .a2k-window { border:0; box-shadow:none; }
+}
+.errs-theme-switch { margin-left:auto; }
+.errs-theme-switch button { cursor:pointer; }

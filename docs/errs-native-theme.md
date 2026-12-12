@@ -1,0 +1,7 @@
+# ERRS native theme (first pass)
+
+Opt-in presentation layer for Project-ERRS. Navy, gold, gray and JetBrains Mono match the original internal layout. The legacy UI stays default; click Theme: Legacy in the menu bar to enable the native theme. Preference is per browser. No transaction logic, routes, schema or dependencies change.
+
+This branch intentionally adds an alternate stylesheet, a browser preference script, and two includes to the shared head. It does not replace the legacy templates or change a2k.css. Inline colors in legacy templates may need page-specific adjustments; document-specific print layouts are not implemented by this theme. No live browser/database integration tests have been run.
+
+Verification before merging: compare both modes on main menu, work order detail, customer and inventory lists, dialogs, reports, and print preview. Confirm form actions and HTMX navigation still work, and run the existing disposable-DB test battery only (see CONVENTIONS.md).
