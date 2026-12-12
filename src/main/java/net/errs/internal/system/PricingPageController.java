@@ -51,6 +51,26 @@ public class PricingPageController {
         return "internal/pages/system/pricing";
     }
 
+    @GetMapping("/system/pricing/quote")
+    public String quote(@RequestParam long customerId,
+                        @RequestParam(required=false) String partNumber,
+                        @RequestParam(required=false) Long vendorId,
+                        @RequestParam(required=false) String cost,
+                        @RequestParam(required=false) Long laborCodeId,
+                        @RequestParam(defaultValue="part") String kind,
+                        Model model) {
+        var p = pricing();
+        var quote = switch (kind) {
+            case "part" -> p.partNumber(customerId, partNumber, vendorId, amount(cost));
+            case "labor" -> p.labor(customerId, laborCodeId);
+            default -> throw new net.errs.engine.ErrsException.Validation("Unknown quote kind");
+        };
+        model.addAttribute("quote", quote);
+        model.addAttribute("customerId", customerId);
+        model.addAttribute("kind", kind);
+        return "internal/pages/system/pricing-quote";
+    }
+
     @PostMapping("/system/pricing/level")
     public String level(@RequestParam String level, @RequestParam String mode,
                         @RequestParam(required=false) String laborRate) {

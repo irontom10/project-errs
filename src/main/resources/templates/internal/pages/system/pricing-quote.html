@@ -1,0 +1,7 @@
+<!DOCTYPE html><html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Pricing preview')}"></head>
+<body class="errs-adaptive"><div class="a2k-desktop"><div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+<main class="system-wrap"><div class="a2k-window"><h1 class="a2k-titlebar">Pricing preview</h1><div class="a2k-toolbar"><a class="a2k-toolbtn" th:href="@{/system/pricing}">Back to pricing</a><a class="a2k-toolbtn" th:href="@{/customers/{id}/pricing(id=${customerId})}">Customer pricing</a></div>
+<div class="a2k-plain system-content"><p>Read-only calculation. No line or price record was changed.</p>
+<dl><dt>Customer</dt><dd th:text="${customerId}"></dd><dt>Level</dt><dd th:text="${quote.level}"></dd><dt>Source</dt><dd th:text="${quote.source}"></dd><dt th:if="${quote.vendorId != null}">Vendor ID</dt><dd th:if="${quote.vendorId != null}" th:text="${quote.vendorId}"></dd><dt th:if="${quote.cost != null}">Unit cost</dt><dd th:if="${quote.cost != null}" th:text="${quote.cost}"></dd><dt>Resolved unit price / hourly rate</dt><dd><strong th:text="${quote.price}"></strong></dd></dl>
+</div></div></main><div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div></div></body></html>

@@ -229,8 +229,14 @@ public final class PricingService {
         });
     }
 
+    private void requireInstalled() {
+        if (!installed()) throw new ErrsException.State("Apply pricing migration 012 or enter an explicit price");
+    }
+
     public Quote labor(long customerId, Long laborCodeId) {
+        requireInstalled();
         return db.inTx(c -> {
+            requireSubject(c, "customer", customerId);
             Profile p = profile(c, customerId);
             String lv = p.laborLevel();
             if (p.negotiatedRate() != null) return new Quote(p.negotiatedRate(), null, null, lv, "customer negotiated");
@@ -259,10 +265,21 @@ public final class PricingService {
         });
     }
 
+    public Quote partNumber(long customerId, String number, Long vendorId, BigDecimal suppliedCost) {
+        return db.inTx(c -> {
+            Long part = EngineDb.querySingle(c, "SELECT part_id FROM parts WHERE part_number = ?",
+                    rs -> rs.getLong(1), number);
+            if (part == null) throw new ErrsException.NotFound("Part number not found");
+            return part(customerId, part, vendorId, suppliedCost);
+        });
+    }
+
     public Quote part(long customerId, Long partId, Long vendorId, BigDecimal suppliedCost) {
+        requireInstalled();
         if (partId == null) throw new ErrsException.Validation("Select a catalog part or enter a manual price");
         if (suppliedCost != null) bounded(suppliedCost, "unit cost");
         return db.inTx(c -> {
+            requireSubject(c, "customer", customerId);
             Profile p = profile(c, customerId);
             String lv = p.partsLevel();
             Map<String, Object> item = EngineDb.queryRow(c, "SELECT part_id, category_id FROM parts WHERE part_id = ?", partId);
@@ -286,6 +303,7 @@ public final class PricingService {
             }
             if (cost == null)
                 throw new ErrsException.Validation("No acquisition cost; enter the actual unit cost");
+            bounded(cost, "unit cost");
             BigDecimal contract = EngineDb.querySingle(c, "SELECT unit_price FROM customer_contract_prices"
                     + " WHERE shop_id = ? AND customer_id = ? AND part_id = ?",
                     rs -> rs.getBigDecimal(1), shopId, customerId, partId);
