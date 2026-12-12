@@ -49,7 +49,7 @@
         </div>
       </div>
 
-      <div id="add-cust" class="a2k-hidden" style="padding:6px;">
+      <div id="add-cust" th:class="${param.add == null ? 'a2k-hidden' : ''}" style="padding:6px;">
         <div class="a2k-maroon-band">Add Customer</div>
         <form method="post" th:action="@{/customers}" class="a2k-fieldrow">
           <label class="a2k-label">Type</label>

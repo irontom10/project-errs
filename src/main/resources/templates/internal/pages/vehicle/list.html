@@ -24,7 +24,7 @@
           Add Vehicle</button>
       </div>
 
-      <div id="add-veh" class="a2k-hidden" style="padding:6px;">
+      <div id="add-veh" th:class="${param.add == null ? 'a2k-hidden' : ''}" style="padding:6px;">
         <div class="a2k-maroon-band">Add Vehicle</div>
         <form method="post" th:action="@{/vehicles}" class="a2k-fieldrow">
           <label class="a2k-label">Unit number</label>
