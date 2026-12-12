@@ -142,16 +142,23 @@ public class WorkOrderViewService {
         }
         String first = from == null ? "" : from.trim();
         String last = to == null ? "" : to.trim();
+        var bounds = new StringBuilder();
+        var dates = new java.util.ArrayList<java.time.LocalDate>();
         try {
-            if (!first.isEmpty()) java.time.LocalDate.parse(first);
-            if (!last.isEmpty()) java.time.LocalDate.parse(last);
-        } catch (java.time.format.DateTimeParseException e) {
+            if (!first.isEmpty()) {
+                bounds.append(" AND w.received_at >= ?");
+                dates.add(java.time.LocalDate.parse(first));
+            }
+            if (!last.isEmpty()) {
+                // An exclusive upper bound includes subsecond timestamps on the final day.
+                bounds.append(" AND w.received_at < ?");
+                dates.add(java.time.LocalDate.parse(last).plusDays(1));
+            }
+        } catch (java.time.DateTimeException e) {
             throw new ErrsException.Validation("Dates must use YYYY-MM-DD");
         }
         return listPage(q, " AND w.status IN ('completed','invoiced','closed')",
-                " AND (? = '' OR w.received_at >= ?)"
-                + " AND (? = '' OR w.received_at < DATE_ADD(?, INTERVAL 1 DAY))"
-                + payCond, new Object[]{first, first, last, last}, page, size);
+                bounds.toString() + payCond, dates.toArray(), page, size);
     }
 
     private WoPage listPage(String q, String status, String extra,

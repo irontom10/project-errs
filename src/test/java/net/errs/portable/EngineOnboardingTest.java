@@ -99,6 +99,9 @@ class EngineOnboardingTest {
             assertEquals(302,post("/setup/import/skip","_csrf="+csrf).statusCode());
             assertEquals(403,send("/setup/import",null,null).statusCode());
             assertTrue(get("/").contains("Experiment mode"));
+            assertTrue(get("/workorders/closed").contains("No work orders."));
+            assertTrue(get("/workorders/closed?from=2026-12-12&to=2026-12-12&paid=unpaid")
+                    .contains("No work orders."));
         }
         try (var context=launch("--experiment"); var client=browser) {
             assertTrue(get("/setup").contains("First-time setup"));
