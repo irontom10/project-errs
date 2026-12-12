@@ -1,0 +1,54 @@
+name: Build ERRS
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Java 21 / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run isolated tests and package the application
+        run: mvn -B -ntp clean package -Dtest=EnginePortableTest,EngineTransactionCleanupTest,EngineOnboardingTest
+      - name: Bundle the platform runtime
+        run: java packaging/Bundle.java
+      - name: Archive Linux and macOS launchers with permissions
+        if: runner.os != 'Windows'
+        run: tar -C target -czf target/ERRS.tar.gz ERRS
+      - name: Archive Windows launcher
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path target/ERRS -DestinationPath target/ERRS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ERRS-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            target/ERRS.tar.gz
+            target/ERRS.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: ERRS-Java-21
+          path: target/errs.jar
+          if-no-files-found: error

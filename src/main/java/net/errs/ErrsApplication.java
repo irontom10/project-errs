@@ -13,6 +13,17 @@ public class ErrsApplication {
             return;
         }
         var app = new SpringApplication(ErrsApplication.class);
+        var options = new org.springframework.boot.DefaultApplicationArguments(args);
+        if (options.containsOption("experiment")) {
+            app.addInitializers(context -> {
+                var env = context.getEnvironment();
+                if (!options.getOptionValues("experiment").isEmpty()
+                        || env.containsProperty("errs.data-dir")
+                        || !env.matchesProfiles("portable & !dev & !server & !remote & !app")) {
+                    throw new IllegalArgumentException("Use --experiment alone with the portable profile and no data directory");
+                }
+            });
+        }
         app.setHeadless(java.awt.GraphicsEnvironment.isHeadless());
         app.run(args);
     }

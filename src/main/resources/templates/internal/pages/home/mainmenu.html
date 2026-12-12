@@ -3,6 +3,8 @@
 <head th:replace="~{internal/layout/a2kbase :: head('ERRS Main Menu')}"></head>
 <body>
 <div class="a2k-desktop">
+  <div th:if="${importedShop == true and param.imported != null}" role="status">Autos2000 import complete.</div>
+  <div th:if="${experiment == true}" style="background:#fff4cd;color:#401800;padding:5px">Experiment mode. This temporary shop disappears when ERRS stops.</div>
   <div th:if="${importedShop == true}" style="background:#fff4cd;color:#401800;padding:5px">Autos2000 history preview. Balances and stock are incomplete. Only selected text edits can be exported.</div>
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="display:flex; justify-content:center; padding:36px 0;">

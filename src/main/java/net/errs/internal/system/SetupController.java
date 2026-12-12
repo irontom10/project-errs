@@ -1,6 +1,8 @@
 package net.errs.internal.system;
 
-import java.util.List;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.ServletException;
+import net.errs.portable.ImportController;
 import java.util.Map;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -42,7 +44,8 @@ public class SetupController {
     }
 
     @PostMapping("/setup")
-    public String createFirstUser(@RequestParam Map<String, String> form) {
+    public String createFirstUser(@RequestParam Map<String, String> form, HttpServletRequest request,
+                                  Model model) throws ServletException {
         if (!system.setupOpen()) {
             return "redirect:/login";
         }
@@ -64,6 +67,11 @@ public class SetupController {
         system.bootstrap(form.get("username"), password,
                 form.get("employeeId") == null || form.get("employeeId").isBlank()
                         ? null : Long.parseLong(form.get("employeeId")), form.get("shopName"));
+        if (Boolean.FALSE.equals(model.getAttribute("importedShop"))) {
+            request.login(form.get("username").trim(), password);
+            request.getSession().setAttribute(ImportController.PENDING, Boolean.TRUE);
+            return "redirect:/setup/import";
+        }
         return "redirect:/login?setup=done";
     }
 }

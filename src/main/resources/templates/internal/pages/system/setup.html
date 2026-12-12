@@ -3,6 +3,7 @@
 <head th:replace="~{internal/layout/a2kbase :: head('First-Time Setup')}"></head>
 <body>
 <div class="a2k-desktop">
+  <div th:if="${experiment == true}" style="background:#fff4cd;color:#401800;padding:5px">Experiment mode. This temporary shop disappears when ERRS stops.</div>
   <div style="display:flex; justify-content:center; padding:60px 0;">
     <div class="a2k-window" style="min-width:420px;">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('First-Time Setup')}"></div>

@@ -21,9 +21,15 @@ public final class PortableStore {
     static String url(Path home) {
         Path base = home.toAbsolutePath().normalize().resolve("shop");
         if (base.toString().contains(";")) throw new IllegalArgumentException("Invalid data path");
-        return "jdbc:h2:file:" + base + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE"
-                + ";NON_KEYWORDS=VALUE,YEAR,MONTH,DAY,KEY,USER,POSITION,RANK";
+        return "jdbc:h2:file:" + base + OPTIONS;
     }
+
+    static String experimentUrl() {
+        return "jdbc:h2:mem:errs_" + java.util.UUID.randomUUID() + OPTIONS;
+    }
+
+    private static final String OPTIONS = ";MODE=MySQL;DATABASE_TO_LOWER=TRUE"
+                + ";NON_KEYWORDS=VALUE,YEAR,MONTH,DAY,KEY,USER,POSITION,RANK";
 
     static void initialize(Connection c) throws SQLException, IOException {
         try (var s = c.createStatement();

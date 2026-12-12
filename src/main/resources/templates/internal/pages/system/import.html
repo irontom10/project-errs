@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Import Autos2000')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div style="display:flex;justify-content:center;padding:60px 8px">
+    <div class="a2k-window" style="width:510px;max-width:100%">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('First-Time Setup')}"></div>
+      <div class="a2k-plain" style="padding:16px">
+        <strong>Would you like to import an Autos2000 database?</strong>
+        <p th:if="${experiment}">Experiment mode. This shop disappears when ERRS stops.</p>
+        <p>Close Autos2000 and select a copy of <b>autosdata.mdb</b>.
+          ERRS keeps the entire file and imports selected customer, vehicle,
+          employee, vendor, parts and work order history.</p>
+        <p>Balances, inventory and accounting history are incomplete.
+          Use this import for review only.</p>
+        <p th:if="${problem}" th:text="${problem}" role="alert" style="color:#800000"></p>
+        <form th:action="@{/setup/import}" method="post" enctype="multipart/form-data">
+          <label for="database">Autos2000 data file</label>
+          <input id="database" name="database" type="file" accept=".mdb" required style="display:block;margin:8px 0"/>
+          <button class="a2k-btn" type="submit">Import database</button>
+        </form>
+        <form th:action="@{/setup/import/skip}" method="post" style="margin-top:10px">
+          <button class="a2k-btn" type="submit">Skip and start with an empty shop</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

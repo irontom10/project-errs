@@ -1,0 +1,107 @@
+package net.errs.portable;
+
+import java.net.*;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import net.errs.ErrsApplication;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import static org.junit.jupiter.api.Assertions.*;
+
+class EngineOnboardingTest {
+    @TempDir Path dir;
+    private final String token = UUID.randomUUID().toString();
+    private URI base;
+    private HttpClient browser;
+
+    private ServletWebServerApplicationContext launch(String storage) {
+        var app = new SpringApplication(ErrsApplication.class);
+        var context = (ServletWebServerApplicationContext) app.run(
+                "--spring.profiles.active=portable", "--server.address=127.0.0.1", "--server.port=0",
+                "--errs.open-browser=false", "--errs.setup-token=" + token,
+                "--bookshelf.path=" + dir.resolve("books"), "--bookshelf.preview-cache.path=" + dir.resolve("cache"),
+                storage);
+        base = URI.create("http://127.0.0.1:" + context.getWebServer().getPort());
+        browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        return context;
+    }
+
+    private HttpResponse<String> send(String path, String type, byte[] body) throws Exception {
+        var request = HttpRequest.newBuilder(base.resolve(path));
+        if (body != null)
+            request.header("Content-Type", type).POST(HttpRequest.BodyPublishers.ofByteArray(body));
+        return browser.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String get(String path) throws Exception {
+        var response = send(path, null, null);
+        assertEquals(200, response.statusCode(), path);
+        return response.body();
+    }
+
+    private String csrf(String html) {
+        var match = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"").matcher(html);
+        assertTrue(match.find());
+        return match.group(1);
+    }
+
+    private HttpResponse<String> post(String path, String fields) throws Exception {
+        return send(path,"application/x-www-form-urlencoded",fields.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String setup() throws Exception {
+        String fields = "_csrf=" + csrf(get("/setup")) + "&username=test&shopName=TestShop"
+                + "&password=temporary123&confirm=temporary123&setupToken=";
+        assertEquals(403,post("/setup",fields+"wrong").statusCode());
+        var result = post("/setup",fields+token);
+        assertEquals(302,result.statusCode());
+        assertTrue(result.headers().firstValue("location").orElseThrow().endsWith("/setup/import"));
+        String prompt = get("/setup/import");
+        assertTrue(prompt.contains("Would you like to import"));
+        return csrf(prompt);
+    }
+
+    private HttpResponse<String> upload(String csrf, byte[] snapshot) throws Exception {
+        String boundary = "errs-" + UUID.randomUUID();
+        var bytes = new java.io.ByteArrayOutputStream();
+        bytes.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"_csrf\"\r\n\r\n"+csrf
+                +"\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"database\"; filename=\"test.mdb\""
+                +"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        bytes.write(snapshot);
+        bytes.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
+        return send("/setup/import","multipart/form-data; boundary="+boundary,bytes.toByteArray());
+    }
+
+    @Test void ownerCanRetryAndImportOnce() throws Exception {
+        var fixture = new EnginePortableTest();
+        fixture.dir = dir;
+        fixture.fixture();
+        try (var context=launch("--errs.data-dir="+fixture.shop); var client=browser) {
+            String csrf=setup();
+            assertTrue(upload(csrf,new byte[]{0,1,2}).body().contains("Import failed"));
+            assertEquals(302,upload(csrf, Files.readAllBytes(fixture.source)).statusCode());
+            assertTrue(get("/").contains("TestShop"));
+            assertTrue(get("/workorders/17950").contains("128.04"));
+            assertEquals(403,send("/setup/import",null,null).statusCode());
+        }
+        fixture.save();
+        assertEquals(-1,Files.mismatch(fixture.source,fixture.output));
+    }
+
+    @Test void experimentStartsFreshAfterSkip() throws Exception {
+        try (var context=launch("--experiment"); var client=browser) {
+            String csrf=setup();
+            assertEquals(302,post("/setup/import/skip","_csrf="+csrf).statusCode());
+            assertEquals(403,send("/setup/import",null,null).statusCode());
+            assertTrue(get("/").contains("Experiment mode"));
+        }
+        try (var context=launch("--experiment"); var client=browser) {
+            assertTrue(get("/setup").contains("First-Time Setup"));
+        }
+    }
+}

@@ -28,25 +28,9 @@ public final class AutosExchange {
         Path snapshot = dir.resolve("snapshot.mdb");
         try {
             Files.copy(source,snapshot);
-            try (Connection c=DriverManager.getConnection(PortableStore.url(dir),"sa","");
-                 Database db=open(snapshot,true)) {
+            try (Connection c=DriverManager.getConnection(PortableStore.url(dir),"sa","")) {
                 PortableStore.initialize(c);
-                c.setAutoCommit(false);
-                try {
-                    new AutosImport(c).read(db);
-                    try (var p=c.prepareStatement("INSERT INTO mdb_source VALUES(1,?,?)");
-                         var in=Files.newInputStream(snapshot)) {
-                        p.setBinaryStream(1,in);
-                        p.setString(2,hash(snapshot));
-                        p.executeUpdate();
-                    }
-                    for (var item : fingerprints(c).entrySet())
-                        exec(c,"INSERT INTO mdb_baseline VALUES(?,?)",item.getKey(),item.getValue());
-                    c.commit();
-                } catch (Exception | Error e) {
-                    c.rollback();
-                    throw e;
-                }
+                importSnapshot(c,snapshot);
             }
             Files.delete(snapshot);
             Files.move(dir,target);
@@ -58,6 +42,29 @@ public final class AutosExchange {
                 }
                 Files.delete(dir);
             }
+        }
+    }
+
+    /** The CLI and the owner setup page use the same all-or-nothing importer. */
+    static void importSnapshot(Connection c, Path snapshot) throws Exception {
+        if (!c.getAutoCommit()) throw new SQLException("A dedicated connection is required");
+        c.setAutoCommit(false);
+        try {
+            try (var db=open(snapshot,true)) {
+                new AutosImport(c).read(db);
+            }
+            try (var p=c.prepareStatement("INSERT INTO mdb_source VALUES(1,?,?)");
+                 var in=Files.newInputStream(snapshot)) {
+                p.setBinaryStream(1,in);
+                p.setString(2,hash(snapshot));
+                p.executeUpdate();
+            }
+            for (var item : fingerprints(c).entrySet())
+                exec(c,"INSERT INTO mdb_baseline VALUES(?,?)",item.getKey(),item.getValue());
+            c.commit();
+        } catch (Exception | Error e) {
+            c.rollback();
+            throw e;
         }
     }
 
