@@ -52,10 +52,21 @@ public class ApPageController {
         return "internal/pages/ap/list";
     }
 
+    // A deep link from a vendor or bill may fall outside the first 500 names.
+    private List<Map<String, Object>> vendorOptions(Long selected) {
+        var options = new ArrayList<>(vendors.pick(500));
+        if (selected != null && options.stream().noneMatch(v -> selected.equals(v.get("id")))) {
+            var vendor = vendors.get(selected);
+            options.add(0, Map.of("id", vendor.id(), "code",
+                    vendor.code() == null ? "" : vendor.code(), "name", vendor.name()));
+        }
+        return options;
+    }
+
     @GetMapping("/ap/new")
     public String billForm(@RequestParam(required = false) Long vendorId,
                            Model model) {
-        model.addAttribute("vendors", vendors.pick(500));
+        model.addAttribute("vendors", vendorOptions(vendorId));
         model.addAttribute("vendorId", vendorId);
         model.addAttribute("purchaseOrders", purchasing.pick());
         model.addAttribute("title", "Enter Vendor Bill");
@@ -149,7 +160,7 @@ public class ApPageController {
     @GetMapping("/ap/payments/new")
     public String payForm(@RequestParam(required = false) Long vendorId,
                           Model model) {
-        model.addAttribute("vendors", vendors.pick(500));
+        model.addAttribute("vendors", vendorOptions(vendorId));
         model.addAttribute("vendorId", vendorId);
         if (vendorId != null) {
             model.addAttribute("openBills", ap.openBills(vendorId));

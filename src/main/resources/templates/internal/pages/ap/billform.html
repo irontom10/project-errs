@@ -8,7 +8,7 @@
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Enter Vendor Bill')}"></div>
       <div class="a2k-plain" style="padding:6px;">
-        <form method="post" action="/ap/bills">
+        <form method="post" th:action="@{/ap/bills}">
           <div class="a2k-fieldrow">
             <label class="a2k-label">Vendor *</label>
             <select class="a2k-select" style="width:280px" name="vendorId"
@@ -22,10 +22,10 @@
             <input class="a2k-input" style="width:120px"
                    name="invoiceNumber"/>
             <label class="a2k-label">Bill date *</label>
-            <input class="a2k-input" style="width:110px" name="billDate"
+            <input class="a2k-input" style="width:145px" type="date" name="billDate"
                    placeholder="YYYY-MM-DD" required/>
             <label class="a2k-label">Due date</label>
-            <input class="a2k-input" style="width:110px" name="dueDate"
+            <input class="a2k-input" style="width:145px" type="date" name="dueDate"
                    placeholder="YYYY-MM-DD"/>
             <label class="a2k-label">Linked PO</label>
             <select class="a2k-select" style="width:140px"

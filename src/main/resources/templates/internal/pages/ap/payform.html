@@ -8,19 +8,20 @@
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Pay Vendor Bills')}"></div>
       <div class="a2k-plain" style="padding:6px;">
-        <form method="get" action="/ap/payments/new"
+        <form method="get" th:action="@{/ap/payments/new}"
               style="display:flex; gap:4px; align-items:center;">
           <label class="a2k-label">Vendor</label>
-          <select class="a2k-select" style="width:280px" name="vendorId">
+          <select class="a2k-select" style="width:280px" name="vendorId" id="vendor-picker" required>
             <option value="">(select vendor)</option>
             <option th:each="v : ${vendors}" th:value="${v.id}"
                     th:selected="${vendorId != null and vendorId == v.id}"
                     th:text="${v.code != '' ? v.code + ' - ' + v.name : v.name}">v</option>
           </select>
           <button class="a2k-toolbtn" type="submit">Show open bills</button>
+          <a class="a2k-toolbtn" th:href="@{/vendors}">Find vendor</a>
         </form>
 
-        <form method="post" action="/ap/payments" th:if="${vendorId != null}">
+        <form method="post" id="vendor-payment" th:action="@{/ap/payments}" th:if="${vendorId != null}">
           <input type="hidden" name="vendorId" th:value="${vendorId}"/>
           <div class="a2k-maroon-band">Open bills (check to apply; amount defaults to the remaining balance)</div>
           <table class="a2k-grid">
@@ -34,7 +35,7 @@
             <tbody>
               <tr th:each="b : ${openBills}">
                 <td class="a2k-center">
-                  <input type="checkbox" name="apply" th:value="${b.id}"/>
+                  <input type="checkbox" name="apply" th:value="${b.id}" th:disabled="${b.balance le 0}"/>
                 </td>
                 <td class="num" th:text="${b.id}">1</td>
                 <td th:text="${b.invoiceNumber}">inv</td>
@@ -44,6 +45,7 @@
                 <td class="num" th:text="${b.paid}">0.00</td>
                 <td class="num" th:text="${b.balance}">0.00</td>
                 <td><input class="a2k-input" style="width:80px"
+                       type="number" min="0.01" step="0.01" th:max="${b.balance}"
                        th:name="'amount_' + ${b.id}"
                        th:value="${b.balance}"/></td>
               </tr>
@@ -55,7 +57,7 @@
           </table>
           <div class="a2k-fieldrow" style="padding:6px;">
             <label class="a2k-label">Payment amount</label>
-            <input class="a2k-input" style="width:100px" name="amount"
+            <input class="a2k-input" style="width:100px" name="amount" type="number" min="0.01" step="0.01"
                    placeholder="blank = sum of allocations"/>
             <label class="a2k-label">Method *</label>
             <select class="a2k-select" style="width:100px" name="method"
@@ -65,7 +67,7 @@
               <option value="CREDIT">CREDIT</option>
             </select>
             <label class="a2k-label">Paid at *</label>
-            <input class="a2k-input" style="width:110px" name="paidAt"
+            <input class="a2k-input" style="width:145px" name="paidAt" type="date"
                    placeholder="YYYY-MM-DD" required/>
             <label class="a2k-label">Reference * (unique)</label>
             <input class="a2k-input" style="width:140px" name="reference"
@@ -80,5 +82,32 @@
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script>
+(function () {
+  var picker = document.getElementById('vendor-picker');
+  var form = document.getElementById('vendor-payment');
+  if (!form) return;
+  var submit = form.querySelector('button[type=submit]');
+  var bills = form.querySelectorAll('input[name=apply]');
+  function refresh() {
+    form.hidden = picker.value !== form.elements.vendorId.value;
+    var selected = false;
+    bills.forEach(function (bill) {
+      var active = bill.checked && !bill.disabled;
+      bill.closest('tr').querySelector('input[type=number]').disabled = !active;
+      if (active) selected = true;
+    });
+    submit.disabled = form.hidden || !selected;
+  }
+  picker.addEventListener('change', refresh);
+  bills.forEach(function (bill) { bill.addEventListener('change', refresh); });
+  form.addEventListener('submit', function (event) {
+    refresh();
+    if (submit.disabled) event.preventDefault();
+  });
+  window.addEventListener('pageshow', refresh);
+  refresh();
+})();
+</script>
 </body>
 </html>
