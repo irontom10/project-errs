@@ -13,16 +13,27 @@
           Negative stock policy: <span th:text="${policy}">REJECT</span>
         </span>
       </div>
-      <form method="post" action="/inventory/adjust" style="padding:8px;">
+      <form method="get" th:action="@{/inventory/adjust}" class="a2k-toolbar">
+        <label>Part number or description
+          <input type="search" class="a2k-input" name="q" th:value="${q}"/>
+        </label>
+        <button class="a2k-btn" type="submit">Find stock parts</button>
+        <span th:if="${#lists.size(stockParts) == 100}">Showing the first 100 matches. Refine your search.</span>
+      </form>
+      <p class="a2k-note" role="status" th:if="${#lists.isEmpty(stockParts)}"
+         th:text="${preselect == null ? 'No matching stock parts.' : 'The requested stock part is unavailable.'}"></p>
+      <form method="post" th:action="@{/inventory/adjust}" style="padding:8px;">
         <div class="a2k-fieldrow">
-          <span class="a2k-label">Part</span>
-          <select class="a2k-input" name="partId" required>
+          <label class="a2k-label" for="stock-part">Part</label>
+          <select class="a2k-input" id="stock-part" name="partId" required>
+            <option value="">Select a stock part</option>
             <option th:each="p : ${stockParts}" th:value="${p.partId}"
                     th:text="${p.partNumber + ' - ' + p.description}"
                     th:selected="${preselect != null and preselect == p.partId}">p</option>
           </select>
           <span class="a2k-label">Quantity Change</span>
-          <input class="a2k-input" name="delta" required
+          <input class="a2k-input" name="delta" required type="number" step="0.0001"
+                 oninput="this.setCustomValidity(this.valueAsNumber === 0 ? 'Enter a nonzero change.' : '')"
                  placeholder="signed, e.g. -3 or 12"/>
           <span class="a2k-label">Reason</span>
           <input class="a2k-input" name="reason"
@@ -33,7 +44,7 @@
           negative-stock policy <span th:text="${policy}">REJECT</span>
           is enforced, never bypassed).</div>
         <div style="margin-top:10px; display:flex; gap:6px;">
-          <button class="a2k-btn" type="submit">Post Adjustment</button>
+          <button class="a2k-btn" type="submit" th:disabled="${#lists.isEmpty(stockParts)}">Post Adjustment</button>
           <a class="a2k-btn" href="/inventory">Cancel</a>
         </div>
       </form>

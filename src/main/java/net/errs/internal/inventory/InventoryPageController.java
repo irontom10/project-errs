@@ -83,9 +83,11 @@ public class InventoryPageController {
 
     @GetMapping("/inventory/adjust")
     public String adjustForm(@RequestParam(required = false) Long partId,
+                             @RequestParam(defaultValue = "") String q,
                              Model model) {
         shell(model);
-        model.addAttribute("stockParts", parts.partOptions());
+        model.addAttribute("q", q.trim());
+        model.addAttribute("stockParts", parts.stockOptions(partId, q.trim()));
         model.addAttribute("preselect", partId);
         model.addAttribute("policy", inventory.negativePolicy());
         return "internal/pages/inventory/adjust";

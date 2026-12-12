@@ -914,6 +914,21 @@ public class PartService {
                 rs -> new VendorOption(rs.getLong(1), rs.getString(2))));
     }
 
+    /** A linked stock item must never fall back to another part. */
+    public List<PartOption> stockOptions(Long partId, String query) {
+        String sql = "SELECT part_id, part_number, description FROM parts WHERE stock_item = TRUE";
+        if (partId != null) {
+            return db.inTx(conn -> EngineDb.queryList(conn, sql + " AND part_id = ?",
+                    rs -> new PartOption(rs.getLong(1), rs.getString(2), rs.getString(3)), partId));
+        }
+        String pattern = "%" + query + "%";
+        return db.inTx(conn -> EngineDb.queryList(conn, sql
+                + " AND (part_number LIKE ? OR description LIKE ?)"
+                + " ORDER BY CASE WHEN part_number = ? THEN 0 ELSE 1 END, part_number, part_id LIMIT 100",
+                rs -> new PartOption(rs.getLong(1), rs.getString(2), rs.getString(3)),
+                pattern, pattern, query));
+    }
+
     public List<PartOption> partOptions() {
         return db.inTx(conn -> EngineDb.queryList(conn,
                 "SELECT part_id, part_number, description FROM parts"
