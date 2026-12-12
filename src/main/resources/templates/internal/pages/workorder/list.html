@@ -75,7 +75,7 @@
         </div>
       </div>
       <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order results">
-        <table class="a2k-grid">
+        <table id="errs-list" class="a2k-grid">
           <thead>
             <tr>
               <th>WO ID</th><th>Customer</th><th>Company</th>
@@ -84,9 +84,9 @@
             </tr>
           </thead>
           <tbody>
-            <tr th:each="r : ${rows}"
+            <tr tabindex="-1" th:each="r : ${rows}"
                 th:data-href="@{/workorders/{id}(id=${r.id})}"
-                th:data-cust="${r.customerId}">
+                th:data-cust-href="@{/customers/{id}(id=${r.customerId})}">
               <td class="num">
                 <a class="a2k-link" th:href="@{/workorders/{id}(id=${r.id})}"
                    th:text="${r.number}">1</a></td>
@@ -126,7 +126,7 @@ document.addEventListener('click', function(e) {
   var row=document.querySelector('#errs-list tr.sel');
   if(e.target.closest('#wo-edit') && row) location.href=row.dataset.href;
   if(e.target.closest('#wo-cust') && row) location.href=row.dataset.custHref;
-  if(e.target.closest('#wo-find')) document.querySelector('#errs-list input[name=number]')?.focus();
+  if(e.target.closest('#wo-find')) document.querySelector('#wo-findrow input[name=q]')?.focus();
 });
 </script>
 </body></html>
