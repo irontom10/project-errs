@@ -96,7 +96,13 @@
     accepted=true;
   });
   document.addEventListener('errs:list-lock',function(){locked=true;version++;clearTimeout(timer);timer=0;queued=false;});
-  document.addEventListener('errs:list-unlock',function(){locked=false;});
+  document.addEventListener('errs:list-unlock',function(){
+    locked=false;
+    // Filters may have changed while a mutation blocked live requests, or
+    // the lock may have cancelled a pending debounce. Reconcile the grid.
+    // search() skips unchanged or invalid filters and queues behind in-flight work.
+    changed(0);
+  });
   window.addEventListener('pagehide',function(){locked=true;version++;clearTimeout(timer);timer=0;queued=false;});
   window.addEventListener('pageshow',function(e){if(e.persisted)locked=false;});
 })();
