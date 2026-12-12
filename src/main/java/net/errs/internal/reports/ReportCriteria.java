@@ -35,6 +35,9 @@ public final class ReportCriteria {
                     text("location", "Location code"), text("q", "Part number"));
             case "inventory-part-history" -> List.of(
                     text("part", "Part ID / number"), text("q", "Reference / WO"));
+            case "inventory-single-ro" -> List.of(
+                    text("part", "Part ID or nonnumeric part number"),
+                    text("wo", "Work order ID or nonnumeric order number"));
             case "inventory-onorder" -> List.of(
                     text("vendor", "Vendor ID / name"), text("part", "Part ID / number"));
             case "parts-list" -> List.of(

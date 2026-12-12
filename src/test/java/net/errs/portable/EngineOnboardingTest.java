@@ -110,6 +110,10 @@ class EngineOnboardingTest {
             assertEquals(302,post("/parts/new","_csrf="+csrf(get("/"))
                     +"&partNumber=LowTest&description=Sample&stockItem=on&minimumQuantity=2").statusCode());
             assertTrue(get("/inventory/low").contains("LowTest"));
+            String history = "/reports/view/inventory-single-ro";
+            assertTrue(get(history).contains("Enter both a part and a work order"));
+            assertTrue(get(history+"?part=LowTest").contains("value=\"LowTest\""));
+            assertTrue(get(history+"?part=LowTest&wo=1").contains("No records."));
             assertTrue(get("/workorders/closed").contains("No work orders."));
             assertTrue(get("/workorders/closed?from=2026-12-12&to=2026-12-12&paid=unpaid")
                     .contains("No work orders."));

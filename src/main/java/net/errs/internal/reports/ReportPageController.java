@@ -103,7 +103,13 @@ public class ReportPageController implements NavMenuContributor {
                 "",
                 "asc");
         
-        ReportService.ReportResult result = family.execute(params);
+        boolean needsCriteria = "inventory-single-ro".equals(reportId)
+                && (filters == null || filters.getOrDefault("part", "").isBlank()
+                        || filters.getOrDefault("wo", "").isBlank());
+        model.addAttribute("needsCriteria", needsCriteria);
+        ReportService.ReportResult result = needsCriteria
+                ? new ReportService.ReportResult(List.of(), Map.of(), 0, page, params.size(), Map.of())
+                : family.execute(params);
         
         model.addAttribute("reportId", reportId);
         model.addAttribute("reportName", family.reportName());
