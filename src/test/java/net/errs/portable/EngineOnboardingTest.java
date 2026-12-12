@@ -99,6 +99,17 @@ class EngineOnboardingTest {
             assertEquals(302,post("/setup/import/skip","_csrf="+csrf).statusCode());
             assertEquals(403,send("/setup/import",null,null).statusCode());
             assertTrue(get("/").contains("Experiment mode"));
+            assertEquals(302,post("/customers","_csrf="+csrf(get("/"))
+                    +"&customerKind=business&companyName=FleetTest").statusCode());
+            assertTrue(get("/customers").contains("FleetTest"));
+            var estimate=post("/estimates","_csrf="+csrf(get("/"))
+                    +"&customerId=1&estimateNumber=201&problem=NoExpiry");
+            assertEquals(302,estimate.statusCode());
+            assertTrue(get(java.net.URI.create(estimate.headers().firstValue("location").orElseThrow())
+                    .getPath()).contains("NoExpiry"));
+            assertEquals(302,post("/parts/new","_csrf="+csrf(get("/"))
+                    +"&partNumber=LowTest&description=Sample&stockItem=on&minimumQuantity=2").statusCode());
+            assertTrue(get("/inventory/low").contains("LowTest"));
             assertTrue(get("/workorders/closed").contains("No work orders."));
             assertTrue(get("/workorders/closed?from=2026-12-12&to=2026-12-12&paid=unpaid")
                     .contains("No work orders."));

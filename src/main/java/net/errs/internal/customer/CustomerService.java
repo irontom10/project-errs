@@ -136,8 +136,8 @@ public class CustomerService {
             params.add(limit); params.add((long)(actual-1)*limit);
             var rows = EngineDb.queryList(conn,
                     "SELECT c.customer_id,c.customer_kind,COALESCE(c.company_name,''),"
-                    + " COALESCE(c.first_name,''),COALESCE(c.last_name,''),COALESCE(c.customer_since,''),"
-                    + " COALESCE(c.credit_limit,''),c.tax_exempt,COALESCE(c.tax_exemption_reference,''),"
+                    + " COALESCE(c.first_name,''),COALESCE(c.last_name,''),COALESCE(CONCAT('', c.customer_since),''),"
+                    + " COALESCE(CONCAT('', c.credit_limit),''),c.tax_exempt,COALESCE(c.tax_exemption_reference,''),"
                     + " COALESCE(c.notes,''),COALESCE(c.internal_comments,''),COALESCE(c.customer_type,''),"
                     + " COALESCE(c.customer_source,''),'',"
                     + gridAddress("address_line1") + "," + gridAddress("city") + ","

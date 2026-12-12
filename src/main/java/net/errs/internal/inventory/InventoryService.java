@@ -160,7 +160,7 @@ public class InventoryService {
     /** Standing low-stock list: on hand below minimum_quantity. */
     public List<OnHandRow> lowStock() {
         return db.inTx(conn -> EngineDb.queryList(conn,
-                "SELECT p.part_id, p.part_number, p.description,"
+                "SELECT * FROM (SELECT p.part_id, p.part_number, p.description,"
                 + " p.stock_item, sl.stock_location_id, sl.code,"
                 + " (SELECT COALESCE(SUM(m.quantity_change), 0)"
                 + "  FROM inventory_movements m WHERE m.part_id ="
@@ -169,8 +169,8 @@ public class InventoryService {
                 + " p.minimum_quantity, p.reorder_quantity"
                 + " FROM parts p JOIN stock_locations sl ON sl.shop_id = ?"
                 + " WHERE p.stock_item = TRUE AND p.minimum_quantity"
-                + " IS NOT NULL HAVING on_hand < p.minimum_quantity"
-                + " ORDER BY p.part_number, sl.code",
+                + " IS NOT NULL) stock WHERE stock.on_hand < stock.minimum_quantity"
+                + " ORDER BY stock.part_number, stock.code",
                 rs -> {
                     BigDecimal onHand = rs.getBigDecimal(7);
                     BigDecimal min = rs.getBigDecimal(8);
