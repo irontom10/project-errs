@@ -240,6 +240,11 @@ public class LaborService {
     // ---- labor prices (per price level = legacy rate tier A-D) ----
 
     public java.util.List<PriceRow> prices(String q, int page, int size) {
+        return priceRows(q, page, size, false);
+    }
+
+    // The HTML pager needs one extra row to distinguish a full last page.
+    List<PriceRow> priceRows(String q, int page, int size, boolean lookAhead) {
         String query = q == null ? "" : q.trim();
         int p = Math.max(1, page);
         int s = Math.min(500, Math.max(1, size));
@@ -257,7 +262,7 @@ public class LaborService {
                 rs -> new PriceRow(rs.getLong(1), rs.getString(2),
                         rs.getString(3), rs.getLong(4), rs.getString(5),
                         rs.getBigDecimal(6)),
-                shopId, query, query, query, s, (p - 1) * s));
+                shopId, query, query, query, lookAhead ? s + 1 : s, (long) (p - 1) * s));
     }
 
     /** Idempotent upsert: repeated identical submissions stay identical. */

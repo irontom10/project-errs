@@ -10,6 +10,7 @@
       <div class="a2k-toolbar">
         <form method="get" action="/inventory/history"
               style="display:flex; gap:4px; align-items:center;">
+          <input type="hidden" name="size" th:value="${page.size}"/>
           <label class="a2k-label" for="q">Search:</label>
           <input class="a2k-input" style="width:220px;" id="q" name="q"
                  th:value="${q}" placeholder="part number or reference"/>
@@ -56,10 +57,10 @@
       </div>
       <div class="a2k-toolbar">
         <a class="a2k-toolbtn"
-           th:href="@{/inventory/history(q=${q},page=${page.page - 1})}"
+           th:href="@{/inventory/history(q=${q},size=${page.size},page=${page.page - 1})}"
            th:if="${page.page > 1}">Prev</a>
         <a class="a2k-toolbtn"
-           th:href="@{/inventory/history(q=${q},page=${page.page + 1})}"
+           th:href="@{/inventory/history(q=${q},size=${page.size},page=${page.page + 1})}"
            th:if="${page.page < page.pages()}">Next</a>
       </div>
     </div>

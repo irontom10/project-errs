@@ -119,7 +119,13 @@ public class LaborPageController {
                          Model model) {
         shell(model);
         model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("rows", labor.prices(q, page, size));
+        int limit = Math.min(500, Math.max(1, size));
+        int current = Math.max(1, page);
+        var rows = labor.priceRows(q, current, limit, true);
+        model.addAttribute("rows", rows.subList(0, Math.min(limit, rows.size())));
+        model.addAttribute("page", current);
+        model.addAttribute("size", limit);
+        model.addAttribute("hasNext", rows.size() > limit);
         model.addAttribute("levels", labor.levels());
         model.addAttribute("codes", labor.allCodes());
         return "internal/pages/labor/prices";
