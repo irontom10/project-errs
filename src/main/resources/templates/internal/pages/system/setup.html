@@ -1,35 +1,40 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('First-Time Setup')}"></head>
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>First-time setup | ERRS</title>
+  <link rel="stylesheet" th:href="@{/css/errs-auth.css}"/>
+</head>
 <body>
-<div class="a2k-desktop">
-  <div style="display:flex; justify-content:center; padding:60px 0;">
-    <div class="a2k-window" style="min-width:420px;">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('First-Time Setup')}"></div>
-      <div class="a2k-plain">
-        <p>Create the first user account for this shop. This screen is
-           available only until an account with credentials exists.</p>
-        <p th:if="${param.error}" style="color:#c0392b;">
-          Passwords did not match.</p>
-        <form method="post" th:action="@{/setup}" class="a2k-fieldrow">
-          <label class="a2k-label">User name</label>
-          <input class="a2k-input" name="username" autofocus="autofocus"/>
-          <label class="a2k-label">Password</label>
-          <input class="a2k-input" type="password" name="password"/>
-          <label class="a2k-label">Confirm password</label>
-          <input class="a2k-input" type="password" name="confirm"/>
-          <label class="a2k-label">Employee (optional)</label>
-          <select class="a2k-select" name="employeeId">
-            <option value="">(none)</option>
-            <option th:each="e : ${employees}" th:value="${e.id}"
-                    th:text="${e.name}"></option>
-          </select>
-          <span></span>
-          <button class="a2k-btn" type="submit">Create account</button>
-        </form>
-      </div>
+<main class="auth-shell">
+  <section class="auth-window" aria-labelledby="auth-title">
+    <header class="auth-header">
+      <div class="auth-brand">ERRS</div>
+      <div class="auth-tagline">Complete Shop Management System</div>
+    </header>
+    <div class="auth-content">
+      <h1 id="auth-title">First-time setup</h1>
+      <p class="auth-description">Create the first user account for this shop. Setup is available only while no active account has credentials.</p>
+      <p th:if="${param.error}" class="auth-message auth-error" role="alert">Passwords did not match.</p>
+      <form method="post" th:action="@{/setup}">
+        <label for="username">User name</label>
+        <input id="username" name="username" type="text" autocomplete="username"
+               autocapitalize="none" spellcheck="false" required autofocus/>
+        <label for="password">Password</label>
+        <input id="password" type="password" name="password" autocomplete="new-password" required/>
+        <label for="confirm">Confirm password</label>
+        <input id="confirm" type="password" name="confirm" autocomplete="new-password" required/>
+        <label for="employeeId">Employee (optional)</label>
+        <select id="employeeId" name="employeeId">
+          <option value="">(none)</option>
+          <option th:each="e : ${employees}" th:value="${e.id}" th:text="${e.name}"></option>
+        </select>
+        <button class="auth-primary" type="submit">Create account</button>
+      </form>
+      <p class="auth-footer"><a th:href="@{/login}">Back to sign in</a></p>
     </div>
-  </div>
-</div>
+  </section>
+</main>
 </body>
 </html>

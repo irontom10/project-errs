@@ -1,6 +1,9 @@
 package net.errs.common.web;
 
 import jakarta.servlet.http.HttpSession;
+import net.errs.common.security.DbUserDetailsService.AuthUser;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavRegistry;
 import java.util.List;
@@ -34,12 +37,18 @@ public class HomeController {
         model.addAttribute("menus", nav.all());
         model.addAttribute("fileItems", FILE_ITEMS);
         model.addAttribute("shopName", shop.shopName());
-        model.addAttribute("userId",
-                session.getAttribute("errs.user") == null
-                        ? "dev" : String.valueOf(session.getAttribute(
-                                "errs.user")));
+        model.addAttribute("userId", displayUser());
         model.addAttribute("shopPhone", shop.phone());
         return "internal/pages/home/mainmenu";
+    }
+
+    private String displayUser() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated()
+                && auth.getPrincipal() instanceof AuthUser user) {
+            return Long.toString(user.userId());
+        }
+        return "dev";
     }
 
     @GetMapping("/about")
@@ -48,7 +57,7 @@ public class HomeController {
         model.addAttribute("menus", nav.all());
         model.addAttribute("fileItems", FILE_ITEMS);
         model.addAttribute("shopName", shop.shopName());
-        model.addAttribute("userId", "dev");
+        model.addAttribute("userId", displayUser());
         model.addAttribute("shopPhone", shop.phone());
         return "internal/pages/home/about";
     }

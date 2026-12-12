@@ -1,0 +1,29 @@
+/* Standalone authentication screens: no menu or legacy fixed-size form grids. */
+@font-face {
+  font-family:ERRS Mono;
+  src:url('../fonts/jetbrains/JetBrainsMonoNerdFontMono-Regular.ttf') format('truetype');
+  font-display:swap;
+}
+* { box-sizing:border-box; }
+html { color-scheme:dark; background:#1f2937; }
+body { margin:0; color:#e5e7eb; background:#1f2937; font:14px/1.5 ERRS Mono,monospace; }
+.auth-shell { min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:24px 16px; }
+.auth-window { width:100%; max-width:440px; min-width:0; background:#263244; border:1px solid #64748b; }
+.auth-header { background:#000080; color:#ffd700; border-bottom:2px solid #ffd700; padding:20px; }
+.auth-brand { font-size:28px; font-weight:bold; letter-spacing:2px; }
+.auth-tagline { font-size:12px; }
+.auth-content { padding:24px; overflow-wrap:anywhere; }
+h1 { font-size:20px; color:#ffd700; margin:0 0 20px; }
+form { display:flex; flex-direction:column; gap:8px; }
+label { color:#e5e7eb; font-weight:bold; }
+input, select, button { font:inherit; width:100%; min-width:0; min-height:44px; border:1px solid #64748b; border-radius:0; padding:10px 12px; }
+input, select { background:#111827; color:#e5e7eb; font-size:16px; margin-bottom:8px; }
+button.auth-primary { border-color:#ffd700; color:#ffd700; background:#000080; font-weight:bold; cursor:pointer; margin-top:8px; }
+button.auth-primary:hover { background:#ffd700; color:#111827; }
+:focus-visible { outline:2px solid #ffd700; outline-offset:2px; }
+.auth-message { padding:10px; border:1px solid #64748b; background:#1f2937; color:#e5e7eb; margin:0 0 16px; }
+.auth-error { color:#fecaca; border-color:#f87171; background:#451a22; }
+.auth-description { margin:0 0 16px; color:#cbd5e1; }
+.auth-footer { margin:20px 0 0; text-align:center; }
+a { color:#ffd700; }
+@media (max-width:380px) { .auth-shell { padding:12px; } .auth-content,.auth-header { padding:16px; } }

@@ -115,9 +115,12 @@ deployments run one instance per shop.
 - **`dev`** (default): everything permitted, CSRF disabled. LOCAL USE ONLY.
 - **`app`** (any other profile, e.g. `SPRING_PROFILES_ACTIVE=app`):
   `AppSecurityConfig` — form login at `/login` (rendered by
-  `LoginController`), all requests authenticated except `/`, `/login`,
+  `LoginController`), all requests authenticated except `/login`,
   `/setup`, `/public/**`, `/error`, static resources. Logout via
-  `GET /logout` (the File → Exit menu item).
+  `GET /logout` (the File → Exit menu item). The main menu `/` now also
+  requires authentication. Successful login resumes the saved protected
+  request when present, otherwise opens `/`. Login and setup use a shared
+  responsive ERRS authentication stylesheet without menu or HTMX scripts.
 
 Authentication is database-backed (`DbUserDetailsService` + `shop_users`),
 replacing the former Boot in-memory user. Legacy parity and model:
