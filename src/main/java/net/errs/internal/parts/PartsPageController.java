@@ -54,6 +54,9 @@ public class PartsPageController {
         model.addAttribute("pagination", result);
         model.addAttribute("groups", groups.list(""));
         model.addAttribute("levels", parts.priceLevels());
+        var columns = parts.searchColumns();
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort", net.errs.common.web.ListGrid.sort(form, columns, "partNumber"));
         model.addAttribute("form", form);
         model.addAttribute("beginsWith", beginsWith);
         // WO context (legacy Find Part from the WO parts window):

@@ -32,113 +32,30 @@
 
       <form method="get" th:action="@{/parts}" id="parts-search-form">
         <input type="hidden" name="wo" th:if="${wo != null}" th:value="${wo}"/>
-        <input type="hidden" name="q" th:if="${form['q'] != null}" th:value="${form['q']}"/>
-        <input type="hidden" name="size" th:value="${pagination.size}"/>
-        <!-- heading band: blue "Part Search" + Tire Estimate / Search -->
-        <div style="display:flex; align-items:center; padding:4px 8px;
-                    background:var(--a2k-body);">
-          <span class="a2k-heading-blue" style="font-size:15px;">
-            Part Search</span>
-          <span style="margin-left:auto; display:flex; gap:6px;">
-            <button type="button" class="a2k-btn" disabled
-                    title="tire estimate window not implemented in ERRS
-                    (kb/13 delta)">Tire Estimate</button>
-            <button class="a2k-btn" type="submit">Search</button>
-          </span>
-        </div>
-
-        <!-- legacy two-column search field grid -->
-        <table class="part-search-fields">
-          <tr>
-            <td style="width:50%; padding:3px 8px;">
-              <label class="a2k-label">Part Number</label>
-              <input class="a2k-input part-number-search"
-                     name="partNumber" th:value="${form['partNumber']}"/>
-            </td>
-            <td style="padding:3px 8px;">
-              <label class="a2k-label">
-                <input type="checkbox" name="beginsWith" value="on"
-                       th:checked="${beginsWith}"/> Begins with</label>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:3px 8px;">
-              <label class="a2k-label">Alternate Part Number</label>
-              <input class="a2k-input" name="alternateNumber"
-                     th:value="${form['alternateNumber']}"/>
-            </td>
-            <td style="padding:3px 8px;">
-              <label class="a2k-label">Part SKU Number</label>
-              <input class="a2k-input" name="partSku"
-                     th:value="${form['partSku']}"/>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:3px 8px;">
-              <label class="a2k-label">Part Description</label>
-              <input class="a2k-input" name="description"
-                     th:value="${form['description']}"/>
-            </td>
-            <td style="padding:3px 8px;">
-              <label class="a2k-label">Alternate Part SKU Number</label>
-              <input class="a2k-input" name="alternateSku"
-                     th:value="${form['alternateSku']}"/>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:3px 8px;">
-              <label class="a2k-label">Tire Size</label>
-              <input class="a2k-input" name="tireSize"
-                     th:value="${form['tireSize']}"/>
-            </td>
-            <td style="padding:3px 8px;">
-              <label class="a2k-label">Part Group</label>
-              <select class="a2k-select" name="groupId"
-                      style="width:160px;">
-                <option value="">(all)</option>
-                <option th:each="g : ${groups}" th:value="${g.groupId}"
-                        th:text="${g.description}"
-                        th:selected="${g.groupId == form['groupId']}">grp</option>
-              </select>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:3px 8px;">
-              <label class="a2k-label">Year</label>
-              <input class="a2k-input" style="width:50px" disabled
-                     title="part fitment year has no ERRS schema source
-                     (kb/13 delta)"/>
-              <label class="a2k-label">Make</label>
-              <select class="a2k-select" style="width:90px" disabled
-                      title="part fitment make has no ERRS schema source
-                      (kb/13 delta)">
-                <option></option>
-              </select>
-            </td>
-            <td style="padding:3px 8px;">
-              <label class="a2k-label">Model</label>
-              <select class="a2k-select" style="width:160px" disabled
-                      title="part fitment model has no ERRS schema source
-                      (kb/13 delta)">
-                <option></option>
-              </select>
-            </td>
-          </tr>
-        </table>
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('parts-search-form',${pagination},${sort},${wo != null ? '/parts?wo=' + wo : '/parts'})}"></div>
+        <details class="errs-list-advanced">
+          <summary>Additional part filters</summary>
+          <div class="errs-list-controls">
+            <label>General search <input class="a2k-input" name="q" th:value="${form['q']}"/></label>
+            <label>Part number <input class="a2k-input" name="partNumber" th:value="${form['partNumber']}"/></label>
+            <label><input type="checkbox" name="beginsWith" value="on" th:checked="${beginsWith}"/> Begins with</label>
+            <label>Alternate number <input class="a2k-input" name="alternateNumber" th:value="${form['alternateNumber']}"/></label>
+            <label>SKU <input class="a2k-input" name="partSku" th:value="${form['partSku']}"/></label>
+            <label>Alternate SKU <input class="a2k-input" name="alternateSku" th:value="${form['alternateSku']}"/></label>
+            <label>Legacy description <input class="a2k-input" name="description" th:value="${form['description']}"/></label>
+            <label>Tire size <input class="a2k-input" name="tireSize" th:value="${form['tireSize']}"/></label>
+            <label>Group <select class="a2k-select" name="groupId"><option value="">All</option>
+              <option th:each="g : ${groups}" th:value="${g.groupId}" th:text="${g.description}"
+                      th:selected="${g.groupId == form['groupId']}"></option></select></label>
+          </div>
+        </details>
       </form>
       <div class="part-search-results">
         <!-- legacy result datasheet: yellow cells, black gridlines,
              white-on-blue selection (vm/shots/partadded.png) -->
         <div class="a2k-gridwrap part-results-grid" tabindex="0" role="region" aria-label="Part search results">
-          <table class="a2k-grid" id="ps-grid">
-            <thead>
-              <tr>
-                <th>Part ID</th><th>Part Description</th><th>Group</th>
-                <th>Vendor</th><th>RetailPrice</th><th>CoreAveCc</th>
-                <th>CoreDep</th><th>FET</th>
-                <th th:if="${wo != null}">WO action</th>
-              </tr>
-            </thead>
+          <table class="a2k-grid errs-list-grid" id="ps-grid">
+            <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'parts-search-form',${form},${wo != null})}"></thead>
             <tbody>
               <tr th:each="r : ${rows}" th:data-id="${r.partId}"
                   th:data-num="${r.partNumber}"
@@ -159,18 +76,18 @@
                   th:data-tire="${r.tireSize}"
                   th:data-onhand="${r.onHand}"
                   th:data-onorder="${r.onOrder}"
-                  th:data-min="${r.minQty}">
-                <td class="num" th:text="${r.partNumber}">p#</td>
-                <td th:text="${r.description}">desc</td>
-                <td th:text="${r.group}">grp</td>
-                <td th:text="${r.vendor}">ven</td>
-                <td class="num"
-                    th:text="'$' + ${#numbers.formatDecimal(r.retailA, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-                <td class="num"></td>
-                <td class="num"
-                    th:text="'$' + ${#numbers.formatDecimal(r.coreDep, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-                <td class="num"
-                    th:text="'$' + ${#numbers.formatDecimal(r.fet, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+                  th:data-min="${r.minQty}" th:data-location="${r.location}">
+                <td class="num" th:text="${r.partNumber}"></td>
+                <td th:text="${r.vendor}"></td>
+                <td th:text="${r.description}"></td>
+                <td th:text="${r.group}"></td>
+                <td th:text="${r.location}"></td>
+                <td class="num" th:text="${r.onHand}"></td>
+                <td class="num" th:text="${r.onOrder}"></td>
+                <td class="num" th:text="${r.unitCost}"></td>
+                <td class="num" th:text="${r.retailA}"></td>
+                <td class="num" th:text="${r.coreDep}"></td>
+                <td class="num" th:text="${r.fet}"></td>
                 <td th:if="${wo != null}">
                   <form method="post"
                         th:action="@{/workorders/{id}/parts(id=${wo})}">
@@ -189,20 +106,13 @@
                 </td>
               </tr>
               <tr th:if="${#lists.isEmpty(rows)}">
-                <td th:colspan="${wo != null ? 9 : 8}" class="a2k-center">No parts match.</td>
+                <td th:colspan="${#lists.size(columns) + (wo != null ? 1 : 0)}" class="a2k-center">No parts match.</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <nav class="errs-record-pager" aria-label="Part search pages">
-          <span th:text="${#lists.size(rows)} + ' shown / ' + ${pagination.total} + ' matching parts'"></span>
-          <span th:text="'Page ' + ${pagination.page} + ' of ' + ${pagination.pages() == 0 ? 1 : pagination.pages()}"></span>
-          <button class="a2k-btn" type="submit" form="parts-search-form" name="page"
-                  th:if="${pagination.page > 1}" th:value="${pagination.page - 1}">Previous</button>
-          <button class="a2k-btn" type="submit" form="parts-search-form" name="page"
-                  th:if="${pagination.page < pagination.pages()}" th:value="${pagination.page + 1}">Next</button>
-        </nav>
+        <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('parts-search-form',${pagination},${#lists.size(rows)})}"></nav>
 
         <!-- legacy detail panel: filled from the selected row -->
         <div class="part-selected-detail">
@@ -256,8 +166,7 @@
             <label class="a2k-label">Retail Price D</label>
             <input class="a2k-input money" id="pd-retaild" readonly/>
             <label class="a2k-label">Location</label>
-            <input class="a2k-input" id="pd-location" readonly
-                   title="no ERRS schema source (kb/13 delta)"/>
+            <input class="a2k-input" id="pd-location" readonly/>
             <label class="a2k-label">Best Quantity</label>
             <input class="a2k-input" id="pd-best" readonly
                    title="no ERRS schema source (kb/13 delta)"/>
@@ -302,6 +211,7 @@
     document.getElementById('pd-onorder').value = d.onorder || '';
     document.getElementById('pd-onhand').value = d.onhand || '';
     document.getElementById('pd-min').value = d.min || '';
+    document.getElementById('pd-location').value = d.location || '';
   }
   var grid = document.getElementById('ps-grid');
   if (grid) grid.addEventListener('click', function (ev) {

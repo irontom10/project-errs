@@ -228,6 +228,24 @@ class EnginePartsTest {
         org.junit.jupiter.api.Assertions.assertFalse(last.items().get(0).taxable());
     }
 
+    @Test
+    void catalogColumnFiltersAndSortApplyBeforePagination() throws Exception {
+        String prefix = "GRID-" + random8();
+        long a = parts.create(new PartService.PartRequest(prefix + "-1","Zulu",null,true,null,null,Map.of("A",new BigDecimal("30"))));
+        long b = parts.create(new PartService.PartRequest(prefix + "-2","Alpha",null,true,null,null,Map.of("A",new BigDecimal("20"))));
+        long c = parts.create(new PartService.PartRequest(prefix + "-3","Beta",null,true,null,null,Map.of("A",new BigDecimal("10"))));
+        var form = Map.of("f_partNumber",prefix,"f_retailAMin","15","sort","retailA:asc");
+        var first = parts.searchPage(form,false,1,1);
+        var second = parts.searchPage(form,false,2,1);
+        org.junit.jupiter.api.Assertions.assertEquals(2,first.total());
+        org.junit.jupiter.api.Assertions.assertEquals(b,first.items().get(0).partId());
+        org.junit.jupiter.api.Assertions.assertEquals(a,second.items().get(0).partId());
+        var filtered = parts.searchPage(Map.of("f_partNumber",prefix,"f_description","Beta"),false,1,10);
+        org.junit.jupiter.api.Assertions.assertEquals(c,filtered.items().get(0).partId());
+        org.junit.jupiter.api.Assertions.assertThrows(ErrsException.Validation.class,
+                () -> parts.searchPage(Map.of("sort","p.part_id;DROP TABLE parts:asc"),false,1,10));
+    }
+
     private static String random8() {
         return java.util.UUID.randomUUID().toString().substring(0, 8);
     }

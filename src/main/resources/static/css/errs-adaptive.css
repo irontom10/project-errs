@@ -143,3 +143,21 @@ html[data-errs-theme="native"] .system-tabs a.active { color:#ffd700; border-col
 .system-settings-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .system-settings-heading h1 { margin:0; font:inherit; min-width:0; }
 .system-settings-heading .a2k-toolbtn { flex:0 0 auto; padding:4px 14px; text-decoration:none; }
+
+/* Shared server-side list grid: compact column-aligned filters, no nested forms. */
+.errs-list-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px; }
+.errs-list-controls label { display:flex; align-items:center; gap:6px; }
+.errs-list-controls label:last-child { margin-left:auto; }
+.errs-list-advanced { padding:4px 8px; }
+.errs-list-advanced summary { cursor:pointer; }
+.errs-list-grid { width:100%; min-width:1100px; }
+.errs-list-grid thead { position:sticky; top:0; z-index:2; }
+.errs-list-grid th { padding:4px; white-space:normal; }
+.errs-grid-sort { display:flex; justify-content:space-between; align-items:center; gap:4px; width:100%; border:0; background:transparent; color:inherit; font:inherit; font-weight:bold; cursor:pointer; text-align:left; }
+.errs-grid-filters input { width:100%; box-sizing:border-box; min-width:0; font:inherit; }
+.errs-grid-filters th { min-width:112px; }
+.errs-grid-range { display:flex; flex-direction:column; gap:3px; }
+.errs-list-pager { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:5px; }
+.errs-list-pager button[aria-current="page"] { font-weight:bold; outline:1px solid currentColor; }
+html[data-errs-theme="native"] .errs-list-grid th { background:#374151; color:#ffd700; }
+html[data-errs-theme="native"] .errs-grid-filters input { background:#111827; color:#ffd700; border:1px solid #64748b; }
