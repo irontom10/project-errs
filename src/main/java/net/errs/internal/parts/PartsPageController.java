@@ -100,13 +100,16 @@ public class PartsPageController {
     }
 
     @GetMapping("/parts/{id}")
-    public String detail(@PathVariable long id, Model model) {
+    public String detail(@PathVariable long id,
+                         @RequestParam(defaultValue = "") String componentSearch,
+                         Model model) {
         shell(model);
         model.addAttribute("part", parts.get(id));
         model.addAttribute("usageLines", usage.forPart(id));
         model.addAttribute("levels", parts.priceLevels());
         model.addAttribute("vendors", parts.vendorOptions());
-        model.addAttribute("partOptions", parts.partOptions());
+        model.addAttribute("componentSearch", componentSearch.trim());
+        model.addAttribute("partOptions", parts.componentOptions(id, componentSearch.trim()));
         return "internal/pages/parts/detail";
     }
 
@@ -172,14 +175,14 @@ public class PartsPageController {
                                   @RequestParam long componentPartId,
                                   @RequestParam String quantity) {
         parts.addKitComponent(id, componentPartId, dec(quantity));
-        return "redirect:/parts/" + id;
+        return "redirect:/parts/" + id + "#kit-components";
     }
 
     @PostMapping("/parts/{id}/kit-components/remove")
     public String removeKitComponent(@PathVariable long id,
                                      @RequestParam long componentPartId) {
         parts.removeKitComponent(id, componentPartId);
-        return "redirect:/parts/" + id;
+        return "redirect:/parts/" + id + "#kit-components";
     }
 
     @PostMapping("/parts/{id}/prices")

@@ -929,6 +929,20 @@ public class PartService {
                 pattern, pattern, query));
     }
 
+    public List<PartOption> componentOptions(long kitId, String query) {
+        String sql = "SELECT part_id, part_number, description FROM parts WHERE part_id <> ?";
+        if (query.isEmpty()) {
+            return db.inTx(conn -> EngineDb.queryList(conn, sql + " ORDER BY part_number, part_id LIMIT 100",
+                    rs -> new PartOption(rs.getLong(1), rs.getString(2), rs.getString(3)), kitId));
+        }
+        String pattern = "%" + query + "%";
+        return db.inTx(conn -> EngineDb.queryList(conn, sql
+                + " AND (part_number LIKE ? OR description LIKE ?)"
+                + " ORDER BY CASE WHEN part_number = ? THEN 0 ELSE 1 END, part_number, part_id LIMIT 100",
+                rs -> new PartOption(rs.getLong(1), rs.getString(2), rs.getString(3)),
+                kitId, pattern, pattern, query));
+    }
+
     public List<PartOption> partOptions() {
         return db.inTx(conn -> EngineDb.queryList(conn,
                 "SELECT part_id, part_number, description FROM parts"

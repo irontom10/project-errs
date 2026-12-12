@@ -155,7 +155,7 @@
         <span></span><span></span>
       </form>
 
-      <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Kit Components</div>
+      <div class="a2k-maroon-band a2k-h1" id="kit-components" style="margin:8px 0 0 0;">Kit Components</div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
           <thead><tr><th>Component #</th><th>Description</th><th>Qty</th><th>Remove</th></tr></thead>
@@ -179,15 +179,25 @@
           </tbody>
         </table>
       </div>
+      <form method="get" th:action="@{/parts/{id}#kit-components(id=${part.partId})}"
+            class="a2k-toolbar">
+        <label>Part number or description
+          <input class="a2k-input" type="search" name="componentSearch" th:value="${componentSearch}"/>
+        </label>
+        <button type="submit" class="a2k-btn">Find components</button>
+        <span th:if="${#lists.size(partOptions) == 100}">Showing the first 100 matches.</span>
+        <span th:if="${#lists.isEmpty(partOptions)}">No matching components.</span>
+      </form>
       <form method="post" th:action="@{'/parts/' + ${part.partId} + '/kit-components'}"
             class="a2k-fieldrow" style="padding:4px 6px;">
         <span class="a2k-label">Component</span>
         <select class="a2k-input" name="componentPartId" required>
+          <option value="">Select a component</option>
           <option th:each="po : ${partOptions}" th:value="${po.partId}"
                   th:text="${po.partNumber + ' - ' + po.description}">p</option>
         </select>
         <span class="a2k-label">Qty</span>
-        <input class="a2k-input" name="quantity" value="1" required/>
+        <input class="a2k-input" name="quantity" type="number" min="0.0001" step="0.0001" value="1" required/>
         <span></span>
         <button class="a2k-toolbtn" type="submit">Add</button>
         <span></span><span></span>
