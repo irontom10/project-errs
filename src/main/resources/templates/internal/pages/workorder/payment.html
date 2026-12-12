@@ -4,7 +4,8 @@
 <body>
 <div class="a2k-desktop">
   <div style="padding:8px;">
-    <div class="a2k-window">
+    <div class="a2k-window"
+         th:with="payable=${invoice != null and (invoice.status == 'issued' or invoice.status == 'paid') and invoice.balance gt 0}">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Payments')}"></div>
 
       <!-- legacy frmPayments toolbar (vm/shots/pay1.png):
@@ -16,7 +17,7 @@
           <span class="cap">Close</span>
         </a>
         <span style="margin-left:auto;"></span>
-        <button class="a2k-tbbtn" type="submit" form="pay-form"
+        <button th:if="${payable}" class="a2k-tbbtn" type="submit" form="pay-form"
                 title="record the payment against the WO invoice">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#e8c33d" stroke="#888"/><path d="M7 12 L11 16 L17 8" stroke="#222" stroke-width="2" fill="none"/></svg>
           <span class="cap">Update</span>
@@ -27,9 +28,13 @@
            style="padding:10px;">
         No invoice on this work order — nothing to pay.
       </div>
+      <div th:if="${invoice != null and !payable}" class="a2k-plain" style="padding:10px;">
+        <span th:text="${invoice.balance le 0 ? 'No outstanding balance.' : 'This invoice is not payable.'}"></span>
+        Invoice status: <span th:text="${invoice.status}"></span>
+      </div>
       <form id="pay-form" method="post"
             th:action="@{/workorders/{id}/payment(id=${woId})}"
-            th:if="${invoice != null}" class="a2k-plain"
+            th:if="${payable}" class="a2k-plain"
             style="padding:10px; display:flex; gap:24px;">
         <div style="flex:1;">
           <div class="a2k-fieldrow"
@@ -38,8 +43,8 @@
             <input class="a2k-input" readonly th:value="${woNumber}"/>
             <label class="a2k-label">Payment Date</label>
             <input class="a2k-input" type="date" name="paymentDate"/>
-            <label class="a2k-label">Check Number</label>
-            <input class="a2k-input" name="checkNumber"/>
+            <label class="a2k-label" for="payment-ref">Check / reference</label>
+            <input class="a2k-input" id="payment-ref" name="checkNumber" required pattern=".*\S.*"/>
             <label class="a2k-label">Cardholder Name</label>
             <input class="a2k-input" disabled
                    title="card fields have no ERRS column (kb/13 delta)"/>
@@ -54,11 +59,10 @@
         <div style="flex:1;">
           <div class="a2k-fieldrow"
                style="grid-template-columns:110px 110px 1fr;">
-            <label class="a2k-label">Payment1:</label>
-            <input class="a2k-input num" name="payment1"
-                   th:value="'$' + ${#numbers.formatDecimal(
-                      invoice.balance, 1, 'COMMA', 2, 'POINT')}"
-                   title="payment amount (defaults to balance)"/>
+            <label class="a2k-label" for="payment-amount">Payment ($)</label>
+            <input class="a2k-input num" id="payment-amount" name="payment1"
+                   type="number" required min="0.01" step="0.01"
+                   th:value="${invoice.balance}" th:max="${invoice.balance}"/>
             <select class="a2k-select" name="payment1Method"
                     title="Chk/Acct #">
               <option>Check</option>
@@ -73,19 +77,13 @@
           </div>
           <table class="a2k-totals" style="margin-top:10px;">
             <tr>
-              <td>Payment Amount</td>
-              <td style="background:#ffff00;"
-                  th:text="'$' + ${#numbers.formatDecimal(
-                       invoice.balance, 1, 'COMMA', 2, 'POINT')}">0.00</td>
-            </tr>
-            <tr>
-              <td>Total Due</td>
+              <td>Invoice total</td>
               <td style="background:#00ff00;"
                   th:text="'$' + ${#numbers.formatDecimal(
                        invoice.total, 1, 'COMMA', 2, 'POINT')}">0.00</td>
             </tr>
             <tr>
-              <td>Balance</td>
+              <td>Current balance</td>
               <td style="background:#0000ff; color:#ffff00;"
                   th:text="'$' + ${#numbers.formatDecimal(
                        invoice.balance, 1, 'COMMA', 2, 'POINT')}">0.00</td>
