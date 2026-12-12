@@ -60,7 +60,8 @@ public class WoAllOpenReport extends WoReportSupport implements ReportFamily {
         String fromWhere = woJoins() + "\n"
                 + "WHERE w.shop_id = ?\n"
                 + "  AND w.deleted_at IS NULL\n"
-                + "  AND w.status IN ('open', 'in_progress', 'waiting')";
+                + "  AND w.status IN ('open', 'in_progress', 'waiting')"
+                + " AND w.work_order_number NOT LIKE '%OC%'";
         fromWhere += dateTimeRange("w.received_at", params, args);
         fromWhere += filterEqId("customerId", "w.customer_id", params, args);
         fromWhere += filterEqId("writerId", "w.assigned_employee_id",

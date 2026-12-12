@@ -177,6 +177,27 @@ public final class EstimateService {
         });
     }
 
+    /** Delete only an unconverted, editable estimate; no ledger or inventory effects. */
+    public void deleteOpen(long estimateId) {
+        db.inTx(conn -> {
+            requireDraft(conn,estimateId);
+            Long linked = EngineDb.querySingle(conn,"SELECT COUNT(*) FROM work_orders WHERE estimate_id=?",
+                    rs->rs.getLong(1),estimateId);
+            if (linked != null && linked > 0) throw new ErrsException.State("Estimate has a linked work order");
+            String number = EngineDb.querySingle(conn,"SELECT estimate_number FROM estimates WHERE estimate_id=? AND shop_id=?",
+                    rs->rs.getString(1),estimateId,shopId);
+            var pricing=new net.errs.engine.pricing.PricingService(db,shopId);
+            if (pricing.installed()) EngineDb.exec(conn,
+                    "DELETE d FROM pricing_decisions d JOIN estimate_lines l ON l.estimate_line_id=d.line_id"
+                    + " WHERE d.shop_id=? AND d.line_kind='estimate' AND l.estimate_id=?",shopId,estimateId);
+            EngineDb.exec(conn,"DELETE FROM estimate_lines WHERE estimate_id=?",estimateId);
+            EngineDb.exec(conn,"DELETE FROM estimates WHERE estimate_id=? AND shop_id=?",estimateId,shopId);
+            EngineDb.exec(conn,"INSERT INTO audit_events (entity_type,entity_id,action,origin,after_data)"
+                    + " VALUES ('estimate',?,'delete','errs',JSON_OBJECT('number',?))",estimateId,number);
+            return null;
+        });
+    }
+
     private void requireDraft(java.sql.Connection conn, long estimateId) {
         try {
             var est = EngineDb.queryRow(conn,

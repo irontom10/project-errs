@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('New Work Order')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: head(${title})}"></head>
 <body>
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
@@ -23,7 +23,7 @@
             <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="8" r="4" fill="#fff" stroke="#888"/><path d="M4 20 q8 -10 16 0 Z" fill="#fff" stroke="#888"/></svg>
             <span class="cap">Continue</span>
           </button>
-          <a class="a2k-tbbtn" href="/workorders">
+          <a class="a2k-tbbtn" th:href="${counter} ? @{/workorders(tab='counter')} : @{/workorders}">
             <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="3" width="16" height="18" fill="#fff" stroke="#888"/><path d="M9 12 H17 M14 8 L18 12 L14 16" stroke="#cc0000" stroke-width="2" fill="none"/></svg>
             <span class="cap">Cancel</span>
           </a>
@@ -34,13 +34,14 @@
         <div style="display:flex; justify-content:space-between;
                     align-items:center; margin:2px 0 6px;">
           <div class="a2k-heading-blue" style="font-size:15px;">
-            Find Customer for New Work Order
+            <span th:text="${counter ? 'Find Customer for New Counter Sale' : 'Find Customer for New Work Order'}"></span>
           </div>
           <button class="a2k-btn" type="submit" form="cs-form">Search</button>
         </div>
         <form method="get" action="/workorders/new" id="cs-form"
               class="a2k-fieldrow"
               style="grid-template-columns:110px 240px 110px 240px;">
+          <input type="hidden" name="ticket" th:if="${counter}" value="counter"/>
           <label class="a2k-label">Last Name</label>
           <input class="a2k-input" name="lastName" th:value="${lastName}"/>
           <label class="a2k-label">Phone Number</label>
@@ -98,16 +99,21 @@
           if (go) go.addEventListener('click', function () {
             var r = document.querySelector(
               '.a2k-grid tbody tr.sel');
-            if (r) location.href = '/workorders/new?customerId='
-              + r.getAttribute('data-customer');
+            if (r) {
+              var u = new URL('/workorders/new',location.href);
+              u.searchParams.set('customerId',r.getAttribute('data-customer'));
+              if (document.querySelector('#cs-form input[name=ticket]')) u.searchParams.set('ticket','counter');
+              location.href=u.href;
+            }
           });
         })();
       </script>
 
       <div th:if="${customerId != null}">
-        <div class="a2k-maroon-band">New Work Order</div>
+        <div class="a2k-maroon-band" th:text="${title}"></div>
         <div class="a2k-plain">
-          <form method="post" action="/workorders">
+          <form method="post" th:action="@{/workorders}">
+            <input type="hidden" name="ticket" th:if="${counter}" value="counter"/>
             <input type="hidden" name="customerId" th:value="${customerId}"/>
             <!-- legacy Select Vehicle dialog (vm/shots/wodetail2.png):
                  maroon toolbar Add Vehicle + Odometer box and the
@@ -129,7 +135,7 @@
               <table class="a2k-grid" id="veh-grid">
                 <thead>
                   <tr><th>Vehicles</th><th>License</th><th>Vin</th>
-                    <th>Vehicle Tag ID</th></tr>
+                    <th>Unit</th></tr>
                 </thead>
                 <tbody>
                   <tr th:each="v : ${vehicles}" th:data-asset="${v.id}">
@@ -137,7 +143,7 @@
                                  + ${v.model}">v</td>
                     <td th:text="${v.license}">l</td>
                     <td th:text="${v.vin}">v</td>
-                    <td th:text="${v.id}">id</td>
+                    <td th:text="${v.unit}"></td>
                   </tr>
                   <tr th:if="${#lists.isEmpty(vehicles)}">
                     <td colspan="4" class="a2k-center">No vehicles on
@@ -167,7 +173,7 @@
             <label class="a2k-label">Complaint</label>
             <textarea class="a2k-textarea wide" name="complaint"></textarea>
             <span></span>
-            <button class="a2k-btn" type="submit">Create Work Order</button>
+            <button class="a2k-btn" type="submit" th:text="${counter ? 'Create Counter Sale' : 'Create Work Order'}"></button>
             </div>
           </form>
         </div>

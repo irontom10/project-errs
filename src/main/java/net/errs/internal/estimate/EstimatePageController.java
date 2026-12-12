@@ -49,11 +49,17 @@ public class EstimatePageController implements NavMenuContributor {
 
     @GetMapping("/estimates")
     public String list(@RequestParam(required = false) String q,
-                       Model model) {
-        model.addAttribute("rows", view.list(q, 200));
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("title", "Quick Estimates");
-        return "internal/pages/estimate/list";
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "50") int size,
+                       @RequestParam Map<String,String> form, Model model) {
+        net.errs.internal.workorder.OpenTickets.model(model,"estimates",q,form,view.tickets(q,page,size,form));
+        return "internal/pages/workorder/open-tickets";
+    }
+
+    @PostMapping("/estimates/{id}/delete")
+    public String delete(@PathVariable long id) {
+        engines.engine().estimates().deleteOpen(id);
+        return "redirect:/estimates";
     }
 
     @GetMapping("/estimates/new")

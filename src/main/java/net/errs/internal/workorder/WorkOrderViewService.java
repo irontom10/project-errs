@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.engine.EngineDb;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.ErrsException;
 import net.errs.engine.workorder.WoCalculator;
 import org.springframework.stereotype.Service;
@@ -75,6 +76,47 @@ public class WorkOrderViewService {
     public WoPage openPage(String q, int page, int size) {
         return listPage(q, " AND w.status IN ('open','in_progress','waiting')",
                 "", new Object[0], page, size);
+    }
+
+    /** Ticket lists deliberately omit totals: no per-row financial recalculation. */
+    public ListGrid.Page<OpenTickets.Row> tickets(String q, String tab, int page, int size,
+                                                  Map<String,String> form) {
+        boolean counter = "counter".equals(tab);
+        var columns=OpenTickets.columns(tab);
+        var filters=ListGrid.filters(form,columns);
+        var order=ListGrid.orderBy(columns,OpenTickets.sort(form,tab),"w.work_order_id DESC");
+        String like="%"+(q==null?"":q.trim())+"%";
+        String condition=counter
+                ? " AND w.work_order_number LIKE '%OC%' AND w.status IN ('completed','invoiced','closed')"
+                  + " AND EXISTS (SELECT 1 FROM invoices i WHERE i.work_order_id=w.work_order_id"
+                  + " AND i.shop_id=w.shop_id AND i.status <> 'void'"
+                  + " AND i.invoice_id=(SELECT MAX(i2.invoice_id) FROM invoices i2 WHERE i2.work_order_id=w.work_order_id"
+                  + " AND i2.shop_id=w.shop_id AND i2.status <> 'void')"
+                  + " AND i.total_amount > (SELECT COALESCE(SUM(pa.amount),0) FROM customer_payment_allocations pa WHERE pa.invoice_id=i.invoice_id))"
+                : " AND w.work_order_number NOT LIKE '%OC%' AND w.status IN ('open','in_progress','waiting')";
+        String from=" FROM work_orders w JOIN customers c ON c.customer_id=w.customer_id"
+                + " LEFT JOIN assets a ON a.asset_id=w.asset_id WHERE w.shop_id=? AND w.deleted_at IS NULL"
+                + condition + " AND (w.work_order_number LIKE ? OR " + OpenTickets.CUSTOMER + " LIKE ?"
+                + " OR " + OpenTickets.VEHICLE + " LIKE ?)" + filters.sql();
+        var args=new java.util.ArrayList<Object>(List.of(engines.engine().config().shopId(),like,like,like));
+        args.addAll(filters.args());
+        int limit=ListGrid.size(size);
+        return engines.engine().readTx(conn -> {
+            Long n=EngineDb.querySingle(conn,"SELECT COUNT(*)"+from,rs->rs.getLong(1),args.toArray());
+            long total=n==null?0:n;
+            int actual=ListGrid.page(page,total,limit);
+            var params=new java.util.ArrayList<>(args);params.add(limit);params.add((long)(actual-1)*limit);
+            var rows=EngineDb.queryList(conn,"SELECT w.work_order_id,w.customer_id,w.work_order_number,"
+                    + OpenTickets.CUSTOMER + "," + OpenTickets.COMPANY
+                    + ",COALESCE(DATE_FORMAT(w.received_at,'%c/%e/%Y'),''),COALESCE(a.model,''),w.status,"
+                    + OpenTickets.VEHICLE + "," + (counter?OpenTickets.PHONE:"''")
+                    + ",COALESCE(DATE_FORMAT(w.completed_at,'%c/%e/%Y'),'')"
+                    + from + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs->new OpenTickets.Row(rs.getLong(1),rs.getLong(2),rs.getString(3),
+                            rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),
+                            rs.getString(8),rs.getString(9),rs.getString(10),rs.getString(11)),params.toArray());
+            return new ListGrid.Page<>(rows,total,actual,limit);
+        });
     }
 
     public WoPage closedPage(String q, String from, String to,

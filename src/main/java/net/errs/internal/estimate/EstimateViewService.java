@@ -8,6 +8,8 @@ import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.common.engine.EngineHolder;
 import net.errs.engine.EngineDb;
+import net.errs.common.web.ListGrid;
+import net.errs.internal.workorder.OpenTickets;
 import net.errs.engine.ErrsException;
 import net.errs.engine.workorder.WoCalculator;
 import org.springframework.stereotype.Service;
@@ -54,6 +56,33 @@ public class EstimateViewService {
                 r.put("total", estimateTotal(conn, (Long) r.get("id")));
             }
             return rows;
+        });
+    }
+
+    public ListGrid.Page<OpenTickets.Row> tickets(String q,int page,int size,Map<String,String> form) {
+        var columns=OpenTickets.columns("estimates");
+        var filters=ListGrid.filters(form,columns);
+        var order=ListGrid.orderBy(columns,OpenTickets.sort(form,"estimates"),"e.estimate_id DESC");
+        String like="%"+(q==null?"":q.trim())+"%";
+        String from=" FROM estimates e JOIN customers c ON c.customer_id=e.customer_id"
+                + " LEFT JOIN assets a ON a.asset_id=e.asset_id WHERE e.shop_id=?"
+                + " AND e.status IN ('draft','sent') AND (e.estimate_number LIKE ? OR "
+                + OpenTickets.CUSTOMER + " LIKE ? OR COALESCE(a.model,'') LIKE ?)" + filters.sql();
+        var args=new java.util.ArrayList<Object>(List.of(engines.engine().config().shopId(),like,like,like));
+        args.addAll(filters.args());
+        int limit=ListGrid.size(size);
+        return engines.engine().readTx(conn->{
+            Long n=EngineDb.querySingle(conn,"SELECT COUNT(*)"+from,rs->rs.getLong(1),args.toArray());
+            long total=n==null?0:n;int actual=ListGrid.page(page,total,limit);
+            var params=new java.util.ArrayList<>(args);params.add(limit);params.add((long)(actual-1)*limit);
+            var rows=EngineDb.queryList(conn,"SELECT e.estimate_id,e.customer_id,e.estimate_number,"
+                    + OpenTickets.CUSTOMER + "," + OpenTickets.COMPANY
+                    + ",COALESCE(DATE_FORMAT(e.created_at,'%c/%e/%Y'),''),COALESCE(a.model,''),e.status,"
+                    + OpenTickets.VEHICLE + from + " ORDER BY "+order+" LIMIT ? OFFSET ?",
+                    rs->new OpenTickets.Row(rs.getLong(1),rs.getLong(2),rs.getString(3),
+                            rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7),
+                            rs.getString(8),rs.getString(9),"",""),params.toArray());
+            return new ListGrid.Page<>(rows,total,actual,limit);
         });
     }
 

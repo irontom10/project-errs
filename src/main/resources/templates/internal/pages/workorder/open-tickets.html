@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('All Open Tickets')}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;"><div class="a2k-window">
+    <header class="a2k-titlebar system-settings-heading"><h1>All Open Tickets</h1>
+      <a class="a2k-toolbtn" th:href="@{/workorders/splash}">Exit</a></header>
+    <div class="a2k-toolbar">
+      <button class="a2k-toolbtn" type="button" id="ticket-edit" disabled
+              th:text="${tab == 'estimates' ? 'Edit Estimate' : tab == 'counter' ? 'Edit Counter Sale' : 'Edit Work Order'}"></button>
+      <a class="a2k-toolbtn" th:href="${tab == 'estimates'} ? @{/estimates/new} : (${tab == 'counter'} ? @{/workorders/new(ticket='counter')} : @{/workorders/new})"
+         th:text="${tab == 'estimates' ? 'Add New Estimate' : tab == 'counter' ? 'Add New Counter Sale' : 'Add New Work Order'}"></a>
+      <form th:if="${tab == 'estimates'}" method="post" th:action="@{/estimates/0/delete}" id="ticket-delete-form">
+        <button type="submit" class="a2k-toolbtn" id="ticket-delete" disabled>Delete Estimate</button>
+      </form>
+      <button th:unless="${tab == 'estimates'}" type="button" class="a2k-toolbtn" id="ticket-find">Find Customer</button>
+      <button th:unless="${tab == 'estimates'}" type="button" class="a2k-toolbtn" id="ticket-customer" disabled>Customer Detail</button>
+      <a th:if="${tab == 'workorders'}" class="a2k-toolbtn" th:href="@{/reports/print/wo-all-open}">Print Open Work Orders</a>
+    </div>
+    <nav class="system-tabs" aria-label="Open ticket categories">
+      <a class="a2k-toolbtn" th:classappend="${tab == 'workorders'} ? ' active'" th:attr="aria-current=${tab == 'workorders' ? 'page' : null}" th:href="@{/workorders}">Open Work Orders</a>
+      <a class="a2k-toolbtn" th:classappend="${tab == 'estimates'} ? ' active'" th:attr="aria-current=${tab == 'estimates' ? 'page' : null}" th:href="@{/estimates}">Open Estimates</a>
+      <a class="a2k-toolbtn" th:classappend="${tab == 'counter'} ? ' active'" th:attr="aria-current=${tab == 'counter' ? 'page' : null}" th:href="@{/workorders(tab='counter')}">Unpaid Counter Sales</a>
+    </nav>
+    <form method="get" th:action="${tab == 'estimates'} ? @{/estimates} : @{/workorders}" id="tickets-search" data-live-list="true">
+      <input th:if="${tab == 'counter'}" type="hidden" name="tab" value="counter"/>
+      <div th:replace="~{internal/fragments/a2k/list-grid :: controls('tickets-search',${pagination},${sort},${tab == 'estimates' ? '/estimates' : tab == 'counter' ? '/workorders?tab=counter' : '/workorders'})}"></div>
+      <div class="errs-list-controls"><label>General search <input class="a2k-input" type="search" name="q" th:value="${q}"/></label></div>
+    </form>
+    <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region" aria-label="Open tickets">
+      <table class="a2k-grid errs-list-grid">
+        <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'tickets-search',${form},false)}"></thead>
+        <tbody id="errs-list-body">
+          <tr th:each="r : ${rows}" th:data-href="${tab == 'estimates'} ? @{/estimates/{id}(id=${r.id})} : @{/workorders/{id}(id=${r.id})}"
+              th:data-customer="@{/customers/{id}(id=${r.customerId})}"
+              th:data-delete="${tab == 'estimates'} ? @{/estimates/{id}/delete(id=${r.id})} : null">
+            <td><a class="a2k-link" th:href="${tab == 'estimates'} ? @{/estimates/{id}(id=${r.id})} : @{/workorders/{id}(id=${r.id})}" th:text="${r.number}"></a></td>
+            <td th:text="${r.customer}"></td><td th:text="${r.company}"></td>
+            <th:block th:if="${tab != 'counter'}">
+              <td th:text="${r.received}"></td><td th:text="${r.model}"></td>
+            </th:block>
+            <th:block th:if="${tab == 'workorders'}">
+              <td th:text="${r.status}"></td><td th:text="${r.vehicle}"></td>
+            </th:block>
+            <th:block th:if="${tab == 'counter'}">
+              <td th:text="${r.phone}"></td><td th:text="${r.completed}" title="Work-order completion date"></td>
+            </th:block>
+          </tr>
+          <tr th:if="${#lists.isEmpty(rows)}"><td th:colspan="${#lists.size(columns)}">No matching tickets.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('tickets-search',${pagination},${#lists.size(rows)})}"></nav>
+  </div></main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+<script th:src="@{/scripts/errs-open-tickets.js(v='1')}"></script>
+</body></html>

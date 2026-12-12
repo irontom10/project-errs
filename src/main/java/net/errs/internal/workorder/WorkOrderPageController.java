@@ -55,7 +55,7 @@ public class WorkOrderPageController implements NavMenuContributor {
                 new NavItem("Open Quick Estimates", "/estimates"),
                 new NavItem("View Appointments", "/appointments"),
                 new NavItem("Add Appointment", "/appointments"),
-                new NavItem("Over the Counter Sales", "/workorders/new")));
+                new NavItem("Over the Counter Sales", "/workorders?tab=counter")));
     }
 
     /** Legacy Work Orders/Estimates menu opens the module splash
@@ -76,16 +76,15 @@ public class WorkOrderPageController implements NavMenuContributor {
 
     @GetMapping("/workorders")
     public String open(@RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "workorders") String tab,
                        @RequestParam(defaultValue = "1") int page,
                        @RequestParam(defaultValue = "50") int size,
-                       Model model) {
-        model.addAttribute("mode", "open");
-        var result = view.openPage(q, page, size);
-        model.addAttribute("rows", result.items());
-        model.addAttribute("pagination", result);
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("title", "Open Workorders");
-        return "internal/pages/workorder/list";
+                       @RequestParam Map<String,String> form, Model model) {
+        if ("estimates".equals(tab)) return "redirect:/estimates";
+        if (!List.of("workorders","counter").contains(tab))
+            throw new ErrsException.Validation("Unknown ticket tab");
+        OpenTickets.model(model,tab,q,form,view.tickets(q,tab,page,size,form));
+        return "internal/pages/workorder/open-tickets";
     }
 
     @GetMapping("/workorders/closed")
@@ -112,7 +111,9 @@ public class WorkOrderPageController implements NavMenuContributor {
     public String wizard(@RequestParam Map<String, String> params,
                          Model model) {
         String customerId = params.get("customerId");
-        model.addAttribute("nextNumber", view.nextWoNumber());
+        boolean counter = "counter".equals(params.get("ticket"));
+        model.addAttribute("counter", counter);
+        model.addAttribute("nextNumber", (counter ? "OC" : "") + view.nextWoNumber());
         model.addAttribute("defaultTaxRate", net.errs.internal.system.ShopPreferences
                 .taxFraction(view.companyPreferences()));
         model.addAttribute("customers", view.customerSearch(params, 50));
@@ -130,7 +131,7 @@ public class WorkOrderPageController implements NavMenuContributor {
                     view.vehiclesOf(Long.parseLong(customerId)));
         }
         model.addAttribute("employees", view.employees());
-        model.addAttribute("title", "New Work Order");
+        model.addAttribute("title", counter ? "New Counter Sale" : "New Work Order");
         return "internal/pages/workorder/new";
     }
 
@@ -162,8 +163,12 @@ public class WorkOrderPageController implements NavMenuContributor {
                 return "internal/pages/workorder/mileconfirm";
             }
         }
+        boolean counter = "counter".equals(form.get("ticket"));
+        String number = form.getOrDefault("woNumber", (counter ? "OC" : "") + view.nextWoNumber());
+        if (counter && !number.toUpperCase(java.util.Locale.ROOT).contains("OC"))
+            throw new ErrsException.Validation("Counter sale number must contain OC");
         long id = engines.engine().workOrders().createWo(
-                form.getOrDefault("woNumber", view.nextWoNumber()),
+                number,
                 Long.parseLong(form.get("customerId")),
                 assetId,
                 form.get("employeeId") == null
