@@ -9,6 +9,7 @@
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer')}"></div>
       <div class="a2k-toolbar">
         <a class="a2k-toolbtn" th:href="@{/customers}">Customer List</a>
+        <a class="a2k-toolbtn" th:href="@{/customers/{id}/pricing(id=${customer.id})}">Pricing</a>
         <a class="a2k-toolbtn"
            th:href="@{/customers/{id}/vehicles(id=${customer.id})}">
           Vehicles</a>

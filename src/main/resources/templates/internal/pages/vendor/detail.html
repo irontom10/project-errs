@@ -21,6 +21,7 @@
         <span class="a2k-label">Open Balance:</span>
         <span class="a2k-heading-blue" th:text="${vendor.balance}">0.00</span>
         <a class="a2k-toolbtn" th:href="@{/vendors/{id}/edit(id=${vendor.id})}">Edit</a>
+        <a class="a2k-toolbtn" th:href="@{/system/pricing(scope='vendor',subject=${vendor.id})}">Vendor markup</a>
         <a class="a2k-toolbtn" th:href="@{/ap/new(vendorId=${vendor.id})}">Enter Bill</a>
         <a class="a2k-toolbtn" th:href="@{/ap/payments/new(vendorId=${vendor.id})}">Pay Bills</a>
       </div>

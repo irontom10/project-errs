@@ -35,6 +35,7 @@ public class SystemPageController implements NavMenuContributor {
         return new NavMenu("System", List.of(
                 new NavItem("System Utilities", "/system"),
                 new NavItem("Company Information", "/system/settings"),
+                new NavItem("Pricing & Labor Rates", "/system/pricing"),
                 new NavItem("System Information", "/system/info"),
                 new NavItem("User Management", "/system/users"),
                 new NavItem("Zip Codes", "/system/zip-codes"),

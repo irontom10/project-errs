@@ -257,3 +257,7 @@ instance against HIST is read-mostly and low-risk.
 ### Company preferences (migration 011)
 
 Apply `src/main/resources/db/company-preferences-migration-011.sql` to the **disposable/test database first**, using the same migration procedure as above. The migration is additive and idempotent; no screenshot values are seeded. Existing shop identity remains in `shops`. Company settings require this table; existing pages continue to read unset defaults if the table is absent. After validation apply it to the target deployment and rebuild/restart. Reference-only controls are stored, not executed; security, backup, ledger account mappings, external paths, and posting rules remain governed by deployment/engine configuration.
+
+### Pricing profiles and matrices (migration 012)
+
+Apply `src/main/resources/db/pricing-migration-012.sql` on the disposable database first. This creates only shop-scoped pricing configuration and decision tables, without rewriting imported prices or historical transactions. Configure levels, customer profiles and matrices at System → Pricing & Labor Rates. The unconfigured fallback is existing fixed retail level A. The example markup schedule is not seeded. Blank line price requests automatic pricing; entered prices are manual overrides. Automatic pricing requires migration 012 and explicit or uniquely identifiable acquisition cost/vendor. Existing explicit-price engine API callers continue to work. Do not enable a matrix until its rates have been approved. No retroactive repricing.

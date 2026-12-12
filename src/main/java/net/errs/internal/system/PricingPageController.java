@@ -1,0 +1,103 @@
+package net.errs.internal.system;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.stream.Collectors;
+import net.errs.common.engine.EngineHolder;
+import net.errs.engine.Money;
+import net.errs.engine.pricing.PricingService;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+@Controller
+public class PricingPageController {
+    private final EngineHolder engines;
+    public PricingPageController(EngineHolder engines) { this.engines = engines; }
+    private PricingService pricing() { return engines.engine().pricing(); }
+
+    private static BigDecimal amount(String value) {
+        return value == null || value.isBlank() ? null : Money.parse(value);
+    }
+    private static String text(List<PricingService.Tier> tiers) {
+        return tiers.stream().map(t -> t.costFrom().stripTrailingZeros().toPlainString()
+                + ", " + t.markupPercent().stripTrailingZeros().toPlainString())
+                .collect(Collectors.joining("\n"));
+    }
+    private static String back(String level, String scope, long subject) {
+        return "redirect:/system/pricing?level=" + level + "&scope=" + scope
+                + "&subject=" + subject + "&saved";
+    }
+    @GetMapping("/system/pricing")
+    public String settings(@RequestParam(defaultValue="A") String level,
+                           @RequestParam(defaultValue="level") String scope,
+                           @RequestParam(defaultValue="0") long subject,
+                           @RequestParam(required=false) String cost,
+                           Model model) {
+        var p = pricing();
+        model.addAttribute("installed", p.installed());
+        model.addAttribute("levels", List.of("A","B","C","D"));
+        model.addAttribute("level", PricingService.levelCode(level));
+        model.addAttribute("scope", scope);
+        model.addAttribute("subject", subject);
+        if (p.installed()) {
+            var tiers = p.matrix(level, scope, subject);
+            model.addAttribute("settings", p.level(level));
+            model.addAttribute("matrix", text(tiers));
+            model.addAttribute("cost", cost);
+            if (amount(cost) != null && !tiers.isEmpty())
+                model.addAttribute("preview", PricingService.markup(amount(cost), tiers));
+        }
+        return "internal/pages/system/pricing";
+    }
+
+    @PostMapping("/system/pricing/level")
+    public String level(@RequestParam String level, @RequestParam String mode,
+                        @RequestParam(required=false) String laborRate) {
+        pricing().saveLevel(level, mode, amount(laborRate));
+        return back(level, "level", 0);
+    }
+    @PostMapping("/system/pricing/matrix")
+    public String matrix(@RequestParam String level, @RequestParam String scope,
+                         @RequestParam long subject, @RequestParam String matrix) {
+        pricing().saveMatrix(level, scope, subject, PricingService.parseMatrix(matrix));
+        return back(level, scope, subject);
+    }
+
+    @GetMapping("/customers/{id}/pricing")
+    public String customer(@PathVariable long id, Model model) {
+        var p = pricing();
+        model.addAttribute("id", id);
+        model.addAttribute("installed", p.installed());
+        model.addAttribute("levels", List.of("A","B","C","D"));
+        if (p.installed()) {
+            var profile = p.profile(id);
+            model.addAttribute("profile", profile);
+            model.addAttribute("contracts", p.contracts(id));
+            model.addAttribute("matrix", text(p.matrix(profile.partsLevel(), "customer", id)));
+        }
+        return "internal/pages/customer/pricing";
+    }
+
+    @PostMapping("/customers/{id}/pricing")
+    public String profile(@PathVariable long id, @RequestParam String laborLevel,
+                          @RequestParam String partsLevel,
+                          @RequestParam(required=false) String negotiatedRate) {
+        pricing().saveProfile(id, laborLevel, partsLevel, amount(negotiatedRate));
+        return "redirect:/customers/" + id + "/pricing?saved";
+    }
+
+    @PostMapping("/customers/{id}/pricing/matrix")
+    public String customerMatrix(@PathVariable long id, @RequestParam String level,
+                                 @RequestParam String matrix) {
+        pricing().saveMatrix(level, "customer", id, PricingService.parseMatrix(matrix));
+        return "redirect:/customers/" + id + "/pricing?saved";
+    }
+
+    @PostMapping("/customers/{id}/pricing/contract")
+    public String contract(@PathVariable long id, @RequestParam String partNumber,
+                           @RequestParam(required=false) String unitPrice) {
+        pricing().saveContract(id, partNumber, amount(unitPrice));
+        return "redirect:/customers/" + id + "/pricing?saved";
+    }
+}
