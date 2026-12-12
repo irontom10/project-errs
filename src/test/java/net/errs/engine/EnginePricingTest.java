@@ -17,6 +17,37 @@ class EnginePricingTest {
             prev=price;
         }
     }
+    @Test void percentagesAddOnOriginalCostWithoutCompounding() {
+        var vendor = PricingService.parseMatrix("0,40");
+        var category = PricingService.parseMatrix("0,30");
+        assertEquals(new BigDecimal("170.00"), PricingService.stackedMarkup(
+                new BigDecimal("100"), java.util.List.of(vendor, category)));
+        assertEquals(new BigDecimal("190.00"), PricingService.stackedMarkup(
+                new BigDecimal("100"), java.util.List.of(vendor, category,
+                        PricingService.parseMatrix("0,20"))));
+    }
+
+    @Test void combinedFloorUsesMergedThresholdsNotIndividualFloors() {
+        var a = PricingService.parseMatrix("0,100\n100,0");
+        var b = PricingService.parseMatrix("0,0\n100,50\n150,0");
+        var matrices = java.util.List.of(a, b);
+        // At 100 the combined floor is 200, not the sum of independent floors.
+        assertEquals(new BigDecimal("200.00"), PricingService.stackedMarkup(
+                new BigDecimal("100"), matrices));
+        assertEquals(new BigDecimal("225.00"), PricingService.stackedMarkup(
+                new BigDecimal("150"), matrices));
+        BigDecimal previous = BigDecimal.ZERO;
+        for (int i=0; i<=30000; i++) {
+            var price = PricingService.stackedMarkup(BigDecimal.valueOf(i, 2), matrices);
+            assertTrue(price.compareTo(previous) >= 0, "cost cents " + i);
+            previous = price;
+        }
+        // Half-cent contributions combine before final HALF_UP rounding.
+        var small = PricingService.parseMatrix("0,0.5");
+        assertEquals(new BigDecimal("1.01"), PricingService.stackedMarkup(
+                BigDecimal.ONE, java.util.List.of(small, small)));
+    }
+
     @Test void invalidMatricesRejected() {
         assertThrows(ErrsException.Validation.class, () -> PricingService.parseMatrix("5,10"));
         assertThrows(ErrsException.Validation.class, () -> PricingService.parseMatrix("0,10\n0,15"));

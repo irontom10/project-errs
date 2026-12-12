@@ -14,11 +14,12 @@
 <span></span><button class="a2k-btn">Save profile</button>
 </form>
 <h2>Custom parts matrix — Level <span th:text="${profile.partsLevel}"></span></h2>
-<p>One tier per line: minimum acquisition cost, markup percent. Start at 0; use increasing thresholds. The final tier has no upper limit. Example: <code>0, 100</code> followed by <code>100, 45</code>. Blank removes the override. Lower markup percentages cannot cause the selling price to fall at a boundary.</p>
+<p>One tier per line: minimum acquisition cost, markup percent. Start at 0; use increasing thresholds. The final tier has no upper limit. Example: <code>0, 100</code> followed by <code>100, 45</code>. Blank removes this markup contribution. The combined selling price cannot fall at a tier boundary.</p>
 <form method="post" th:action="@{/customers/{id}/pricing/matrix(id=${id})}">
 <input type="hidden" name="level" th:value="${profile.partsLevel}"/>
 <textarea name="matrix" aria-label="Minimum cost, markup percent" class="a2k-textarea" rows="9" style="width:100%;max-width:480px;display:block" th:text="${matrix}"></textarea><button class="a2k-btn">Save customer matrix</button>
 </form>
+<p>This matrix adds to the applicable vendor, category and active level matrices. It does not replace them.</p>
 <h2>Contracted part prices</h2><p>These prices override every markup matrix. An empty price removes the contract; zero explicitly sets a free part.</p>
 <div class="a2k-gridwrap"><table class="a2k-grid"><thead><tr><th>Part number</th><th>Contract unit price</th><th>Action</th></tr></thead><tbody>
 <tr th:each="c : ${contracts}"><td th:text="${c.number}"></td><td th:text="${c.unitPrice}"></td><td>

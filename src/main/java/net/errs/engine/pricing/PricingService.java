@@ -39,20 +39,41 @@ public final class PricingService {
         return value;
     }
 
-    /** Each threshold is inclusive; the last tier is open ended. The
-     * upper envelope of earlier tier endpoints prevents price inversions. */
+    /** Each threshold is inclusive; the last tier is open ended. */
     public static BigDecimal markup(BigDecimal cost, List<Tier> tiers) {
+        return stackedMarkup(cost, List.of(tiers));
+    }
+
+    /** Add the active percentages of every configured matrix against the
+     * same acquisition cost. At each merged threshold, retain the greatest
+     * earlier selling-price endpoint to prevent a price inversion. Round
+     * only once, after combining percentages and applying that floor. */
+    public static BigDecimal stackedMarkup(BigDecimal cost, List<List<Tier>> matrices) {
         bounded(cost, "cost");
-        validateTiers(tiers);
-        BigDecimal floor = BigDecimal.ZERO;
-        for (int i = 0; i < tiers.size(); i++) {
-            Tier t = tiers.get(i);
-            BigDecimal multiplier = BigDecimal.ONE.add(t.markupPercent().movePointLeft(2));
-            if (i + 1 == tiers.size() || cost.compareTo(tiers.get(i + 1).costFrom()) < 0)
-                return Money.round2(cost.multiply(multiplier).max(floor));
-            floor = floor.max(tiers.get(i + 1).costFrom().multiply(multiplier));
+        if (matrices.isEmpty())
+            throw new ErrsException.Validation("At least one markup matrix required");
+        var thresholds = new java.util.TreeSet<BigDecimal>();
+        for (var matrix : matrices) {
+            validateTiers(matrix);
+            for (Tier tier : matrix) thresholds.add(tier.costFrom());
         }
-        throw new ErrsException.Invariant("No markup tier");
+        BigDecimal floor = BigDecimal.ZERO;
+        BigDecimal multiplier = BigDecimal.ONE;
+        for (BigDecimal threshold : thresholds) {
+            if (threshold.compareTo(cost) > 0) break;
+            floor = floor.max(threshold.multiply(multiplier));
+            BigDecimal total = BigDecimal.ZERO;
+            for (var matrix : matrices) {
+                BigDecimal percent = BigDecimal.ZERO;
+                for (Tier tier : matrix) {
+                    if (tier.costFrom().compareTo(threshold) > 0) break;
+                    percent = tier.markupPercent();
+                }
+                total = total.add(percent);
+            }
+            multiplier = BigDecimal.ONE.add(total.movePointLeft(2));
+        }
+        return Money.round2(cost.multiply(multiplier).max(floor));
     }
 
     public static void validateTiers(List<Tier> tiers) {
@@ -308,21 +329,37 @@ public final class PricingService {
                     + " WHERE shop_id = ? AND customer_id = ? AND part_id = ?",
                     rs -> rs.getBigDecimal(1), shopId, customerId, partId);
             if (contract != null) return new Quote(contract, cost, vendor, lv, "contract price");
-            List<Tier> tiers = matrix(c, lv, "customer", customerId);
-            if (!tiers.isEmpty()) return new Quote(markup(cost, tiers), cost, vendor, lv, "customer matrix");
-            if (vendor != null) {
-                tiers = matrix(c, lv, "vendor", vendor);
-                if (!tiers.isEmpty()) return new Quote(markup(cost, tiers), cost, vendor, lv, "vendor matrix " + vendor);
+            List<List<Tier>> matrices = new ArrayList<>();
+            List<String> sources = new ArrayList<>();
+            if ("markup".equals(level(c, lv).mode())) {
+                var tiers = matrix(c, lv, "level", 0);
+                if (tiers.isEmpty()) throw new ErrsException.Validation("Missing level markup matrix");
+                matrices.add(tiers);
+                sources.add("level");
             }
             if (category != null) {
-                tiers = matrix(c, lv, "category", category);
-                if (!tiers.isEmpty()) return new Quote(markup(cost, tiers), cost, vendor, lv, "category matrix " + category);
+                var tiers = matrix(c, lv, "category", category);
+                if (!tiers.isEmpty()) {
+                    matrices.add(tiers);
+                    sources.add("category " + category);
+                }
             }
-            if ("markup".equals(level(c, lv).mode())) {
-                tiers = matrix(c, lv, "level", 0);
-                if (tiers.isEmpty()) throw new ErrsException.Validation("Missing level markup matrix");
-                return new Quote(markup(cost, tiers), cost, vendor, lv, "level matrix");
+            if (vendor != null) {
+                var tiers = matrix(c, lv, "vendor", vendor);
+                if (!tiers.isEmpty()) {
+                    matrices.add(tiers);
+                    sources.add("vendor " + vendor);
+                }
             }
+            var customerTiers = matrix(c, lv, "customer", customerId);
+            if (!customerTiers.isEmpty()) {
+                matrices.add(customerTiers);
+                sources.add("customer " + customerId);
+            }
+            if (!matrices.isEmpty())
+                return new Quote(stackedMarkup(cost, matrices), cost, vendor, lv,
+                        "markup: " + String.join(" + ", sources));
+            // Fixed retail is the fallback only when no active matrix applies.
             BigDecimal fixed = EngineDb.querySingle(c, "SELECT pp.unit_price FROM part_prices pp"
                     + " JOIN price_levels pl ON pl.price_level_id = pp.price_level_id"
                     + " WHERE pl.shop_id = ? AND pl.code = ? AND pp.part_id = ?",

@@ -37,11 +37,20 @@ class EnginePricingPersistenceTest {
         p.saveLevel("B","markup",null);
         amount("120",p.part(customer,part,vendor,n("100")).price());
         p.saveMatrix("B","category",category,tier("30"));
-        amount("130",p.part(customer,part,vendor,n("100")).price());
-        p.saveMatrix("B","vendor",vendor,tier("40"));
-        amount("140",p.part(customer,part,vendor,n("100")).price());
-        p.saveMatrix("B","customer",customer,tier("50"));
         amount("150",p.part(customer,part,vendor,n("100")).price());
+        p.saveMatrix("B","vendor",vendor,tier("40"));
+        amount("190",p.part(customer,part,vendor,n("100")).price());
+        p.saveMatrix("B","customer",customer,tier("50"));
+        var stacked = p.part(customer,part,vendor,n("100"));
+        amount("240", stacked.price());
+        assertEquals("markup: level + category " + category + " + vendor " + vendor
+                + " + customer " + customer, stacked.source());
+        p.saveLevel("B","fixed",null);
+        amount("220",p.part(customer,part,vendor,n("100")).price());
+        p.saveMatrix("B","customer",customer,List.of());
+        amount("170",p.part(customer,part,vendor,n("100")).price());
+        p.saveMatrix("B","customer",customer,tier("50"));
+        p.saveLevel("B","markup",null);
         String number = e.readTx(c -> EngineDb.querySingle(c,
                 "SELECT part_number FROM parts WHERE part_id = ?",rs -> rs.getString(1),part));
         p.saveContract(customer,number,n("123.45"));
