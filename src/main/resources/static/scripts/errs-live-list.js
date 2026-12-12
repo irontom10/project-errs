@@ -6,7 +6,7 @@
   var source = document.getElementById('errs-list-live-source');
   if (!form || !source || !window.htmx || !document.getElementById('errs-list-body')) return;
   var timer = 0, version = 0, running = false, queued = false, locked = false;
-  var requested = null, accepted = false, activeVersion = 0;
+  var requested = null, accepted = false, activeVersion = 0, activeXhr = null;
   function url() {
     var u = new URL(form.action,location.href);
     var values = new URLSearchParams(new FormData(form));
@@ -33,7 +33,7 @@
     if (running) { queued = true; return; }
     if (next.href === displayed) return;
     running = true; queued = false; accepted = false;
-    requested = next.href; activeVersion = version;
+    requested = next.href; activeVersion = version; activeXhr = null;
     form.setAttribute('aria-busy','true');
     // Source has no form values, so the serialized URL is not duplicated.
     Promise.resolve(htmx.ajax('GET',requested,{
@@ -41,7 +41,7 @@
       swap:'outerHTML ignoreTitle:true'
     })).catch(function () { /* shared HTMX status notifications handle errors */ })
       .finally(function () {
-        running=false; form.removeAttribute('aria-busy');
+        running=false; activeXhr=null; form.removeAttribute('aria-busy');
         if (accepted) {
           displayed=requested;
           history.replaceState(history.state,'',requested);
@@ -75,9 +75,13 @@
     if(!e.submitter || !e.submitter.name) {e.preventDefault(); changed(0);}
     else {clearTimeout(timer);version++;}
   });
+  document.addEventListener('htmx:beforeRequest',function(e){
+    if (e.detail && e.detail.elt===source) activeXhr=e.detail.xhr;
+  });
   document.addEventListener('htmx:beforeSwap',function(e){
     var d=e.detail;
-    if (!d || d.elt!==source) return;
+    // HTMX rewrites detail.elt to the swap target, not the requesting source.
+    if (!d || !activeXhr || d.xhr!==activeXhr) return;
     if (locked || activeVersion!==version || requested!==url().href) {
       d.shouldSwap=false; return;
     }
@@ -93,5 +97,6 @@
   });
   document.addEventListener('errs:list-lock',function(){locked=true;version++;clearTimeout(timer);timer=0;queued=false;});
   document.addEventListener('errs:list-unlock',function(){locked=false;});
-  window.addEventListener('pagehide',function(){locked=true;version++;clearTimeout(timer);});
+  window.addEventListener('pagehide',function(){locked=true;version++;clearTimeout(timer);timer=0;queued=false;});
+  window.addEventListener('pageshow',function(e){if(e.persisted)locked=false;});
 })();
