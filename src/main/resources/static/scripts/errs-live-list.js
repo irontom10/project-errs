@@ -104,5 +104,10 @@
     changed(0);
   });
   window.addEventListener('pagehide',function(){locked=true;version++;clearTimeout(timer);timer=0;queued=false;});
-  window.addEventListener('pageshow',function(e){if(e.persisted)locked=false;});
+  window.addEventListener('pageshow',function(e){
+    if (!e.persisted) return;
+    locked=false;
+    // Back/Forward may restore filters whose debounce was cancelled on pagehide.
+    changed(0);
+  });
 })();
