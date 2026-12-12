@@ -165,19 +165,22 @@ public class PurchasingService {
         engines.engine().db().inTx(conn -> {
             try (java.sql.PreparedStatement ps = conn.prepareStatement(
                     "UPDATE purchase_orders SET notes = ?,"
-                    + " expected_at = ? WHERE purchase_order_id = ?")) {
+                    + " expected_at = CASE WHEN CAST(expected_at AS DATE) = ?"
+                    + " THEN expected_at ELSE ? END"
+                    + " WHERE purchase_order_id = ? AND shop_id = ?")) {
                 ps.setString(1, notes == null ? "" : notes.trim());
-                if (expectedAt != null && !expectedAt.isBlank()) {
-                    ps.setString(2, expectedAt.trim());
-                } else {
-                    ps.setNull(2, java.sql.Types.DATE);
-                }
-                ps.setLong(3, poId);
-                if (ps.executeUpdate() == 0) {
+                // Preserve time-of-day when only the notes changed.
+                java.sql.Date due = date(expectedAt);
+                ps.setDate(2, due);
+                ps.setDate(3, due);
+                ps.setLong(4, poId);
+                ps.setLong(5, engines.engine().config().shopId());
+                int updated = ps.executeUpdate();
+                if (updated == 0) {
                     throw new net.errs.engine.ErrsException.NotFound(
                             "po not found: " + poId);
                 }
-                return ps.executeUpdate();
+                return updated;
             } catch (java.sql.SQLException e) {
                 throw new net.errs.engine.ErrsException.Invariant(
                         "po notes failed: " + e.getMessage(), e);
@@ -216,7 +219,7 @@ public class PurchasingService {
             Map<String, Object> head = EngineDb.querySingle(c,
                     "SELECT po.purchase_order_id, po.purchase_order_number,"
                     + " po.vendor_id, v.name, po.status,"
-                    + " COALESCE(CONCAT('', po.ordered_at), ''), COALESCE(CONCAT('', po.expected_at), ''),"
+                    + " COALESCE(CONCAT('', po.ordered_at), ''), po.expected_at,"
                     + " COALESCE(po.notes, '') FROM purchase_orders po"
                     + " JOIN vendors v ON v.vendor_id = po.vendor_id"
                     + " WHERE po.purchase_order_id = ? AND po.shop_id = ?",
@@ -228,7 +231,7 @@ public class PurchasingService {
                         m.put("vendor", rs.getString(4));
                         m.put("status", rs.getString(5));
                         m.put("ordered", fmtDate(rs.getString(6)));
-                        m.put("expected", fmtDate(rs.getString(7)));
+                        m.put("expected", rs.getDate(7));
                         m.put("notes", rs.getString(8));
                         return m;
                     }, poId, Long.parseLong(shopId()));

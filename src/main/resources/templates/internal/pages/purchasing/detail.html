@@ -10,7 +10,7 @@
 
       <!-- legacy frmPOCreation toolbar (vm/shots/ap14.png) -->
       <div class="a2k-toolbar" style="gap:2px;">
-        <button type="button" class="a2k-tbbtn" id="po-del"
+        <button type="button" class="a2k-tbbtn" id="po-del" disabled
                 title="deletes the selected detail line when it has no
                          receipts">
           <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="#cc2222"/><path d="M8 8 L16 16 M16 8 L8 16" stroke="#fff" stroke-width="3"/></svg>
@@ -81,7 +81,7 @@
           </div>
           <div>
             <label class="a2k-label">Due Date</label>
-            <input class="a2k-input" style="width:150px" name="expectedAt"
+            <input class="a2k-input" style="width:150px" type="date" name="expectedAt"
                    form="po-head" th:value="${po.expected}"/>
           </div>
         </div>
@@ -131,8 +131,11 @@
           </thead>
           <tbody>
             <tr th:each="l : ${po.lines}" th:data-line="${l.id}"
-                th:data-remaining="${l.remaining}">
+                tabindex="0">
               <td class="a2k-center">
+                <form hidden class="po-delete-line" method="post"
+                      th:if="${po.bucket == 'open' and l.received == 0}"
+                      th:action="@{/purchasing/{id}/lines/{lineId}/delete(id=${po.id},lineId=${l.id})}"></form>
                 <span th:if="${l.received == 0}">✱</span>
               </td>
               <td th:text="${l.partNumber} != '' ? ${l.partNumber}
@@ -219,7 +222,8 @@
         b.classList.remove('open');
       });
       btn.classList.add('open');
-      document.querySelectorAll('[data-pane]').forEach(function (pane) {
+      del.disabled = btn.dataset.pane !== 'po-details' || !selectedForm;
+      document.querySelectorAll('div[data-pane]').forEach(function (pane) {
         if (pane.closest('.a2k-window') === bar.closest('.a2k-window')) {
           pane.classList.toggle('a2k-hidden',
             pane.getAttribute('data-pane') !== btn.getAttribute('data-pane'));
@@ -227,29 +231,28 @@
       });
     });
   });
-  var sel = null;
+  var selectedForm = null;
   var grid = document.getElementById('po-grid');
-  grid.addEventListener('click', function (ev) {
+  var del = document.getElementById('po-del');
+  function selectLine(ev) {
     var tr = ev.target.closest('tbody tr[data-line]');
     if (!tr) return;
-    grid.querySelectorAll('tbody tr').forEach(function (r) {
-      r.classList.remove('sel');
+    grid.querySelectorAll('tbody tr').forEach(function (row) {
+      row.classList.toggle('sel', row === tr);
     });
-    tr.classList.add('sel');
-    sel = tr;
+    selectedForm = tr.querySelector('.po-delete-line');
+    del.disabled = !selectedForm;
+  }
+  grid.addEventListener('click', selectLine);
+  grid.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    ev.preventDefault();
+    selectLine(ev);
   });
-  document.getElementById('po-del').addEventListener('click', function () {
-    if (!sel) { window.alert('Select a detail line first.'); return; }
-    if (parseFloat(sel.getAttribute('data-remaining')) <= 0) {
-      window.alert('Line has receipts; delete blocked.');
-      return;
+  del.addEventListener('click', function () {
+    if (!del.disabled && selectedForm && window.confirm('Delete the selected purchase order line?')) {
+      selectedForm.requestSubmit();
     }
-    var f = document.createElement('form');
-    f.method = 'post';
-    f.action = '/purchasing/' + location.pathname.split('/').pop()
-      + '/lines/' + sel.getAttribute('data-line') + '/delete';
-    document.body.appendChild(f);
-    f.submit();
   });
 })();
 </script>
