@@ -30,7 +30,7 @@
                           style="width:70px">Yes</button>
                 </form>
                 <a class="a2k-btn"
-                   th:href="@{/workorders/new(customerId=${form.get('customerId')})}"
+                   th:href="@{/workorders/new(customerId=${form.get('customerId')},ticket=${form.get('ticket')})}"
                    style="width:70px; text-align:center;">No</a>
               </div>
             </div>

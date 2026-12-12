@@ -113,7 +113,7 @@ public class WorkOrderPageController implements NavMenuContributor {
         String customerId = params.get("customerId");
         boolean counter = "counter".equals(params.get("ticket"));
         model.addAttribute("counter", counter);
-        model.addAttribute("nextNumber", (counter ? "OC" : "") + view.nextWoNumber());
+        model.addAttribute("nextNumber", counter ? view.nextCounterNumber() : view.nextWoNumber());
         model.addAttribute("defaultTaxRate", net.errs.internal.system.ShopPreferences
                 .taxFraction(view.companyPreferences()));
         model.addAttribute("customers", view.customerSearch(params, 50));
@@ -164,7 +164,7 @@ public class WorkOrderPageController implements NavMenuContributor {
             }
         }
         boolean counter = "counter".equals(form.get("ticket"));
-        String number = form.getOrDefault("woNumber", (counter ? "OC" : "") + view.nextWoNumber());
+        String number = form.getOrDefault("woNumber", counter ? view.nextCounterNumber() : view.nextWoNumber());
         if (counter && !number.toUpperCase(java.util.Locale.ROOT).contains("OC"))
             throw new ErrsException.Validation("Counter sale number must contain OC");
         long id = engines.engine().workOrders().createWo(

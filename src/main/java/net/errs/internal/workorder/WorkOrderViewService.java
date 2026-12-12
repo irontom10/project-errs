@@ -587,6 +587,16 @@ public class WorkOrderViewService {
 
     /** Next work order number (legacy sequential numbers preserved as
      *  plain integers; numbering config lives in the System module). */
+    public String nextCounterNumber() {
+        return engines.engine().readTx(conn -> {
+            Long max=EngineDb.querySingle(conn,
+                    "SELECT COALESCE(MAX(CAST(SUBSTRING(work_order_number,3) AS UNSIGNED)),0)"
+                    + " FROM work_orders WHERE shop_id=? AND work_order_number REGEXP '^OC[0-9]+$'",
+                    rs->rs.getLong(1),engines.engine().config().shopId());
+            return "OC"+(max==null?1:max+1);
+        });
+    }
+
     public String nextWoNumber() {
         return engines.engine().readTx(conn -> {
             Long max = EngineDb.querySingle(conn,

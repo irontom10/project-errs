@@ -163,3 +163,9 @@ html[data-errs-theme="native"] .errs-list-grid th { background:#374151; color:#f
 html[data-errs-theme="native"] .errs-grid-filters input { background:#111827; color:#ffd700; border:1px solid #64748b; }
 
 .errs-list-scroll { max-height:65vh; overflow:auto; }
+
+/* All Open Tickets: three sibling tabs and a full-height record area. */
+.errs-open-tickets .system-tabs a { flex:1 1 180px; max-width:300px; text-align:center; }
+.errs-open-tickets .errs-list-grid { min-width:760px; }
+.errs-open-tickets .errs-list-scroll { min-height:300px; max-height:calc(100vh - 265px); }
+.errs-open-tickets .a2k-toolbar form { display:inline-flex; margin:0; }
