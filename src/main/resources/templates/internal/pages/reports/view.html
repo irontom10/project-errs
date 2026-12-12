@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{internal/layout/a2kbase :: head(${reportName})}"></head>
-<body><div class="a2k-desktop"><div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+<body>
+<script defer th:src="@{/scripts/errs-report-range.js}"></script>
+<div class="a2k-desktop"><div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
 <main class="errs-report-workspace"><div class="a2k-window"><div th:replace="~{internal/fragments/a2k/titlebar :: tb(${reportName})}"></div>
 <form class="errs-report-tools" method="get" th:action="@{/reports/view/{id}(id=${reportId})}">
 <th:block th:each="f : ${params.filters}"><input th:if="${f.key != 'from' and f.key != 'to' and f.key != 'page' and f.key != 'size' and f.key != 'copies' and !extraCriteriaKeys.contains(f.key) and !(f.key == 'q' and (reportId == 'customer-list' or reportId == 'new-cust' or reportId == 'vehicle-history')) and !(f.key == 'customerId' and (reportId == 'cust-history' or reportId == 'wo-invoice' or reportId == 'finished-jobs' or reportId == 'ro-totals')) and !((f.key == 'asset' or f.key == 'customer') and reportId == 'vehicle-history') and !(f.key == 'mode' and reportId == 'cust-targeting') and !((f.key == 'mode1' or f.key == 'mode2') and reportId == 'daily-closing')}" type="hidden" th:name="${f.key}" th:value="${f.value}"/></th:block>
@@ -27,7 +29,11 @@
 <option th:each="choice : ${criterion.options}" th:value="${choice.value}" th:text="${choice.label}" th:selected="${choice.value == (params.filters[criterion.key] != null ? params.filters[criterion.key] : criterion.defaultValue)}"></option>
 </select></label>
 </th:block>
-<label for="size">Rows per page <select id="size" name="size" class="a2k-select"><option th:each="s : ${ {25,50,100,250,500,1000} }" th:value="${s}" th:selected="${params.size == s}" th:text="${s}"></option></select></label>
+<label for="size">Rows per page
+<select id="size" name="size" class="a2k-select" th:with="sizes=${ {25,50,100,250,500,1000} }">
+<option th:unless="${sizes.contains(params.size)}" th:value="${params.size}" th:text="${params.size}" selected></option>
+<option th:each="s : ${sizes}" th:value="${s}" th:selected="${params.size == s}" th:text="${s}"></option>
+</select></label>
 <button class="a2k-btn" type="submit">Run</button>
 <button class="a2k-toolbtn" type="submit" th:formaction="@{/reports/print/{id}(id=${reportId})}">Print preview</button>
 <button class="a2k-toolbtn" type="submit" th:formaction="@{/api/v1/reports/{id}/pdf(id=${reportId})}">PDF export</button>

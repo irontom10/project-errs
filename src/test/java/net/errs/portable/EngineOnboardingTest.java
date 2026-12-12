@@ -110,6 +110,12 @@ class EngineOnboardingTest {
             assertEquals(302,post("/parts/new","_csrf="+csrf(get("/"))
                     +"&partNumber=LowTest&description=Sample&stockItem=on&minimumQuantity=2").statusCode());
             assertTrue(get("/inventory/low").contains("LowTest"));
+            assertTrue(get("/reports/view/customer-list?size=10").contains(">10</option>"));
+            var csv = send("/api/v1/reports/customer-list/csv", null, null);
+            assertEquals(200, csv.statusCode());
+            assertEquals("attachment; filename=\"customer-list.csv\"",
+                    csv.headers().firstValue("Content-Disposition").orElseThrow());
+            assertTrue(csv.body().contains("FleetTest"));
             String pricing = "/parts/price-update";
             String prompt = get(pricing);
             assertTrue(prompt.contains("Create missing price levels"));

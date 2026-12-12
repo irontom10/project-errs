@@ -93,12 +93,19 @@ public class ReportApiController {
     }
 
     @GetMapping(value = "/{reportId}/csv", produces = "text/csv")
-    public String csv(
+    public ResponseEntity<String> downloadCsv(
             @PathVariable String reportId,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(required = false) Map<String, String> filters) {
+        String body = csv(reportId, from, to, filters);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + reportId + ".csv\"")
+                .header(HttpHeaders.CONTENT_TYPE, "text/csv; charset=UTF-8")
+                .body(body);
+    }
 
+    public String csv(String reportId, String from, String to, Map<String, String> filters) {
         ReportFamily family = families.get(reportId);
         if (family == null) {
             throw new net.errs.engine.ErrsException.Validation(
