@@ -347,8 +347,22 @@ public class WorkOrderViewService {
         });
     }
 
+    /** Check the same shop and deletion scope as the main work order page. */
+    public String lineWindowStatus(long woId) {
+        return engines.engine().readTx(conn -> {
+            String status = EngineDb.querySingle(conn,
+                    "SELECT status FROM work_orders WHERE shop_id = ?"
+                    + " AND deleted_at IS NULL AND work_order_id = ?",
+                    rs -> rs.getString(1), engines.engine().config().shopId(), woId);
+            if (status == null) {
+                throw new ErrsException.NotFound("work order not found: " + woId);
+            }
+            return status;
+        });
+    }
+
     /** Legacy "Work Order Parts" sub-window (vm/shots/partsblowup.png):
-     *  Part # / Part Description / Installer / Quantity / Hazard /
+     *  Part # / Part Description / Vendor / Quantity / Hazard /
      *  Core Dep / Cost / Retail / Ext Price. */
     public List<Map<String, Object>> partsWindow(long woId) {
         return engines.engine().readTx(conn -> EngineDb.queryList(conn,
@@ -365,7 +379,7 @@ public class WorkOrderViewService {
                     m.put("line", rs.getInt(1));
                     m.put("partNumber", rs.getString(2));
                     m.put("description", rs.getString(3));
-                    m.put("installer", rs.getString(4));
+                    m.put("vendor", rs.getString(4));
                     m.put("qty", rs.getBigDecimal(5));
                     m.put("hazard", rs.getBigDecimal(6));
                     m.put("coreDep", rs.getBigDecimal(7));

@@ -181,9 +181,14 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "redirect:/workorders/" + id;
     }
 
+    private static boolean linesEditable(Object status) {
+        return "open".equals(status) || "in_progress".equals(status) || "waiting".equals(status);
+    }
+
     @GetMapping("/workorders/{id}")
     public String detail(@PathVariable long id, Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        model.addAttribute("linesEditable", linesEditable(model.asMap().get("status")));
         model.addAttribute("invoice", view.invoiceSummary(id));
         model.addAttribute("woPayments", view.woPayments(id));
         Map<String, Object> odo = view.odometers(id);
@@ -233,6 +238,7 @@ public class WorkOrderPageController implements NavMenuContributor {
 
     @GetMapping("/workorders/{id}/parts")
     public String partsWindow(@PathVariable long id, Model model) {
+        model.addAttribute("linesEditable", linesEditable(view.lineWindowStatus(id)));
         model.addAttribute("rows", view.partsWindow(id));
         model.addAttribute("woId", id);
         model.addAttribute("title", "Work Order Parts");
@@ -241,6 +247,7 @@ public class WorkOrderPageController implements NavMenuContributor {
 
     @GetMapping("/workorders/{id}/labor")
     public String laborWindow(@PathVariable long id, Model model) {
+        model.addAttribute("linesEditable", linesEditable(view.lineWindowStatus(id)));
         model.addAttribute("rows", view.laborWindow(id));
         model.addAttribute("woId", id);
         model.addAttribute("title", "Work Order Labor");

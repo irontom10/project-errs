@@ -105,10 +105,10 @@
         </a>
         <a class="a2k-tbbtn" href="#wo-lines">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="2" y="11" width="20" height="6" rx="2" fill="#4a7ab5"/><path d="M6 11 L8 6 H16 L18 11 Z" fill="#4a7ab5"/><rect x="9" y="7" width="5" height="3" fill="#cfe0f0"/><circle cx="7" cy="17" r="2.5" fill="#333"/><circle cx="17" cy="17" r="2.5" fill="#333"/></svg>
-          <span class="cap">Edit<br>Work Order</span>
+          <span class="cap"><span th:text="${linesEditable ? 'Edit' : 'View'}">Edit</span><br>Work Order</span>
         </a>
         <!-- legacy frmCannedSearchWO: per-WO canned job apply -->
-        <form method="post"
+        <form method="post" th:if="${linesEditable}"
               th:action="@{/workorders/{id}/canned(id=${id})}"
               class="a2k-tbbtn"
               style="display:flex; flex-direction:column; align-items:center;
@@ -285,7 +285,7 @@
               <button type="button" class="a2k-tab open"
                       data-pane="wo-parts" aria-pressed="true">Work Order Parts</button>
               <button type="button" class="a2k-tab"
-                      data-pane="parts-search" aria-pressed="false">Parts Search</button>
+                      th:if="${linesEditable}" data-pane="parts-search" aria-pressed="false">Parts Search</button>
               <button type="button" class="a2k-tab"
                       data-pane="parts-print" aria-pressed="false">Parts Print Order</button>
             </div>
@@ -309,11 +309,11 @@
               </div>
               <a class="a2k-toolbtn" th:href="@{/workorders/{id}/parts(id=${id})}">Expanded parts detail</a>
             </div>
-            <div class="a2k-plain a2k-hidden" data-pane="parts-search">
+            <div class="a2k-plain a2k-hidden" th:if="${linesEditable}" data-pane="parts-search">
               <div class="a2k-toolbar">
                 <a class="a2k-toolbtn" th:href="@{/parts(wo=${id})}">Search full parts catalog</a>
               </div>
-              <form method="post"
+              <form method="post" th:if="${linesEditable}"
                     th:action="@{/workorders/{id}/parts(id=${id})}"
                     class="a2k-fieldrow">
                 <label class="a2k-label">Part #</label>
@@ -353,7 +353,7 @@
               <button type="button" class="a2k-tab open"
                       data-pane="wo-labor" aria-pressed="true">Work Order Labor</button>
               <button type="button" class="a2k-tab"
-                      data-pane="labor-search" aria-pressed="false">Labor Search</button>
+                      th:if="${linesEditable}" data-pane="labor-search" aria-pressed="false">Labor Search</button>
               <span class="a2k-tab off" title="labor print order not
                     implemented in ERRS">Labor Print Order</span>
             </div>
@@ -377,11 +377,11 @@
               </div>
               <a class="a2k-toolbtn" th:href="@{/workorders/{id}/labor(id=${id})}">Expanded labor detail</a>
             </div>
-            <div class="a2k-plain a2k-hidden" data-pane="labor-search">
+            <div class="a2k-plain a2k-hidden" th:if="${linesEditable}" data-pane="labor-search">
               <div class="a2k-toolbar">
                 <a class="a2k-toolbtn" th:href="@{/labor(wo=${id})}">Search full labor catalog</a>
               </div>
-              <form method="post"
+              <form method="post" th:if="${linesEditable}"
                     th:action="@{/workorders/{id}/labor(id=${id})}"
                     class="a2k-fieldrow">
                 <label class="a2k-label">Description</label>
@@ -424,7 +424,7 @@
         </table>
       </div>
       <div class="a2k-plain">
-        <form method="post" th:action="@{/workorders/{id}/sublets(id=${id})}"
+        <form method="post" th:if="${linesEditable}" th:action="@{/workorders/{id}/sublets(id=${id})}"
               class="a2k-fieldrow">
           <label class="a2k-label">Description</label>
           <input class="a2k-input" name="description"/>
@@ -460,7 +460,7 @@
         </table>
       </div>
       <div class="a2k-plain">
-        <form method="post" th:action="@{/workorders/{id}/charges(id=${id})}"
+        <form method="post" th:if="${linesEditable}" th:action="@{/workorders/{id}/charges(id=${id})}"
               class="a2k-fieldrow">
           <label class="a2k-label">Kind</label>
           <select class="a2k-select" name="kind">
