@@ -76,6 +76,11 @@ public class DailyClosingReport implements ReportFamily {
         LocalDate to = params.to() != null ? params.to() : from;
         String mode1 = str(params, "mode1", "both");
         String mode2 = str(params, "mode2", "closed");
+        if (!List.of("wo", "counter", "both").contains(mode1)
+                || !List.of("closed", "reopened", "both").contains(mode2)
+                || from.isAfter(to)) {
+            throw new net.errs.engine.ErrsException.Validation("Invalid daily closing criteria");
+        }
 
         StringBuilder sql = new StringBuilder(
                 "SELECT w.work_order_number, DATE(w.completed_at),"
@@ -135,10 +140,17 @@ public class DailyClosingReport implements ReportFamily {
         } else if ("reopened".equals(mode2)) {
             sql.append(" AND w.status = 'in_progress'");
         }
-        sql.append(" ORDER BY w.completed_at, w.work_order_id LIMIT 5000");
+        String countSql = "SELECT COUNT(*)"
+                + sql.substring(sql.indexOf(" FROM work_orders w"));
+        sql.append(" ORDER BY w.completed_at, w.work_order_id LIMIT ? OFFSET ?");
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(params.size());
+        pageArgs.add((long) params.page() * params.size());
 
-        List<Map<String, Object>> rows = engines.engine().readTx(
-                conn -> EngineDb.queryList(conn,
+        return engines.engine().readTx(conn -> {
+        Long totalCount = EngineDb.querySingle(conn, countSql,
+                rs -> rs.getLong(1), args.toArray());
+        List<Map<String, Object>> rows = EngineDb.queryList(conn,
                         sql.toString(),
                         rs -> {
                             Map<String, Object> row =
@@ -176,7 +188,7 @@ public class DailyClosingReport implements ReportFamily {
                             row.put("inProgress", rs.getInt(14));
                             return row;
                         },
-                        args.toArray()));
+                        pageArgs.toArray());
 
         Map<String, Object> totals = new LinkedHashMap<>();
         String[] sumKeys = {"partsTotal", "laborTotal", "sublet",
@@ -196,8 +208,10 @@ public class DailyClosingReport implements ReportFamily {
             }
         }
         totals.put("inProgress", reopened);
-        return new ReportService.ReportResult(rows, totals, 1, rows.size(),
-                rows.size(), Map.of());
+        return new ReportService.ReportResult(rows, totals, totalCount,
+                params.page(), params.size(), Map.of("totalsScope", "page",
+                        "effectiveFrom", from.toString(), "effectiveTo", to.toString()));
+        });
     }
 
     private static String str(ReportService.ReportParams params,

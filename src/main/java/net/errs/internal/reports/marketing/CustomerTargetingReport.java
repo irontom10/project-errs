@@ -74,8 +74,8 @@ public class CustomerTargetingReport implements ReportFamily {
                 args.add(java.sql.Date.valueOf(params.from()));
             }
             if (params.to() != null) {
-                conds.add("MAX(w.created_at) <= ?");
-                args.add(java.sql.Date.valueOf(params.to()));
+                conds.add("MAX(w.created_at) < ?");
+                args.add(java.sql.Date.valueOf(params.to().plusDays(1)));
             }
             if (conds.isEmpty()) {
                 conds.add("MAX(w.created_at) IS NOT NULL");
@@ -87,11 +87,11 @@ public class CustomerTargetingReport implements ReportFamily {
                 args.add(java.sql.Date.valueOf(params.from()));
             }
             if (params.to() != null) {
-                conds.add("MAX(w.created_at) > ?");
-                args.add(java.sql.Date.valueOf(params.to()));
+                conds.add("MAX(w.created_at) >= ?");
+                args.add(java.sql.Date.valueOf(params.to().plusDays(1)));
             }
         }
-        String having = " HAVING " + String.join(" OR ", conds);
+        String having = " HAVING " + String.join(mode.equals("within") ? " AND " : " OR ", conds);
 
         String from = "FROM customers c"
                 + " LEFT JOIN work_orders w ON w.customer_id = c.customer_id"
@@ -106,7 +106,7 @@ public class CustomerTargetingReport implements ReportFamily {
                 + "   WHERE cc.customer_id = c.customer_id LIMIT 1) AS email,"
                 + " MAX(w.created_at) AS lastService"
                 + " " + from + having
-                + " ORDER BY c.company_name, c.last_name";
+                + " ORDER BY c.company_name, c.last_name, c.customer_id";
 
         String countQuery = "SELECT COUNT(*) FROM (SELECT c.customer_id"
                 + " " + from + having + ") t";

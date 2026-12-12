@@ -4,9 +4,17 @@
 <body><div class="a2k-desktop"><div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
 <main class="errs-report-workspace"><div class="a2k-window"><div th:replace="~{internal/fragments/a2k/titlebar :: tb(${reportName})}"></div>
 <form class="errs-report-tools" method="get" th:action="@{/reports/view/{id}(id=${reportId})}">
-<th:block th:each="f : ${params.filters}"><input th:if="${f.key != 'from' and f.key != 'to' and f.key != 'page' and f.key != 'size' and f.key != 'copies'}" type="hidden" th:name="${f.key}" th:value="${f.value}"/></th:block>
-<label for="from">From <input id="from" class="a2k-input" type="date" name="from" th:value="${params.from}"/></label>
-<label for="to">To <input id="to" class="a2k-input" type="date" name="to" th:value="${params.to}"/></label>
+<th:block th:each="f : ${params.filters}"><input th:if="${f.key != 'from' and f.key != 'to' and f.key != 'page' and f.key != 'size' and f.key != 'copies' and !(f.key == 'q' and (reportId == 'customer-list' or reportId == 'new-cust')) and !(f.key == 'customerId' and (reportId == 'cust-history' or reportId == 'wo-invoice' or reportId == 'finished-jobs' or reportId == 'ro-totals')) and !(f.key == 'mode' and reportId == 'cust-targeting') and !((f.key == 'mode1' or f.key == 'mode2') and reportId == 'daily-closing')}" type="hidden" th:name="${f.key}" th:value="${f.value}"/></th:block>
+<label for="from">From <input id="from" class="a2k-input" type="date" name="from" th:value="${params.from != null ? params.from : result.metadata['effectiveFrom']}"/></label>
+<label for="to">To <input id="to" class="a2k-input" type="date" name="to" th:value="${params.to != null ? params.to : result.metadata['effectiveTo']}"/></label>
+<label th:if="${reportId == 'customer-list' or reportId == 'new-cust'}">Customer search<input class="a2k-input" name="q" th:value="${params.filters['q']}"/></label>
+<label th:if="${reportId == 'cust-history' or reportId == 'wo-invoice' or reportId == 'finished-jobs' or reportId == 'ro-totals'}">Customer ID<input class="a2k-input" type="number" min="1" name="customerId" th:value="${params.filters['customerId']}"/></label>
+<label th:if="${reportId == 'cust-targeting'}">Service history<select name="mode" class="a2k-select">
+<option value="within" th:selected="${params.filters['mode'] != 'notwithin'}">Last service within range</option>
+<option value="notwithin" th:selected="${params.filters['mode'] == 'notwithin'}">Last service outside range</option></select></label>
+<th:block th:if="${reportId == 'daily-closing'}">
+<label>Transaction type<select class="a2k-select" name="mode1"><option value="both" th:selected="${params.filters['mode1'] == null or params.filters['mode1'] == 'both'}">Both</option><option value="wo" th:selected="${params.filters['mode1'] == 'wo'}">Work orders</option><option value="counter" th:selected="${params.filters['mode1'] == 'counter'}">Counter sales</option></select></label>
+<label>Work order status<select class="a2k-select" name="mode2"><option value="closed" th:selected="${params.filters['mode2'] == null or params.filters['mode2'] == 'closed'}">Closed</option><option value="reopened" th:selected="${params.filters['mode2'] == 'reopened'}">Reopened</option><option value="both" th:selected="${params.filters['mode2'] == 'both'}">Both</option></select></label></th:block>
 <label for="size">Rows per page <select id="size" name="size" class="a2k-select"><option th:each="s : ${ {25,50,100,250,500,1000} }" th:value="${s}" th:selected="${params.size == s}" th:text="${s}"></option></select></label>
 <button class="a2k-btn" type="submit">Run</button>
 <button class="a2k-toolbtn" type="submit" th:formaction="@{/reports/print/{id}(id=${reportId})}">Print preview</button>
@@ -14,6 +22,7 @@
 <button class="a2k-toolbtn" type="submit" th:formaction="@{/api/v1/reports/{id}/csv(id=${reportId})}">CSV export</button>
 <a class="a2k-toolbtn" th:href="@{/reports}">All reports</a></form>
 <div class="errs-report-note" th:if="${result.totalCount > 10000}">This report exceeds the 10,000-row document limit. Narrow your criteria before printing or exporting.</div>
+<p class="a2k-plain" th:if="${result.metadata['totalsScope'] == 'page'}">Totals shown are for this page. Print or export for full-report totals.</p>
 <div class="a2k-gridwrap-light"><table class="a2k-grid a2k-grid-light errs-report-table"><thead><tr><th th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.label}"></th></tr></thead>
 <tbody><tr th:each="row : ${result.rows}"><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.type == 'money' and row[col.key] instanceof T(java.lang.Number) ? '$' + #numbers.formatDecimal(row[col.key], 1, 'COMMA', 2, 'POINT') : row[col.key]}"></td></tr>
 <tr th:if="${#lists.isEmpty(result.rows)}"><td th:colspan="${#lists.size(columns)}">No records.</td></tr></tbody>
