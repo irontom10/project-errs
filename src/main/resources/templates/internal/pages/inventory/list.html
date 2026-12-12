@@ -14,7 +14,7 @@
       <a class="a2k-toolbtn" th:href="@{/reports/view/inventory-worksheet}">Count Worksheet</a>
       <a class="a2k-toolbtn" th:href="@{/reports/view/parts-list}">Parts Catalog Report</a>
     </div>
-    <form method="get" th:action="@{/inventory}" id="inventory-search">
+    <form method="get" th:action="@{/inventory}" id="inventory-search" data-live-list="true">
       <div th:replace="~{internal/fragments/a2k/list-grid :: controls('inventory-search',${rows},${sort},@{/inventory})}"></div>
       <div class="errs-list-controls">
         <label>General search <input class="a2k-input" name="q" th:value="${q}"/></label>
@@ -24,14 +24,14 @@
                   th:selected="${locationId != null and locationId == l.stockLocationId}"></option>
         </select></label>
         <button type="submit" class="a2k-btn" name="showValue" value="true">Calculate shop inventory value</button>
-        <span th:if="${value != null}">Shop inventory value: $<span th:text="${#numbers.formatDecimal(value,1,2)}"></span></span>
+        <span id="errs-inventory-value" th:if="${value != null}">Shop inventory value: $<span th:text="${#numbers.formatDecimal(value,1,2)}"></span></span>
         <span>Negative stock policy: <span th:text="${policy}"></span></span>
       </div>
     </form>
     <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region" aria-label="Inventory results">
       <table class="a2k-grid errs-list-grid">
         <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'inventory-search',${form},false)}"></thead>
-        <tbody>
+        <tbody id="errs-list-body">
           <tr th:each="r : ${rows.items}">
             <td><a class="a2k-link" th:href="@{/parts/{id}(id=${r.partId})}" th:text="${r.partNumber}"></a></td>
             <td th:text="${r.description}"></td><td th:text="${r.locationCode}"></td>

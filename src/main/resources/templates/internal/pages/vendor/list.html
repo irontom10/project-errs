@@ -8,14 +8,14 @@
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vendor Maintenance')}"></div>
       <div class="a2k-toolbar"><a class="a2k-toolbtn" th:href="@{/vendors/new}">Add Vendor</a><a class="a2k-toolbtn" th:href="@{/}">Exit</a></div>
-      <form method="get" th:action="@{/vendors}" id="vendor-search">
+      <form method="get" th:action="@{/vendors}" id="vendor-search" data-live-list="true">
         <div th:replace="~{internal/fragments/a2k/list-grid :: controls('vendor-search',${pagination},${sort},@{/vendors})}"></div>
         <div class="errs-list-controls"><label>General search <input class="a2k-input" name="q" th:value="${q}"/></label></div>
       </form>
       <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region" aria-label="Vendor results">
         <table class="a2k-grid errs-list-grid">
           <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'vendor-search',${form},false)}"></thead>
-          <tbody>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
               <td th:text="${r.code}">code</td>
               <td><a class="a2k-link" th:href="@{/vendors/{id}(id=${r.id})}" th:text="${r.name}">name</a></td>

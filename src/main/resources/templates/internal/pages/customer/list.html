@@ -38,7 +38,7 @@
       <!-- legacy sort band + delete instruction -->
       <div style="background:var(--a2k-body); padding:4px 8px;
                 border-bottom:1px solid var(--a2k-chrome-dark);">
-        <form method="get" th:action="@{/customers}" id="cl-sort">
+        <form method="get" th:action="@{/customers}" id="cl-sort" data-live-list="true">
           <div th:replace="~{internal/fragments/a2k/list-grid :: controls('cl-sort',${pagination},${sort},@{/customers})}"></div>
           <div class="errs-list-controls"><label>General search <input class="a2k-input" name="q" th:value="${q}"/></label></div>
         </form>
@@ -86,7 +86,7 @@
       <div class="a2k-gridwrap-light errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid a2k-grid-light errs-list-grid">
           <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'cl-sort',${form},true)}"></thead>
-          <tbody>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}" th:data-id="${r.id}">
               <td th:text="${r.first}"></td>
               <td><a class="a2k-link" th:if="${!#strings.isEmpty(r.last)}" th:href="@{/customers/{id}(id=${r.id})}" th:text="${r.last}"></a></td>
@@ -117,6 +117,6 @@
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
-<script th:src="@{/scripts/errs-customer-list.js}"></script>
+<script th:src="@{/scripts/errs-customer-list.js(v='2')}"></script>
 </body>
 </html>

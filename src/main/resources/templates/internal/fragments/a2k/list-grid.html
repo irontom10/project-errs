@@ -29,7 +29,8 @@
   </thead>
   <div th:fragment="controls(formId,pagination,sort,resetUrl)" class="errs-list-controls">
     <input type="hidden" th:form="${formId}" name="sort" th:value="${sort.value()}"/>
-    <button type="submit" class="a2k-btn" th:form="${formId}">Search</button>
+    <span id="errs-list-live-source" hx-select-oob="#errs-list-pager:outerHTML"></span>
+    <noscript><button type="submit" class="a2k-btn" th:form="${formId}">Search</button></noscript>
     <a class="a2k-btn" th:href="${resetUrl}">Clear filters</a>
     <label>Rows per page
       <select class="a2k-select" th:form="${formId}" name="size">
@@ -39,7 +40,7 @@
       </select>
     </label>
   </div>
-  <nav th:fragment="pager(formId,pagination,count)" class="errs-record-pager errs-list-pager" aria-label="Result pages">
+  <nav th:fragment="pager(formId,pagination,count)" id="errs-list-pager" class="errs-record-pager errs-list-pager" aria-label="Result pages" aria-live="polite">
     <span th:text="${count} + ' shown / ' + ${pagination.total} + ' matching'"></span>
     <span th:text="'Page ' + ${pagination.page} + ' of ' + ${pagination.pages() == 0 ? 1 : pagination.pages()}"></span>
     <button class="a2k-btn" type="submit" th:form="${formId}" name="page" value="1" th:disabled="${pagination.page <= 1}">First</button>

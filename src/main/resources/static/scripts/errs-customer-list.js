@@ -27,6 +27,7 @@
     if (busy || !boxes.length) return;
     if (!window.confirm('Delete ' + boxes.length + ' customer(s)?')) return;
     busy = true;
+    document.dispatchEvent(new Event('errs:list-lock'));
     refresh();
     var done = 0;
     try {
@@ -49,6 +50,7 @@
           ' deletions confirmed. ' + error.message + ' Refresh before retrying.';
     } finally {
       busy = false;
+      document.dispatchEvent(new Event('errs:list-unlock'));
       refresh();
     }
   }
@@ -60,5 +62,6 @@
     event.preventDefault();
     removeSelected();
   });
+  document.addEventListener('errs:list-updated', refresh);
   refresh();
 }());

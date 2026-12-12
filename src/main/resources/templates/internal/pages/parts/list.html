@@ -30,7 +30,7 @@
         </a>
       </div>
 
-      <form method="get" th:action="@{/parts}" id="parts-search-form">
+      <form method="get" th:action="@{/parts}" id="parts-search-form" data-live-list="true">
         <input type="hidden" name="wo" th:if="${wo != null}" th:value="${wo}"/>
         <div th:replace="~{internal/fragments/a2k/list-grid :: controls('parts-search-form',${pagination},${sort},${wo != null ? '/parts?wo=' + wo : '/parts'})}"></div>
         <details class="errs-list-advanced">
@@ -56,7 +56,7 @@
         <div class="a2k-gridwrap part-results-grid" tabindex="0" role="region" aria-label="Part search results">
           <table class="a2k-grid errs-list-grid" id="ps-grid">
             <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'parts-search-form',${form},${wo != null})}"></thead>
-            <tbody>
+            <tbody id="errs-list-body">
               <tr th:each="r : ${rows}" th:data-id="${r.partId}"
                   th:data-num="${r.partNumber}"
                   th:data-desc="${r.description}"
@@ -224,8 +224,13 @@
     tr.classList.add('sel');
     fill(tr);
   });
+  document.addEventListener('errs:list-updated', function () {
+    sel = null;
+    document.querySelectorAll('.part-selected-detail input, .part-selected-detail textarea')
+      .forEach(function (field) { field.value = ''; });
+  });
   function goDetail() {
-    if (!sel) return;
+    if (!sel || !sel.isConnected) return;
     location.href = '/parts/' + sel.getAttribute('data-id');
   }
   var det = document.getElementById('ps-detail');

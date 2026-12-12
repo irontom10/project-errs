@@ -1,0 +1,97 @@
+/* Common list live search. No full-page swaps and no per-keystroke SQL.
+ * Keep input nodes, focus and caret intact; results and pager are the only swaps. */
+(function () {
+  'use strict';
+  var form = document.querySelector('form[data-live-list]');
+  var source = document.getElementById('errs-list-live-source');
+  if (!form || !source || !window.htmx || !document.getElementById('errs-list-body')) return;
+  var timer = 0, version = 0, running = false, queued = false, locked = false;
+  var requested = null, accepted = false, activeVersion = 0;
+  function url() {
+    var u = new URL(form.action,location.href);
+    var values = new URLSearchParams(new FormData(form));
+    values.delete('page'); values.delete('order'); values.delete('showValue');
+    u.search = values.toString();
+    return u;
+  }
+  var displayed = url().href;
+  function valid() {
+    if (!form.checkValidity()) return false;
+    for (var el of form.elements) {
+      if (!el.name || !el.name.endsWith('Min') || !el.value) continue;
+      var max = form.elements.namedItem(el.name.slice(0,-3)+'Max');
+      if (max && max.value) {
+        if (el.type === 'date' ? el.value > max.value : Number(el.value)>Number(max.value)) return false;
+      }
+    }
+    return true;
+  }
+  function search() {
+    timer = 0;
+    if (locked || !valid()) return;
+    var next = url();
+    if (running) { queued = true; return; }
+    if (next.href === displayed) return;
+    running = true; queued = false; accepted = false;
+    requested = next.href; activeVersion = version;
+    form.setAttribute('aria-busy','true');
+    // Source has no form values, so the serialized URL is not duplicated.
+    Promise.resolve(htmx.ajax('GET',requested,{
+      source:source,target:'#errs-list-body',select:'#errs-list-body',
+      swap:'outerHTML ignoreTitle:true'
+    })).catch(function () { /* shared HTMX status notifications handle errors */ })
+      .finally(function () {
+        running=false; form.removeAttribute('aria-busy');
+        if (accepted) {
+          displayed=requested;
+          history.replaceState(history.state,'',requested);
+          var valuation=document.getElementById('errs-inventory-value');
+          if (valuation) valuation.remove();
+          document.dispatchEvent(new Event('errs:list-updated'));
+        }
+        if (queued && !locked && !timer) { queued=false; search(); }
+      });
+  }
+  function changed(delay) {
+    version++; clearTimeout(timer); queued=false;
+    if (!locked) timer=setTimeout(search,delay);
+  }
+  function control(e) {
+    return e.target instanceof Element && e.target.form === form
+      && e.target.matches('input:not([type=hidden]):not([type=submit]), select, textarea');
+  }
+  document.addEventListener('input',function(e){
+    if (control(e) && !e.isComposing) changed(250);
+  });
+  document.addEventListener('compositionend',function(e){if(control(e))changed(250);});
+  document.addEventListener('change',function(e){if(control(e))changed(250);});
+  document.addEventListener('keydown',function(e){
+    if (e.key==='Enter' && !e.isComposing && control(e) && e.target.matches('input')) {
+      e.preventDefault(); changed(0);
+    }
+  });
+  document.addEventListener('submit',function(e){
+    if(e.target!==form) return;
+    if(!e.submitter || !e.submitter.name) {e.preventDefault(); changed(0);}
+    else {clearTimeout(timer);version++;}
+  });
+  document.addEventListener('htmx:beforeSwap',function(e){
+    var d=e.detail;
+    if (!d || d.elt!==source) return;
+    if (locked || activeVersion!==version || requested!==url().href) {
+      d.shouldSwap=false; return;
+    }
+    if (!d.shouldSwap) return;
+    // A login/error page is not a list fragment. Never blank the result grid.
+    var page=new DOMParser().parseFromString(d.serverResponse,'text/html');
+    if (!page.getElementById('errs-list-body') || !page.getElementById('errs-list-pager')) {
+      d.shouldSwap=false;
+      if(window.a2k) window.a2k.setStatus('List refresh returned an unexpected page. Reload to continue.','error');
+      return;
+    }
+    accepted=true;
+  });
+  document.addEventListener('errs:list-lock',function(){locked=true;version++;clearTimeout(timer);timer=0;queued=false;});
+  document.addEventListener('errs:list-unlock',function(){locked=false;});
+  window.addEventListener('pagehide',function(){locked=true;version++;clearTimeout(timer);});
+})();
