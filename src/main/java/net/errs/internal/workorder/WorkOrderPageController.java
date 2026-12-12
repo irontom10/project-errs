@@ -9,6 +9,7 @@ import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import net.errs.internal.customer.CustomerService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,17 +22,20 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class WorkOrderPageController implements NavMenuContributor {
 
     private final WorkOrderViewService view;
+    private final CustomerService customers;
     private final EngineHolder engines;
     private final net.errs.common.web.ShopContext shop;
     private final net.errs.internal.canned.CannedJobsService canned;
     private final net.errs.internal.employees.EmployeesService employees;
 
     public WorkOrderPageController(WorkOrderViewService view,
+                                   CustomerService customers,
                                    EngineHolder engines,
                                    net.errs.common.web.ShopContext shop,
                                    net.errs.internal.canned.CannedJobsService canned,
                                    net.errs.internal.employees.EmployeesService employees) {
         this.view = view;
+        this.customers = customers;
         this.engines = engines;
         this.shop = shop;
         this.canned = canned;
@@ -123,12 +127,13 @@ public class WorkOrderPageController implements NavMenuContributor {
         }
         model.addAttribute("makes", view.assetMakes());
         model.addAttribute("models", view.assetModels());
-        model.addAttribute("customerId",
-                customerId == null || customerId.isBlank()
-                        ? null : Long.parseLong(customerId));
         if (customerId != null && !customerId.isBlank()) {
-            model.addAttribute("vehicles",
-                    view.vehiclesOf(Long.parseLong(customerId)));
+            var customer = customers.get(Long.parseLong(customerId.trim()));
+            model.addAttribute("customerId", customer.id());
+            model.addAttribute("customerName", customer.company().isBlank()
+                    ? (customer.first() + " " + customer.last()).trim() : customer.company());
+            model.addAttribute("defaultTaxExempt", customer.taxExempt());
+            model.addAttribute("vehicles", view.vehiclesOf(customer.id()));
         }
         model.addAttribute("employees", view.employees());
         model.addAttribute("title", counter ? "New Counter Sale" : "New Work Order");

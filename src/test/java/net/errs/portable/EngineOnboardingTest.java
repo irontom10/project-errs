@@ -147,12 +147,18 @@ class EngineOnboardingTest {
     }
 
     private void checkReclose() throws Exception {
-        assertEquals(302,post("/workorders","_csrf="+csrf(get("/"))
-                +"&customerId=1&woNumber=101&complaint=Test").statusCode());
+        assertEquals(302,post("/customers","_csrf="+csrf(get("/"))
+                +"&customerKind=business&companyName=ExemptFleet&taxExempt=true").statusCode());
+        String wizard = get("/workorders/new?customerId=2&company=FleetTest");
+        assertTrue(wizard.contains("#2 ExemptFleet"));
+        assertTrue(wizard.contains("value=\"true\" selected"));
+        assertEquals(302,post("/workorders","_csrf="+csrf(wizard)
+                +"&customerId=2&woNumber=101&taxExempt=false&complaint=Test").statusCode());
         String wo = "/workorders/1";
         assertEquals(302,post(wo+"/labor","_csrf="+csrf(get(wo))
                 +"&description=Diagnostic&hours=1.25&rate=165").statusCode());
         String first = get(wo);
+        assertTrue(first.contains("value=\"false\" selected"));
         assertTrue(first.contains("action=\"/workorders/1/complete\""));
         assertEquals(302,post(wo+"/complete","_csrf="+csrf(first)+"&method=CASH").statusCode());
         assertEquals(302,post(wo+"/reopen","_csrf="+csrf(get(wo))+"&reason=Correction").statusCode());

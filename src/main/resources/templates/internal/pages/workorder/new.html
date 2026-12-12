@@ -85,7 +85,7 @@
         </table>
       </div>
       <div th:if="${customerId != null}" id="wo-entry" th:data-customer-id="${customerId}">
-        <div class="a2k-maroon-band" th:text="${title}"></div>
+        <div class="a2k-maroon-band" th:text="|${title} · #${customerId} ${customerName}|"></div>
         <div class="a2k-plain">
           <form method="post" th:action="@{/workorders}">
             <input type="hidden" name="ticket" th:if="${counter}" value="counter"/>
@@ -139,11 +139,11 @@
                       th:text="${e.name}"></option>
             </select>
             <label class="a2k-label">Tax rate</label>
-            <input class="a2k-input" name="taxRate" th:value="${defaultTaxRate}" placeholder="0.07"/>
+            <input class="a2k-input" name="taxRate" type="number" min="0" step="0.00000001" th:value="${defaultTaxRate}" placeholder="0.07"/>
             <label class="a2k-label">Tax exempt</label>
             <select class="a2k-select" name="taxExempt">
-              <option value="false">No</option>
-              <option value="true">Yes</option>
+              <option value="false" th:selected="${!defaultTaxExempt}">No</option>
+              <option value="true" th:selected="${defaultTaxExempt}">Yes</option>
             </select>
             <label class="a2k-label">Complaint</label>
             <textarea class="a2k-textarea wide" name="complaint"></textarea>
