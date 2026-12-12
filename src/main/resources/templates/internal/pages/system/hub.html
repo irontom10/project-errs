@@ -12,10 +12,7 @@
         <nav class="system-links" aria-label="System utilities">
           <a class="a2k-mainmenu-item" th:href="@{/system/settings}">Company Information</a>
           <a class="a2k-mainmenu-item" th:href="@{/system/pricing}">Pricing &amp; Labor Rates</a>
-          <div class="system-unavailable">Registration Information <small>No legacy license required by ERRS</small></div>
           <a class="a2k-mainmenu-item" th:href="@{/system/info}">System Information</a>
-          <div class="system-unavailable">Upgrade ERRS <small>Managed by deployment</small></div>
-          <div class="system-unavailable">Network Setup <small>Managed by server configuration</small></div>
           <form method="post" th:action="@{/logout}"><button class="a2k-mainmenu-item" type="submit">Login as new user</button></form>
           <form method="post" th:action="@{/logout}"><button class="a2k-mainmenu-item" type="submit">Logout of ERRS</button></form>
           <details><summary>Data Utilities Management</summary><p>Database backups and imports are administered outside the web application.</p><a th:href="@{/system/info}">Database information</a><a th:href="@{/reports/view/interface-exports}">Interface export history</a></details>
