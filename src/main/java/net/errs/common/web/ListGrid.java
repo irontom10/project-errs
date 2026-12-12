@@ -22,6 +22,13 @@ public final class ListGrid {
         }
     }
     public record Filter(String sql, List<Object> args) {}
+    public record Page<T>(List<T> items, long total, int page, int size) {
+        public int pages() { return (int)((total + size - 1) / size); }
+    }
+    public static int size(int requested) { return Math.max(1, Math.min(500, requested)); }
+    public static int page(int requested, long total, int size) {
+        return (int)Math.max(1L,Math.min((long)requested,Math.max(1L,(total+size-1)/size)));
+    }
 
     public static Sort sort(Map<String,String> form, List<Column> columns, String fallback) {
         String value = form.getOrDefault("order", form.getOrDefault("sort", fallback + ":asc"));

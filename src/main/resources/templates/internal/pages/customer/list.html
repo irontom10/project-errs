@@ -38,18 +38,9 @@
       <!-- legacy sort band + delete instruction -->
       <div style="background:var(--a2k-body); padding:4px 8px;
                 border-bottom:1px solid var(--a2k-chrome-dark);">
-        <form method="get" th:action="@{/customers}" id="cl-sort" class="errs-search-bar">
-          <label class="a2k-label" for="customer-search">Search:</label>
-          <input id="customer-search" class="a2k-input" name="q" th:value="${q}"/>
-          <button type="submit" class="a2k-toolbtn">Find</button>
-          <label class="a2k-label" for="customer-sort">Sort by:</label>
-          <select class="a2k-select" id="customer-sort" name="sort"
-                  onchange="this.form.submit()">
-            <option value="lastName" th:selected="${sort == 'lastName'}">Last Name</option>
-            <option value="company" th:selected="${sort == 'company'}">Company</option>
-            <option value="id" th:selected="${sort == 'id'}">ID</option>
-            <option value="since" th:selected="${sort == 'since'}">Since</option>
-          </select>
+        <form method="get" th:action="@{/customers}" id="cl-sort">
+          <div th:replace="~{internal/fragments/a2k/list-grid :: controls('cl-sort',${pagination},${sort},@{/customers})}"></div>
+          <div class="errs-list-controls"><label>General search <input class="a2k-input" name="q" th:value="${q}"/></label></div>
         </form>
         <div style="font-weight:bold; font-size:12px; margin-top:2px;">
           Select customers using the checkboxes, then choose Delete selected.
@@ -92,55 +83,37 @@
 
       <!-- legacy white datasheet: delete box, ID, Customer, Company,
            Spouse, Address, City, ST, Zip, Phone Num, Email Address, = -->
-      <div class="a2k-gridwrap-light" style="padding:0;" tabindex="0" role="region" aria-label="Records table">
-        <table class="a2k-grid a2k-grid-light">
-          <thead>
-            <tr>
-              <th></th><th>ID</th><th>Customer</th><th>Company</th>
-              <th>Spouse</th><th>Address</th><th>City</th><th>ST</th>
-              <th>Zip</th><th>Phone Num</th><th>Email Address</th>
-              <th></th>
-            </tr>
-          </thead>
+      <div class="a2k-gridwrap-light errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="Records table">
+        <table class="a2k-grid a2k-grid-light errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'cl-sort',${form},true)}"></thead>
           <tbody>
             <tr th:each="r : ${rows}" th:data-id="${r.id}">
+              <td class="num"><a class="a2k-link" th:href="@{/customers/{id}(id=${r.id})}" th:text="${r.id}"></a></td>
+              <td th:text="${r.first}"></td>
+              <td th:text="${r.last}"></td>
+              <td th:text="${r.company}"></td>
+              <td th:text="${r.address}"></td>
+              <td th:text="${r.city}"></td>
+              <td th:text="${r.region}"></td>
+              <td th:text="${r.postal}"></td>
+              <td th:text="${r.phone}"></td>
+              <td th:text="${r.email}"></td>
+              <td th:text="${r.since}"></td>
+              <td class="num" th:text="${r.creditLimit}"></td>
               <td class="a2k-center">
                 <form method="post" th:action="@{/customers/{id}/delete(id=${r.id})}" class="cl-delete-form">
                   <input type="checkbox" class="delbox" th:data-id="${r.id}" th:attr="aria-label=${'Select customer ' + r.id}"/>
                 </form>
-              </td>
-              <td class="num"><a class="a2k-link"
-                     th:href="@{/customers/{id}(id=${r.id})}"
-                     th:text="${r.id}">1</a></td>
-              <td th:text="${#strings.isEmpty(#strings.trim(r.first + ' ' + r.last)) ?
-                     r.company : #strings.trim(r.first + ' ' + r.last)}">n</td>
-              <td th:text="${r.company}">co</td>
-              <td th:text="${r.spouse}">sp</td>
-              <td th:text="${r.address}">a</td>
-              <td th:text="${r.city}">ci</td>
-              <td th:text="${r.region}">rg</td>
-              <td th:text="${r.postal}">zp</td>
-              <td th:text="${r.phone}">p</td>
-              <td th:text="${r.email}">e</td>
-              <td class="a2k-center">
-                <a class="a2k-link" th:href="@{/customers/{id}(id=${r.id})}">=</a>
+                <a class="a2k-link" th:href="@{/customers/{id}(id=${r.id})}">Detail</a>
               </td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="12" class="a2k-center">No customers match.</td>
+              <td colspan="13" class="a2k-center">No customers match.</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div style="background:var(--a2k-body); padding:2px 8px;
-                font-size:12px;">
-        <span th:text="'Page ' + (${page} + 1) + ' of ' + ${pages}">Page 1</span>
-        <a th:if="${page > 0}"
-           th:href="@{/customers(page=${page - 1},sort=${sort},q=${q})}">
-          prev</a>
-        <a th:if="${page + 1 < pages}" th:href="@{/customers(page=${page + 1},sort=${sort},q=${q})}">
-          next</a>
-      </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('cl-sort',${pagination},${#lists.size(rows)})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

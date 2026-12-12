@@ -18,3 +18,5 @@ Other list pages can adopt the same components in subsequent commits.
 No new database migration is required. No old PHP/JavaScript or CDN
 dependencies are imported. Search is submitted explicitly, not on every
 keystroke.
+
+Customer and vendor maintenance also use the shared grid, including customer date and credit ranges, vendor balance ranges, and stable sorting. The vendor balance expression is centralized in ApService and now explicitly scopes bills and payments to the served shop; no posted transaction is changed. Existing customer and vendor list API methods remain available.

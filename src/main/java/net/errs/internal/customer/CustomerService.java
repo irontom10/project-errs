@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.engine.EngineDb;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.ErrsException;
 import org.springframework.stereotype.Service;
 
@@ -84,6 +85,70 @@ public class CustomerService {
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer list failed: " + e.getMessage(), e);
         }
+    }
+
+    private static String gridAddress(String field) {
+        return "COALESCE((SELECT a." + field + " FROM customer_addresses a"
+                + " WHERE a.customer_id=c.customer_id ORDER BY (a.address_kind='billing') DESC,"
+                + " a.address_id LIMIT 1),'')";
+    }
+
+    private static String gridContact(String field) {
+        return "COALESCE((SELECT p." + field + " FROM customer_contacts p"
+                + " WHERE p.customer_id=c.customer_id AND p.is_primary=TRUE"
+                + " ORDER BY p.contact_id LIMIT 1),'')";
+    }
+
+    public static List<ListGrid.Column> listColumns() {
+        return List.of(
+                new ListGrid.Column("id","ID","number","c.customer_id"),
+                new ListGrid.Column("first","First Name","text","COALESCE(c.first_name,'')"),
+                new ListGrid.Column("last","Last Name","text","COALESCE(c.last_name,'')"),
+                new ListGrid.Column("company","Company","text","COALESCE(c.company_name,'')"),
+                new ListGrid.Column("address","Address","text",gridAddress("address_line1")),
+                new ListGrid.Column("city","City","text",gridAddress("city")),
+                new ListGrid.Column("region","State","text",gridAddress("region")),
+                new ListGrid.Column("postal","ZIP","text",gridAddress("postal_code")),
+                new ListGrid.Column("phone","Phone","text",gridContact("phone")),
+                new ListGrid.Column("email","Email","text",gridContact("email")),
+                new ListGrid.Column("since","Customer Since","date","c.customer_since"),
+                new ListGrid.Column("credit","Credit Limit","number","c.credit_limit"));
+    }
+
+    public ListGrid.Page<CustomerRow> gridPage(String q, int page, int size,
+                                               Map<String,String> form) {
+        int limit = ListGrid.size(size);
+        var columns = listColumns();
+        var sort = ListGrid.sort(form,columns,"last");
+        var filters = ListGrid.filters(form,columns);
+        String order = ListGrid.orderBy(columns,sort,"c.customer_id");
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String predicate = " WHERE c.deleted_at IS NULL"
+                + " AND (COALESCE(c.company_name,'') LIKE ? OR COALESCE(c.last_name,'') LIKE ?"
+                + " OR COALESCE(c.first_name,'') LIKE ?)" + filters.sql();
+        var args = new java.util.ArrayList<Object>(List.of(like,like,like));
+        args.addAll(filters.args());
+        return new EngineDb(ds).inTx(conn -> {
+            Long n = EngineDb.querySingle(conn,"SELECT COUNT(*) FROM customers c" + predicate,
+                    rs -> rs.getLong(1),args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page,total,limit);
+            var params = new java.util.ArrayList<>(args);
+            params.add(limit); params.add((long)(actual-1)*limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT c.customer_id,c.customer_kind,COALESCE(c.company_name,''),"
+                    + " COALESCE(c.first_name,''),COALESCE(c.last_name,''),COALESCE(c.customer_since,''),"
+                    + " COALESCE(c.credit_limit,''),c.tax_exempt,COALESCE(c.tax_exemption_reference,''),"
+                    + " COALESCE(c.notes,''),COALESCE(c.internal_comments,''),COALESCE(c.customer_type,''),"
+                    + " COALESCE(c.customer_source,''),'',"
+                    + gridAddress("address_line1") + "," + gridAddress("city") + ","
+                    + gridAddress("region") + "," + gridAddress("postal_code") + ","
+                    + gridContact("phone") + "," + gridContact("email")
+                    + " FROM (SELECT c.* FROM customers c" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?) c ORDER BY " + order,
+                    CustomerService::mapRow,params.toArray());
+            return new ListGrid.Page<>(rows,total,actual,limit);
+        });
     }
 
     private static CustomerRow mapRow(java.sql.ResultSet rs)

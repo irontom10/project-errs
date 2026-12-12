@@ -36,17 +36,18 @@ public class VendorPageController implements NavMenuContributor {
 
     @GetMapping("/vendors")
     public String list(@RequestParam(required = false) String q,
-                       @RequestParam(defaultValue = "0") int page,
-                       Model model) {
-        int size = 25;
-        model.addAttribute("rows", vendors.list(q, page, size));
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("page", page);
-        long total = vendors.count(q);
-        model.addAttribute("pages", (total + size - 1) / size);
-        model.addAttribute("title", "Vendor Maintenance");
-        model.addAttribute("userId", "dev");
-        model.addAttribute("shopName", "ERRS");
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "50") int size,
+                       @RequestParam java.util.Map<String,String> form, Model model) {
+        var columns = vendors.listColumns();
+        var result = vendors.gridPage(q,page,size,form);
+        model.addAttribute("rows",result.items());
+        model.addAttribute("pagination",result);
+        model.addAttribute("columns",columns);
+        model.addAttribute("sort",net.errs.common.web.ListGrid.sort(form,columns,"id"));
+        model.addAttribute("form",form);
+        model.addAttribute("q",q == null ? "" : q);
+        model.addAttribute("title","Vendor Maintenance");
         return "internal/pages/vendor/list";
     }
 

@@ -50,22 +50,31 @@ public class CustomerPageController implements NavMenuContributor {
 
     @GetMapping("/customers")
     public String list(@RequestParam(required = false) String q,
-                       @RequestParam(required = false) String sort,
-                       @RequestParam(defaultValue = "0") int page,
-                       Model model) {
-        int size = 25;
-        String s = sort == null || sort.isBlank() ? "lastName" : sort;
-        long total = customers.count(q);
-        long pages = Math.max(1L, (total + size - 1) / size);
-        page = (int) Math.max(0L, Math.min((long) page, pages - 1));
-        model.addAttribute("rows", customers.list(q, s, page, size));
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("sort", s);
-        model.addAttribute("page", page);
-        model.addAttribute("pages", pages);
-        model.addAttribute("title", "Customer Maintenance");
-        model.addAttribute("userId", "dev");
-        model.addAttribute("shopName", "ERRS");
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "50") int size,
+                       @RequestParam Map<String,String> form, Model model) {
+        // Accept old bookmarked sort names, but render only the shared grid contract.
+        var filters = new LinkedHashMap<>(form);
+        String legacy = filters.get("sort");
+        if (legacy != null && !legacy.contains(":")) {
+            filters.put("sort", switch (legacy) {
+                case "company" -> "company:asc";
+                case "id" -> "id:desc";
+                case "since" -> "since:desc";
+                default -> "last:asc";
+            });
+            if (form.containsKey("page") && !form.containsKey("order")
+                    && page >= 0 && page < Integer.MAX_VALUE) page++;
+        }
+        var columns = CustomerService.listColumns();
+        var result = customers.gridPage(q,page,size,filters);
+        model.addAttribute("rows",result.items());
+        model.addAttribute("pagination",result);
+        model.addAttribute("columns",columns);
+        model.addAttribute("sort",net.errs.common.web.ListGrid.sort(filters,columns,"last"));
+        model.addAttribute("form",filters);
+        model.addAttribute("q",q == null ? "" : q);
+        model.addAttribute("title","Customer Maintenance");
         return "internal/pages/customer/list";
     }
 
