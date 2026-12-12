@@ -138,3 +138,8 @@ html[data-errs-theme="native"] .system-tabs a.active { color:#ffd700; border-col
 .system-logo form { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 0; }
 @media(max-width:900px) { .system-fields { grid-template-columns:minmax(0,150px) minmax(0,1fr); } }
 @media(max-width:540px) { .system-hub-grid,.system-fields,.system-fields.policy-fields { grid-template-columns:minmax(0,1fr); } .system-tabs a { flex:1 1 auto; } }
+
+/* Company settings: one heading row, with real exit navigation. */
+.system-settings-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.system-settings-heading h1 { margin:0; font:inherit; min-width:0; }
+.system-settings-heading .a2k-toolbtn { flex:0 0 auto; padding:4px 14px; text-decoration:none; }

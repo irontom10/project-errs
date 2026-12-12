@@ -6,7 +6,10 @@
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <main class="system-wrap">
     <div class="a2k-window">
-      <h1 class="a2k-titlebar">Company Information</h1>
+      <header class="a2k-titlebar system-settings-heading">
+        <h1>Company Information</h1>
+        <a class="a2k-toolbtn" th:href="@{/system}">Exit</a>
+      </header>
       <nav class="system-tabs" aria-label="Company settings sections">
         <a th:each="t : ${tabs}" th:href="@{/system/settings(tab=${t.key})}"
            th:text="${t.label}" th:classappend="${t.key == tab.key ? ' active' : ''}"
