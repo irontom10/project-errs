@@ -6,14 +6,16 @@
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <main class="system-wrap system-hub">
     <div class="a2k-window">
-      <h1 class="a2k-titlebar" th:text="${title}">System Utilities</h1>
+      <h1 class="system-menu-heading" th:text="${title}">System Utilities</h1>
       <div class="a2k-panel system-hub-grid">
-        <section class="system-brand"><div class="system-wordmark">ERRS</div><p>Complete Shop Management System</p><h2 th:text="${shop['name']}"></h2><p th:text="${shop['phone']}"></p></section>
+        <section th:replace="~{internal/fragments/a2k/menu-brand :: brand}"></section>
         <nav class="system-links" th:attr="aria-label=${title}">
           <a th:each="item : ${items}" class="a2k-mainmenu-item"
              th:href="@{${item.href}}" th:text="${item.label}"></a>
-          <a class="a2k-mainmenu-item" th:href="@{/system}">Return to System Utilities</a>
-          <a class="a2k-mainmenu-item" th:href="@{/}">Return to Main Menu</a>
+          <div class="system-return">
+            <a class="a2k-mainmenu-item" th:href="@{/system}">Return to System Utilities</a>
+            <a class="a2k-mainmenu-item" th:href="@{/}">Return to Main Menu</a>
+          </div>
         </nav>
       </div>
     </div>

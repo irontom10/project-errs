@@ -1,31 +1,15 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{internal/layout/a2kbase :: adaptiveHead('ERRS Main Menu')}"></head>
-<body class="errs-adaptive errs-home">
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
-  <main class="errs-home-wrap">
-    <div class="a2k-window errs-home-window">
-      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('ERRS Main Menu')}"></div>
-      <div class="a2k-maroon-band a2k-h1" style="margin:0;">ERRS Main Menu</div>
-      <div class="a2k-panel errs-home-grid">
-        <div class="errs-home-identity">
-          <div style="font-size:15px; font-weight:bold; color:#fff;"
-               th:text="${shopName}">Shop</div>
-          <div style="color:#fff; font-size:13px;">
-            User ID # <span th:text="${userId}">693</span>
-          </div>
-          <div class="errs-home-brand">
-            <div style="font-size:36px; font-weight:bold; color:#e8a33d;
-                        letter-spacing:2px;">ERRS</div>
-            <div style="color:#fff; font-size:12px;">
-              Complete Shop Management Solution
-            </div>
-          </div>
-          <div class="a2k-center errs-home-phone"
-               th:text="${shopPhone} ?: ''">phone</div>
-        </div>
-        <nav class="errs-home-links" aria-label="Shop modules">
+  <main class="system-wrap system-hub">
+    <div class="a2k-window">
+      <h1 class="system-menu-heading">ERRS Main Menu</h1>
+      <div class="a2k-panel system-hub-grid">
+        <section th:replace="~{internal/fragments/a2k/menu-brand :: brand}"></section>
+        <nav class="system-links" aria-label="Shop modules">
           <a class="a2k-mainmenu-item" href="/workorders/splash">Work Orders / Estimates</a>
           <a class="a2k-mainmenu-item" href="/canned">Canned Jobs Maintenance</a>
           <a class="a2k-mainmenu-item" href="/employees">Employee Maintenance</a>
@@ -37,7 +21,7 @@
           <a class="a2k-mainmenu-item" href="/labor">Labor Maintenance</a>
           <a class="a2k-mainmenu-item" href="/reports">Reports / Marketing</a>
           <a class="a2k-mainmenu-item" href="/system">System Utilities</a>
-          <a class="a2k-mainmenu-item" href="/logout">Exit ERRS</a>
+          <div class="system-return"><a class="a2k-mainmenu-item" href="/logout">Exit ERRS</a></div>
         </nav>
       </div>
     </div>

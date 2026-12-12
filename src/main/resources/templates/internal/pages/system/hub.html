@@ -6,9 +6,9 @@
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <main class="system-wrap system-hub">
     <div class="a2k-window">
-      <h1 class="a2k-titlebar">System Utilities</h1>
+      <h1 class="system-menu-heading">System Utilities</h1>
       <div class="a2k-panel system-hub-grid">
-        <section class="system-brand"><div class="system-wordmark">ERRS</div><p>Complete Shop Management System</p><h2 th:text="${shop['name']}"></h2><p th:text="${shop['phone']}"></p></section>
+        <section th:replace="~{internal/fragments/a2k/menu-brand :: brand}"></section>
         <nav class="system-links" aria-label="System utilities">
           <a class="a2k-mainmenu-item" th:href="@{/system/settings}">Company Information</a>
           <a class="a2k-mainmenu-item" th:href="@{/system/pricing}">Pricing &amp; Labor Rates</a>
@@ -18,7 +18,7 @@
           <a class="a2k-mainmenu-item" th:href="@{/system/data-utilities}">Data Utilities Management</a>
           <a class="a2k-mainmenu-item" th:href="@{/system/utilities-programs}">Utilities Programs</a>
           <a class="a2k-mainmenu-item" th:href="@{/system/dropdown-lists}">Edit Drop Down Lists</a>
-          <a class="a2k-mainmenu-item" th:href="@{/}">Return to Main Menu</a>
+          <div class="system-return"><a class="a2k-mainmenu-item" th:href="@{/}">Return to Main Menu</a></div>
         </nav>
       </div>
     </div>

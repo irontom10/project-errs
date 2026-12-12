@@ -82,10 +82,21 @@ html:not([data-errs-theme="native"]) .part-number-search { background:#ffff00; }
 /* Company settings / System Utilities: flat headings, dense responsive forms. */
 .system-wrap { width:min(100%,1200px); margin:0 auto; padding:8px; }
 .system-hub { max-width:840px; padding-top:24px; }
-.system-hub-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; padding:20px; }
-.system-brand { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:8px; overflow-wrap:anywhere; }
-.system-brand h2,.system-brand p { margin:0; }
-.system-wordmark { color:#ffd700; font-size:42px; font-weight:bold; letter-spacing:3px; }
+.system-menu-heading { margin:0; padding:10px 8px; text-align:center; font-size:clamp(20px,3vw,28px); font-weight:bold; line-height:1.2; background:#800000; color:#fff; }
+html[data-errs-theme="native"] .system-menu-heading { background:#000080; color:#ffd700; border-bottom:1px solid #ffd700; }
+.system-hub-grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:20px; padding:12px 14px; min-height:360px; }
+.system-brand { display:flex; flex-direction:column; min-width:0; gap:8px; overflow-wrap:anywhere; }
+.system-identity { text-align:left; line-height:1.35; }
+.system-shop-name { font-size:16px; font-weight:600; text-transform:uppercase; }
+.system-user { font-size:14px; }
+.system-logo-area { flex:1 1 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; text-align:center; }
+.system-menu-logo { display:block; width:min(100%,300px); height:auto; object-fit:contain; }
+.system-logo-area p,.system-phone { margin:0; text-align:center; font-size:13px; }
+.system-phone { margin-top:auto; padding-bottom:4px; }
+.system-return { margin-top:auto; padding-top:18px; }
+.system-menu-form { display:flex; flex-direction:column; gap:4px; }
+.system-menu-form select { max-width:100%; min-width:0; }
+@media(max-width:540px) { .system-hub-grid { min-height:0; } .system-menu-logo { width:min(62%,220px); } .system-logo-area { padding:4px 0; } .system-return { margin-top:8px; } }
 .system-links { display:flex; flex-direction:column; gap:4px; min-width:0; }
 .system-links form { margin:0; }
 .system-links .a2k-mainmenu-item {
