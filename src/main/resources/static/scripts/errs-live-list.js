@@ -16,15 +16,28 @@
   }
   var displayed = url().href;
   function valid() {
-    if (!form.checkValidity()) return false;
-    for (var el of form.elements) {
-      if (!el.name || !el.name.endsWith('Min') || !el.value) continue;
-      var max = form.elements.namedItem(el.name.slice(0,-3)+'Max');
-      if (max && max.value) {
-        if (el.type === 'date' ? el.value > max.value : Number(el.value)>Number(max.value)) return false;
+    for (var min of form.elements) {
+      if (!min.name || !min.name.endsWith('Min')) continue;
+      var max = form.elements.namedItem(min.name.slice(0,-3)+'Max');
+      if (!max) continue;
+      var date = min.type === 'date';
+      var reversed = min.value && max.value &&
+          (date ? min.value > max.value : Number(min.value) > Number(max.value));
+      var message = reversed ? (date ? 'Start exceeds end' : 'Min exceeds max') : '';
+      max.setCustomValidity(message);
+      var hint = max.parentElement.querySelector('.errs-range-error');
+      if (message && !hint) {
+        hint = document.createElement('span');
+        hint.className = 'errs-range-error';
+        hint.setAttribute('role','alert');
+        max.parentElement.appendChild(hint);
+      }
+      if (hint && hint.textContent !== message) {
+        hint.textContent = message;
+        hint.hidden = !message;
       }
     }
-    return true;
+    return form.checkValidity();
   }
   function search() {
     timer = 0;
@@ -61,17 +74,25 @@
       && e.target.matches('input:not([type=hidden]):not([type=submit]), select, textarea');
   }
   document.addEventListener('input',function(e){
-    if (control(e) && !e.isComposing) changed(250);
+    if (!control(e) || e.isComposing) return;
+    if (e.target.type === 'date' || e.target.type === 'number') valid();
+    changed(250);
   });
   document.addEventListener('compositionend',function(e){if(control(e))changed(250);});
   document.addEventListener('change',function(e){if(control(e))changed(250);});
   document.addEventListener('keydown',function(e){
     if (e.key==='Enter' && !e.isComposing && control(e) && e.target.matches('input')) {
-      e.preventDefault(); changed(0);
+      e.preventDefault();
+      if (valid()) changed(0); else form.reportValidity();
     }
   });
   document.addEventListener('submit',function(e){
     if(e.target!==form) return;
+    if (!valid()) {
+      e.preventDefault();
+      form.reportValidity();
+      return;
+    }
     if(!e.submitter || !e.submitter.name) {e.preventDefault(); changed(0);}
     else {clearTimeout(timer);version++;}
   });
