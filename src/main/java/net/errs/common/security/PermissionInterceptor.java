@@ -37,7 +37,20 @@ public class PermissionInterceptor implements HandlerInterceptor {
                 || !(auth.getPrincipal() instanceof AuthUser user)) {
             return true;
         }
-        String module = UserPermissions.moduleOf(request.getRequestURI());
+        if (!permissions.active(user.userId())) {
+            if (request.getSession(false) != null) request.getSession(false).invalidate();
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            response.sendError(403, "account inactive");
+            return false;
+        }
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        // User administration is owner-only even when System read access is granted.
+        if ((path.startsWith("/system/users") || path.startsWith("/api/v1/system/users"))
+                && permissions.allowedModules(user.userId()) != null) {
+            response.sendError(403, "owner access required");
+            return false;
+        }
+        String module = UserPermissions.moduleOf(path);
         if (module.isEmpty()) {
             return true;
         }

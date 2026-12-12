@@ -82,9 +82,8 @@ files or the main menu page.
 
 ## 6. Tests
 
-- Name every test class `Engine<Thing>Test` so `-Dtest='Engine*Test'`
-  runs it. NEVER run plain `mvnw test` (BackendApplicationTests hits a
-  remote DB). Run: `./mvnw -Dtest='Engine*Test' -DfailIfNoTests=false test`.
+- Tests must use a local disposable database with an explicit test marker.
+  See DEPLOYMENT.md. Never point test configuration at production.
 - Web/API tests use MockMvc against the local disposable DB and must
   clean up or use unique fixtures; they may create rows (disposable DB).
 - Cover: happy path, invalid input (400), duplicate submission (409 or

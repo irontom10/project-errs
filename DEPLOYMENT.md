@@ -247,3 +247,23 @@ instance against HIST is read-mostly and low-risk.
   legacy plaintext passwords (`tblSecUsers`) are deliberately not
   imported. Permissions are module-granular (legacy `tblSec` is
   menu-head/item-granular); the difference is documented in §4.
+
+## Hardening migration (011)
+
+Stop the application and back up the database. Apply db/auth-migration-011.sql
+exactly once using the normal migration process, before starting this revision.
+Review the migrated owner accounts; fresh user accounts default to no access.
+First setup never reopens. Recover an owner through a controlled offline
+administrator procedure, not by exposing setup. Use explicit dev profile:
+`./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`.
+
+Tests require the dedicated local database on 127.0.0.1:33080. Create this marker
+ONLY in the disposable test database:
+
+```sql
+CREATE TABLE errs_test_environment (marker VARCHAR(32) PRIMARY KEY);
+INSERT INTO errs_test_environment VALUES ('DISPOSABLE');
+```
+
+Run engine tests after provisioning and applying all migrations. Never add
+the marker to a live or shared database.

@@ -54,16 +54,22 @@ public class GlobalExceptionHandler {
 
     private Object render(Exception e, HttpStatus status,
                           HttpServletRequest req) {
+        String message = e.getMessage();
+        if (status.is5xxServerError()) {
+            String reference = java.util.UUID.randomUUID().toString();
+            org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class)
+                    .error("ERRS request failed; reference {}", reference, e);
+            message = "Internal error. Reference: " + reference;
+        }
         if (req.getRequestURI().startsWith("/api/")) {
             return ResponseEntity.status(status)
                     .body(new ApiError(e.getClass().getSimpleName(),
-                            e.getMessage()));
+                            message));
         }
         ModelAndView mv = new ModelAndView("internal/pages/home/error");
         mv.setStatus(status);
         mv.addObject("kind", e.getClass().getSimpleName());
-        mv.addObject("message", e.getMessage() == null
-                ? "(no message)" : e.getMessage());
+        mv.addObject("message", message == null ? "(no message)" : message);
         mv.addObject("status", status.value());
         mv.addObject("title", "ERRS Error");
         mv.addObject("menus", nav.all());

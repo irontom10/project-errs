@@ -17,48 +17,29 @@ public class ShopContext {
 
     private final DataSource dataSource;
     private final long shopId;
-    private String shopName;
-    private String phone;
-
     public ShopContext(DataSource dataSource,
                        @Value("${errs.shop-id}") long shopId) {
         this.dataSource = dataSource;
         this.shopId = shopId;
     }
 
-    public long shopId() {
-        return shopId;
-    }
+    public long shopId() { return shopId; }
 
-    /** Shop display name, cached after first read. */
-    public String shopName() {
-        loadShop();
-        return shopName;
-    }
+    /** Immutable snapshot; no process-wide stale mutable cache. */
+    public record ShopDetails(String name, String phone) {}
 
-    /** Shop phone, cached after first read; null when unset. */
-    public String phone() {
-        loadShop();
-        return phone;
-    }
-
-    private void loadShop() {
-        if (shopName != null) {
-            return;
-        }
+    public ShopDetails details() {
         try (Connection c = dataSource.getConnection()) {
             var row = EngineDb.queryRow(c,
-                    "SELECT name, phone FROM shops WHERE shop_id = ?",
-                    shopId);
-            if (row == null) {
-                throw new IllegalStateException(
-                        "errs.shop-id=" + shopId + " does not exist in shops");
-            }
-            shopName = (String) row.get("name");
+                    "SELECT name, phone FROM shops WHERE shop_id = ?", shopId);
+            if (row == null) throw new IllegalStateException("configured shop does not exist");
             Object p = row.get("phone");
-            phone = p == null ? null : p.toString();
+            return new ShopDetails((String) row.get("name"), p == null ? null : p.toString());
         } catch (SQLException e) {
             throw new IllegalStateException("shop lookup failed", e);
         }
     }
+
+    public String shopName() { return details().name(); }
+    public String phone() { return details().phone(); }
 }

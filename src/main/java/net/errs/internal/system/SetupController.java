@@ -48,7 +48,7 @@ public class SetupController {
         if (password == null || !password.equals(confirm)) {
             return "redirect:/setup?error=confirm";
         }
-        system.createUser(form.get("username"), password,
+        system.bootstrap(form.get("username"), password,
                 form.get("employeeId") == null || form.get("employeeId").isBlank()
                         ? null : Long.parseLong(form.get("employeeId")));
         return "redirect:/login?setup=done";

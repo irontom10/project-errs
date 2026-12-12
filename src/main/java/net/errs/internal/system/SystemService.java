@@ -35,16 +35,31 @@ public class SystemService {
      *  set (first-run bootstrap window; see SetupController). */
     public boolean setupOpen() {
         try (Connection conn = ds.getConnection()) {
-            var row = EngineDb.queryRow(conn,
-                    "SELECT user_id FROM shop_users"
-                    + " WHERE active = TRUE AND shop_id = ?"
-                    + " AND password_hash IS NOT NULL AND password_hash <> ''"
-                    + " LIMIT 1",
-                    engines.engine().config().shopId());
-            return row == null;
+            Boolean initialized = EngineDb.querySingle(conn,
+                    "SELECT auth_initialized FROM shops WHERE shop_id = ?",
+                    rs -> rs.getBoolean(1), engines.engine().config().shopId());
+            return Boolean.FALSE.equals(initialized);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("setup check failed", e);
         }
+    }
+
+    /** Serialize first-owner creation on the shop row; never reopen initialized shops. */
+    public void bootstrap(String username, String password, Long employeeId) {
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            throw new ErrsException.Validation("username and password required");
+        }
+        new EngineDb(ds).inTx(conn -> {
+            long shopId = engines.engine().config().shopId();
+            Boolean initialized = EngineDb.querySingle(conn,
+                    "SELECT auth_initialized FROM shops WHERE shop_id = ? FOR UPDATE",
+                    rs -> rs.getBoolean(1), shopId);
+            if (!Boolean.FALSE.equals(initialized)) throw new ErrsException.State("setup closed");
+            EngineDb.exec(conn, "INSERT INTO shop_users (username,password_hash,employee_id,active,shop_id,is_owner)"
+                    + " VALUES (?,?,?,TRUE,?,TRUE)", username.trim(), encoder.encode(password), employeeId, shopId);
+            EngineDb.exec(conn, "UPDATE shops SET auth_initialized = TRUE WHERE shop_id = ?", shopId);
+            return null;
+        });
     }
 
     /** Shop settings for the current shop. */

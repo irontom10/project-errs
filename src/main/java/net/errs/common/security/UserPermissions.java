@@ -31,14 +31,17 @@ import org.springframework.stereotype.Component;
 public class UserPermissions {
 
     private final DataSource ds;
+    private final net.errs.common.web.ShopContext shop;
     /** Lazy: NavRegistry collects SystemPageController (a contributor),
      *  which needs UserPermissions — direct injection would cycle. */
     private final org.springframework.beans.factory.ObjectProvider<NavRegistry> nav;
 
     public UserPermissions(DataSource ds,
-                           org.springframework.beans.factory.ObjectProvider<NavRegistry> nav) {
+                           org.springframework.beans.factory.ObjectProvider<NavRegistry> nav,
+                           net.errs.common.web.ShopContext shop) {
         this.ds = ds;
         this.nav = nav;
+        this.shop = shop;
     }
 
     /** All gateable module keys, derived from the live nav registry
@@ -60,66 +63,65 @@ public class UserPermissions {
      *  Rows existing with none allowed = deny-all (empty set). */
     public Set<String> allowedModules(long userId) {
         try (Connection conn = ds.getConnection()) {
-            List<String> keys = EngineDb.queryList(conn,
-                    "SELECT module_key FROM shop_user_permissions"
-                    + " WHERE user_id = ? AND allowed = TRUE",
-                    rs -> rs.getString(1), userId);
-            if (keys.isEmpty()) {
-                Integer rows = EngineDb.querySingle(conn,
-                        "SELECT COUNT(*) FROM shop_user_permissions"
-                        + " WHERE user_id = ?",
-                        rs -> rs.getInt(1), userId);
-                return rows == null || rows == 0 ? null : new HashSet<>();
+            var rows = EngineDb.queryList(conn,
+                    "SELECT u.is_owner, p.module_key, p.allowed FROM shop_users u"
+                    + " LEFT JOIN shop_user_permissions p ON p.user_id = u.user_id"
+                    + " WHERE u.user_id = ? AND u.shop_id = ? AND u.active = TRUE",
+                    rs -> new PermissionRow(rs.getBoolean(1), rs.getString(2), rs.getBoolean(3)),
+                    userId, shop.shopId());
+            if (!rows.isEmpty() && rows.getFirst().owner()) return null;
+            Set<String> keys = new HashSet<>();
+            for (PermissionRow row : rows) {
+                if (row.allowed() && row.module() != null) keys.add(row.module());
             }
-            return new HashSet<>(keys);
+            return keys;
         } catch (SQLException e) {
-            throw new ErrsException.Invariant(
-                    "permission lookup failed", e);
+            throw new ErrsException.Invariant("permission lookup failed", e);
         }
     }
+
+    private record PermissionRow(boolean owner, String module, boolean allowed) {}
 
     public boolean allows(long userId, String module) {
         Set<String> allowed = allowedModules(userId);
         return allowed == null || allowed.contains(module);
     }
 
-    /** Remove all permission rows (unrestricted / legacy Owner). */
-    public void clearPermissions(long userId) {
+    public boolean active(long userId) {
         try (Connection conn = ds.getConnection()) {
-            EngineDb.exec(conn,
-                    "DELETE FROM shop_user_permissions WHERE user_id = ?",
-                    userId);
+            return EngineDb.querySingle(conn,
+                    "SELECT user_id FROM shop_users WHERE user_id = ? AND shop_id = ? AND active = TRUE",
+                    rs -> rs.getLong(1), userId, shop.shopId()) != null;
         } catch (SQLException e) {
-            throw new ErrsException.Invariant(
-                    "permission update failed", e);
+            throw new ErrsException.Invariant("account lookup failed", e);
         }
     }
 
-    /**
-     * Replace the user's permission rows. A row is stored for EVERY
-     * module key with allowed = membership in {@code allowed} — mirroring
-     * legacy tblSec, which stores an Access boolean per user × item
-     * (including 0), so "deny everything" is expressible. Unrestricted
-     * accounts have NO rows (use {@link #clearPermissions}).
-     */
-    public void setPermissions(long userId, List<String> allModules,
-                               List<String> allowed) {
-        try (Connection conn = ds.getConnection()) {
-            EngineDb.exec(conn,
-                    "DELETE FROM shop_user_permissions WHERE user_id = ?",
-                    userId);
-            java.util.Set<String> allow = new HashSet<>(allowed);
-            for (String key : allModules) {
-                EngineDb.exec(conn,
-                        "INSERT INTO shop_user_permissions"
-                        + " (user_id, module_key, allowed)"
-                        + " VALUES (?, ?, ?)",
-                        userId, key, allow.contains(key));
+    public void clearPermissions(long userId) {
+        replacePermissions(userId, true, List.of(), List.of());
+    }
+
+    public void setPermissions(long userId, List<String> allModules, List<String> allowed) {
+        if (!allModules.containsAll(allowed)) throw new ErrsException.Validation("unknown permission");
+        replacePermissions(userId, false, allModules, allowed);
+    }
+
+    private void replacePermissions(long userId, boolean owner, List<String> allModules, List<String> allowed) {
+        new EngineDb(ds).inTx(conn -> {
+            if (EngineDb.querySingle(conn,
+                    "SELECT user_id FROM shop_users WHERE user_id = ? AND shop_id = ? FOR UPDATE",
+                    rs -> rs.getLong(1), userId, shop.shopId()) == null) {
+                throw new ErrsException.NotFound("account not found");
             }
-        } catch (SQLException e) {
-            throw new ErrsException.Invariant(
-                    "permission update failed", e);
-        }
+            EngineDb.exec(conn, "UPDATE shop_users SET is_owner = ? WHERE user_id = ? AND shop_id = ?",
+                    owner, userId, shop.shopId());
+            EngineDb.exec(conn, "DELETE FROM shop_user_permissions WHERE user_id = ?", userId);
+            for (String key : allModules) {
+                EngineDb.exec(conn, "INSERT INTO shop_user_permissions (user_id,module_key,allowed) VALUES (?,?,?)",
+                        userId, key, allowed.contains(key));
+            }
+            return null;
+        });
     }
 
     /**
