@@ -112,23 +112,36 @@ class EngineReportsArMktFixTest {
             // The TestEnv customer is renamed to carry this run's
             // suffix so the q filter pins exact counts on the shared
             // disposable DB (the row is this run's own fixture).
+            // customer_type/customer_source are the real legacy
+            // TypeID/SourceID columns (migration 006): the cust-type/
+            // cust-source reports group by them, so the fixtures must
+            // populate them (kind alone would group to nothing).
             EngineDb.exec(c,
-                    "UPDATE customers SET company_name = ?"
-                    + " WHERE customer_id = ?",
+                    "UPDATE customers SET company_name = ?,"
+                    + " customer_type = 'business', customer_source ="
+                    + " 'business' WHERE customer_id = ?",
                     "TEST ARME-ENV " + suffix, h.customerId());
 
             custTypePId = TestEnv.insertReturnKey(c,
-                    "INSERT INTO customers (customer_kind, company_name)"
-                    + " VALUES ('person', ?)", "TEST ARME-P " + suffix);
+                    "INSERT INTO customers (customer_kind, customer_type,"
+                    + " customer_source, company_name)"
+                    + " VALUES ('person', 'person', 'person', ?)",
+                    "TEST ARME-P " + suffix);
             custTypeBId = TestEnv.insertReturnKey(c,
-                    "INSERT INTO customers (customer_kind, company_name)"
-                    + " VALUES ('business', ?)", "TEST ARME-B " + suffix);
+                    "INSERT INTO customers (customer_kind, customer_type,"
+                    + " customer_source, company_name)"
+                    + " VALUES ('business', 'business', 'business', ?)",
+                    "TEST ARME-B " + suffix);
             custStmtId = TestEnv.insertReturnKey(c,
-                    "INSERT INTO customers (customer_kind, company_name)"
-                    + " VALUES ('business', ?)", "TEST ARME-S " + suffix);
+                    "INSERT INTO customers (customer_kind, customer_type,"
+                    + " customer_source, company_name)"
+                    + " VALUES ('business', 'business', 'business', ?)",
+                    "TEST ARME-S " + suffix);
             custList2Id = TestEnv.insertReturnKey(c,
-                    "INSERT INTO customers (customer_kind, company_name)"
-                    + " VALUES ('business', ?)", "TEST ARME-L " + suffix);
+                    "INSERT INTO customers (customer_kind, customer_type,"
+                    + " customer_source, company_name)"
+                    + " VALUES ('business', 'business', 'business', ?)",
+                    "TEST ARME-L " + suffix);
 
             // Contacts: env customer has a single non-primary contact
             // (oldest-contact fallback); list2 has an older secondary
@@ -352,11 +365,11 @@ class EngineReportsArMktFixTest {
 
     @Test
     void custTypeGroupsByMigratedKind() {
-        // Legacy TypeID is unmigrated: grouping falls back to
-        // customer_kind. q pins this run's five fixture customers:
-        // 4 business + 1 person. totalSpent is shop-scoped: the
-        // second shop's 999.00 invoices and the void invoice must
-        // not leak in.
+        // Legacy TypeID migrated to customers.customer_type (006):
+        // the report groups by that real column. q pins this run's
+        // five fixture customers: 4 business + 1 person. totalSpent
+        // is shop-scoped: the second shop's 999.00 invoices and the
+        // void invoice must not leak in.
         var r = run(custType, Map.of("q", suffix));
         rows(2, r, "cust type");
         Map<String, Object> business = rowBy(r, "customerType",
@@ -376,8 +389,8 @@ class EngineReportsArMktFixTest {
 
     @Test
     void custSourceDocumentsUnmigratedSourceGap() {
-        // Legacy SourceOfCustomer has no migrated column (documented
-        // gap): the family groups by customer_kind, same figures as
+        // Legacy SourceOfCustomer migrated to customers.customer_source
+        // (006): the family groups by that column, same figures as
         // cust-type — spend shop-scoped, second-shop invoices out.
         var r = run(custSource, Map.of("q", suffix));
         rows(2, r, "cust source");
