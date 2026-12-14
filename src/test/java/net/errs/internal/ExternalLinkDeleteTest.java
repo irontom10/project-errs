@@ -34,7 +34,7 @@ class ExternalLinkDeleteTest {
     @Autowired
     DataSource ds;
 
-    private void link(String entityType, long localId, String externalId)
+    private void link(String entityType, long localId, String suffix)
             throws Exception {
         try (Connection c = ds.getConnection()) {
             Long systemId;
@@ -59,6 +59,9 @@ class ExternalLinkDeleteTest {
                     systemId = rs.getLong(1);
                 }
             }
+            // uq_external_key (external_system_id, external_table,
+            // external_id) persists across runs: the surviving
+            // unrelated-kind link must keep a unique external_id.
             try (var ps = c.prepareStatement(
                     "INSERT INTO external_record_links (external_system_id,"
                     + " entity_type, local_id, external_table, external_id)"
@@ -66,7 +69,7 @@ class ExternalLinkDeleteTest {
                 ps.setLong(1, systemId);
                 ps.setString(2, entityType);
                 ps.setLong(3, localId);
-                ps.setString(4, externalId);
+                ps.setString(4, "x" + suffix);
                 ps.executeUpdate();
             }
         }
@@ -90,10 +93,11 @@ class ExternalLinkDeleteTest {
     @Test
     void zipDeleteRemovesItsLinkAndKeepsOtherEntityLinks()
             throws Exception {
-        String zip = "ELZ" + System.nanoTime() % 1000000000L;
+        String run = String.valueOf(System.nanoTime());
+        String zip = "ELZ" + Math.abs(System.nanoTime() % 1000000000L);
         long zipId = zips.create(zip, "Linkville", "TX", "Link County");
-        link("zip_code", zipId, "z1");
-        link("unrelated_kind", zipId, "u1");
+        link("zip_code", zipId, "z" + run);
+        link("unrelated_kind", zipId, "u" + run);
         zips.delete(zipId);
         assertThrows(ErrsException.NotFound.class, () -> zips.lookup(zip));
         assertEquals(0, linkCount("zip_code", zipId));
@@ -103,7 +107,7 @@ class ExternalLinkDeleteTest {
     @Test
     void makeDeleteRemovesItsLinkRow() throws Exception {
         long makeId = catalogs.addMake("ELM" + System.nanoTime() % 1000000000L);
-        link("vehicle_make", makeId, "m1");
+        link("vehicle_make", makeId, "m" + System.nanoTime());
         catalogs.deleteMake(makeId);
         assertEquals(0, linkCount("vehicle_make", makeId));
     }
