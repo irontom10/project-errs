@@ -42,7 +42,7 @@
         </tbody>
       </table>
     </div>
-    <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('inventory-search',${rows},${#lists.size(rows.items)})}"></nav>
+    <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('inventory-search',${rows})}"></nav>
   </div></main>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div></body></html>

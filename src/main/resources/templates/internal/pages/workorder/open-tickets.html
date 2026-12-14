@@ -52,7 +52,7 @@
         </tbody>
       </table>
     </div>
-    <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('tickets-search',${pagination},${#lists.size(rows)})}"></nav>
+    <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('tickets-search',${pagination})}"></nav>
   </div></main>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>

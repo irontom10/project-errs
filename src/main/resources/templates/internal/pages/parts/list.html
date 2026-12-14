@@ -112,7 +112,7 @@
           </table>
         </div>
 
-        <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('parts-search-form',${pagination},${#lists.size(rows)})}"></nav>
+        <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('parts-search-form',${pagination})}"></nav>
 
         <!-- legacy detail panel: filled from the selected row -->
         <div class="part-selected-detail">
