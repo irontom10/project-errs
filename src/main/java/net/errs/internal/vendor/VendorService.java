@@ -324,7 +324,7 @@ public class VendorService {
                     "SELECT COUNT(*) FROM vendors WHERE vendor_id = ?",
                     rs -> rs.getLong(1), vendorId);
             if (n == null || n == 0) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "vendor not found: " + vendorId);
             }
         } catch (SQLException e) {

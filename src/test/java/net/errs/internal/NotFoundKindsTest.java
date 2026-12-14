@@ -59,6 +59,8 @@ class NotFoundKindsTest {
     PartGroupService groups;
     @Autowired
     ReminderService reminders;
+    @Autowired
+    net.errs.internal.vendor.VendorService vendors;
 
     @Test
     void apiMissingEntitiesReturn404WithNotFoundKind() throws Exception {
@@ -80,7 +82,7 @@ class NotFoundKindsTest {
     }
 
     @Test
-    void serviceLookupsThrowNotFound() {
+    void serviceLookupsThrowNotFound() throws Exception {
         assertThrows(ErrsException.NotFound.class,
                 () -> customers.get(MISSING));
         assertThrows(ErrsException.NotFound.class,
@@ -103,5 +105,14 @@ class NotFoundKindsTest {
                 () -> groups.delete("999999999"));
         assertThrows(ErrsException.NotFound.class,
                 () -> reminders.markSent(MISSING));
+        // Vendor sub-views 404 on a stale id (were Validation 400).
+        assertThrows(ErrsException.NotFound.class,
+                () -> vendors.bills(MISSING));
+        assertThrows(ErrsException.NotFound.class,
+                () -> vendors.payments(MISSING));
+        assertThrows(ErrsException.NotFound.class,
+                () -> vendors.balance(MISSING));
+        mvc.perform(get("/api/v1/vendors/" + MISSING + "/bills"))
+                .andExpect(status().isNotFound());
     }
 }
