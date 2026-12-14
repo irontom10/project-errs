@@ -5,6 +5,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
 import net.errs.engine.ErrsException;
 import net.errs.internal.accounting.AccountingService;
 import net.errs.internal.ap.ApModuleService;
@@ -114,5 +117,19 @@ class NotFoundKindsTest {
                 () -> vendors.balance(MISSING));
         mvc.perform(get("/api/v1/vendors/" + MISSING + "/bills"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void apPayloadVendorRefsAreInputNotResources() {
+        // A dangling vendor id in a bill/payment payload is invalid
+        // input (400 Validation), unlike the vendor sub-view GETs
+        // above (404 NotFound).
+        assertThrows(ErrsException.Validation.class,
+                () -> ap.createBill(MISSING, "INV-X", null, null, null,
+                        List.of()));
+        assertThrows(ErrsException.Validation.class,
+                () -> ap.pay(new ApModuleService.PaymentInput(MISSING,
+                        BigDecimal.ONE, "CHECK",
+                        LocalDateTime.now(), "REF-X", List.of())));
     }
 }
