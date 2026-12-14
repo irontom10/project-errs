@@ -163,18 +163,30 @@ public class PurchasingService {
     /** Legacy window edits Comments + Due Date in place. */
     public void updateNotes(long poId, String notes, String expectedAt) {
         engines.engine().db().inTx(conn -> {
+            java.sql.Date due = date(expectedAt);
             try (java.sql.PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE purchase_orders SET notes = ?,"
-                    + " expected_at = CASE WHEN CAST(expected_at AS DATE) = ?"
-                    + " THEN expected_at ELSE ? END"
-                    + " WHERE purchase_order_id = ? AND shop_id = ?")) {
+                    due == null
+                            // Notes-only save (blank date): any caller
+                            // shape that posts notes without the date
+                            // field must keep the existing due date
+                            // instead of nulling it.
+                            ? "UPDATE purchase_orders SET notes = ?"
+                            + " WHERE purchase_order_id = ? AND shop_id = ?"
+                            : "UPDATE purchase_orders SET notes = ?,"
+                            + " expected_at = CASE WHEN CAST(expected_at AS DATE) = ?"
+                            + " THEN expected_at ELSE ? END"
+                            + " WHERE purchase_order_id = ? AND shop_id = ?")) {
                 ps.setString(1, notes == null ? "" : notes.trim());
-                // Preserve time-of-day when only the notes changed.
-                java.sql.Date due = date(expectedAt);
-                ps.setDate(2, due);
-                ps.setDate(3, due);
-                ps.setLong(4, poId);
-                ps.setLong(5, engines.engine().config().shopId());
+                if (due == null) {
+                    ps.setLong(2, poId);
+                    ps.setLong(3, engines.engine().config().shopId());
+                } else {
+                    // Preserve time-of-day when only the notes changed.
+                    ps.setDate(2, due);
+                    ps.setDate(3, due);
+                    ps.setLong(4, poId);
+                    ps.setLong(5, engines.engine().config().shopId());
+                }
                 int updated = ps.executeUpdate();
                 if (updated == 0) {
                     throw new net.errs.engine.ErrsException.NotFound(
