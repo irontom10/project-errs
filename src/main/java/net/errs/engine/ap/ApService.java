@@ -158,6 +158,13 @@ public final class ApService {
         if (amount == null || Money.round2(amount).signum() <= 0) {
             throw new ErrsException.Validation("payment amount must be > 0");
         }
+        if (reference == null) {
+            // Same idempotency-key contract as ArService.postPayment:
+            // a NULL key bypasses the duplicate pre-check and the
+            // (shop_id, reference) unique key.
+            throw new ErrsException.Validation(
+                    "payment reference required (idempotency key)");
+        }
         if (allocations == null || allocations.isEmpty()) {
             throw new ErrsException.Validation(
                     "payment requires at least one bill allocation");

@@ -78,6 +78,15 @@ public final class ArService {
         if (amount == null || Money.round2(amount).signum() <= 0) {
             throw new ErrsException.Validation("payment amount must be > 0");
         }
+        if (reference == null) {
+            // The reference is the idempotency key. A NULL key silently
+            // bypasses the duplicate pre-check (SQL NULL semantics) and
+            // the (shop_id, reference) unique key, and every
+            // NULL-reference payment would collide on the same
+            // "PAYMENT-<null>" journal source. Require it at entry.
+            throw new ErrsException.Validation(
+                    "payment reference required (idempotency key)");
+        }
         if (allocations == null || allocations.isEmpty()) {
             throw new ErrsException.Validation(
                     "payment requires at least one invoice allocation");

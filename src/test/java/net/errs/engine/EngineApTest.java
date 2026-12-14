@@ -288,6 +288,22 @@ class EngineApTest {
     }
 
     @Test
+    void nullPaymentReferenceRejectedAtEngine() throws Exception {
+        long vendor = newVendor();
+        long billId = createBill(vendor,
+                List.of(line("svc", "1", "10.00")));
+        // Engine-level idempotency-key contract: a NULL reference must
+        // be rejected at entry — it bypasses the duplicate pre-check
+        // (SQL NULL semantics) and the (shop_id, reference) unique key.
+        assertThrows(ErrsException.Validation.class, () ->
+                engines.engine().ap().payBills(vendor,
+                        new BigDecimal("10.00"), "CHECK",
+                        java.time.LocalDateTime.now(), null,
+                        List.of(new net.errs.engine.ap.ApService.Allocation(
+                                billId, new BigDecimal("10.00")))));
+    }
+
+    @Test
     void paymentAboveOpenBillsRejected() throws Exception {
         long vendor = newVendor();
         long billId = createBill(vendor,

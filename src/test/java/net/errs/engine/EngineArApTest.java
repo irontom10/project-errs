@@ -93,6 +93,20 @@ class EngineArApTest {
     }
 
     @Test
+    void nullPaymentReferenceRejectedAtEntry() {
+        // A NULL reference used to slip past the duplicate pre-check
+        // (SQL NULL semantics) and the (shop_id, reference) unique key,
+        // colliding later on the shared "PAYMENT-<null>" journal source
+        // with a misleading Duplicate. Require the idempotency key.
+        Completion comp = openWo("WO-ARNULLREF");
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.ar().postPayment(h.customerId(), d("100.00"), "CHECK",
+                        LocalDateTime.now(), null,
+                        List.of(new net.errs.engine.ar.ArService.Allocation(
+                                comp.invoiceId(), d("100.00")))));
+    }
+
+    @Test
     void refundIsExplicitlyUnsupported() {
         assertThrows(ErrsException.State.class, () ->
                 engine.ar().refund(h.customerId(), d("10.00"), "test"));
