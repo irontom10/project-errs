@@ -65,11 +65,17 @@ public class EngineHolder {
         if (local == null) {
             synchronized (this) {
                 if (engine == null) {
-                    engine = new ErrsEngine(dataSource, config());
                     // fail closed at first use: missing/inactive account
                     // slots surface as Mapping before any mutation
-                    // (compat-matrix 1.6)
-                    engine.accounts();
+                    // (compat-matrix 1.6). Publish the engine ONLY once
+                    // its account map loaded — assigning first would
+                    // leave a half-initialized singleton behind (null
+                    // account map wired into every service) after a
+                    // failed attempt, turning the next failure into an
+                    // NPE instead of the typed error.
+                    ErrsEngine candidate = new ErrsEngine(dataSource, config());
+                    candidate.accounts();
+                    engine = candidate;
                 }
                 local = engine;
             }
@@ -83,7 +89,10 @@ public class EngineHolder {
             slots.put(def[0], env.getProperty(
                     "errs.account-slots." + def[0], def[1]));
         }
-        long locationId;
+        // querySingle yields null when the shop has NO location row —
+        // check before unboxing, or the missing-row case surfaces as a
+        // bare NPE instead of the configured, actionable message.
+        Long locationId;
         try (Connection c = dataSource.getConnection()) {
             locationId = EngineDb.querySingle(c,
                     "SELECT stock_location_id FROM stock_locations"
@@ -92,7 +101,7 @@ public class EngineHolder {
         } catch (SQLException e) {
             throw new IllegalStateException("stock location lookup failed", e);
         }
-        if (locationId == 0) {
+        if (locationId == null || locationId == 0) {
             throw new IllegalStateException("no stock_locations row for shop "
                     + shop.shopId() + "; run the import/seed procedure");
         }
