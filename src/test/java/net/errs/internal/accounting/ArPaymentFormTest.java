@@ -78,8 +78,13 @@ class ArPaymentFormTest {
     void pairedAllocationPostsAndClearsBalance() throws Exception {
         Object[] t = openArInvoice();
         long cust = (Long) t[0];
+        // Unique receipt reference: journal_entries.uq_journal_source
+        // (shop_id, source_kind, source_reference) persists across runs
+        // on the shared dev DB — a fixed/NULL reference collides on the
+        // second run (409 Duplicate instead of the redirect).
         mvc.perform(post("/accounting/ar/" + cust + "/payment")
                 .param("amount", "100.00")
+                .param("reference", "ARFORM-" + System.nanoTime())
                 .param("invoiceId", String.valueOf(t[2]))
                 .param("allocAmount", "100.00"))
                 .andExpect(status().is3xxRedirection());
