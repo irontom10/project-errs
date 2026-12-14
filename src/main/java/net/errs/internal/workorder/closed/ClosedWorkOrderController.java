@@ -7,11 +7,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 @Controller
 @RequestMapping("/api/v1/workorders")
@@ -23,25 +20,20 @@ public class ClosedWorkOrderController {
         this.service = service;
     }
 
-    private List<ClosedWorkOrderDto> find(int page, int limit) {
-        if (page < 1 || limit < 1 || limit > 500) {
-            throw new ResponseStatusException(BAD_REQUEST, "page must be >= 1 and limit must be 1-500");
-        }
-        return service.list(page, limit);
-    }
-
     @GetMapping(value = "/closed", headers = "HX-Request=true", produces = MediaType.TEXT_HTML_VALUE)
-    public String html(@RequestParam(defaultValue = "1") int page,
-                       @RequestParam(defaultValue = "50") int limit,
+    public String html(@RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "50") int size,
                        Model model) {
-        model.addAttribute("orders", find(page, limit));
+        model.addAttribute("orders", service.list(q, page, size));
         return "internal/pages/workorder/closed/rows :: rows";
     }
 
     @ResponseBody
     @GetMapping(value = "/closed", headers = "!HX-Request", produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<ClosedWorkOrderDto> json(@RequestParam(defaultValue = "1") int page,
-                                         @RequestParam(defaultValue = "50") int limit) {
-        return find(page, limit);
+    public List<ClosedWorkOrderDto> json(@RequestParam(required = false) String q,
+                                         @RequestParam(defaultValue = "1") int page,
+                                         @RequestParam(defaultValue = "50") int size) {
+        return service.list(q, page, size);
     }
 }

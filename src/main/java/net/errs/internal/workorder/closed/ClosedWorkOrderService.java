@@ -1,6 +1,7 @@
 package net.errs.internal.workorder.closed;
 
 import net.errs.common.engine.EngineHolder;
+import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
 import org.springframework.stereotype.Service;
@@ -18,8 +19,13 @@ public class ClosedWorkOrderService {
         this.shop = shop;
     }
 
-    public List<ClosedWorkOrderDto> list(int page, int limit) {
-        long offset = ((long) page - 1) * limit;
+    /** List-contract search: q matches the WO number or the customer
+     *  name; page is 1-based and size clamps to 1-500 (ListGrid). */
+    public List<ClosedWorkOrderDto> list(String q, int page, int size) {
+        int s = ListGrid.size(size);
+        int p = Math.max(1, page);
+        long offset = ((long) p - 1) * s;
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
 
         // Shop-scoped; "closed" = the finished-jobs status set (the
         // schema has no literal 'closed' status on legacy data).
@@ -47,6 +53,8 @@ public class ClosedWorkOrderService {
                   AND work_orders.status IN ('completed', 'invoiced',
                                              'closed')
                   AND work_orders.deleted_at IS NULL
+                  AND (work_orders.work_order_number LIKE ?
+                       OR customers.company_name LIKE ?)
                 ORDER BY work_orders.work_order_id DESC
                 LIMIT ? OFFSET ?
                 """;
@@ -67,7 +75,7 @@ public class ClosedWorkOrderService {
                             rs.getString("recommendations"),
                             rs.getString("complaint"),
                             null),
-                    shop.shopId(), limit, offset);
+                    shop.shopId(), like, like, s, offset);
             List<ClosedWorkOrderDto> out = new java.util.ArrayList<>();
             for (ClosedWorkOrderDto r : rows) {
                 var totals = engines.engine().workOrders()

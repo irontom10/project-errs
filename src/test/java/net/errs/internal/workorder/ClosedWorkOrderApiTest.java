@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -35,16 +36,19 @@ class ClosedWorkOrderApiTest {
     CustomerService customers;
 
     /** WO with 100.00 taxable labor + 21.00 taxable parts + a 5.00
-     *  fee, 7% tax: invoice grand total 134.47. Returns [woId, total]. */
+     *  fee, 7% tax: invoice grand total 134.47. Returns [woId, total,
+     *  woNumber]. */
     private Object[] completedWoWithFeeAndTax() throws Exception {
         long cust = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "CLOSEDTOT " + System.nanoTime()));
+        String number = "CLOSEDQ-" + System.nanoTime();
         MvcResult wo = mvc.perform(post("/api/v1/workorders")
                 .contentType("application/json")
                 .content(mapper.writeValueAsString(Map.of(
                         "customerId", String.valueOf(cust),
-                        "taxRate", "0.07"))))
+                        "taxRate", "0.07",
+                        "woNumber", number))))
                 .andExpect(status().isOk()).andReturn();
         long woId = Long.parseLong(wo.getResponse().getContentAsString()
                 .replaceAll("\\D+", ""));
@@ -77,13 +81,13 @@ class ClosedWorkOrderApiTest {
         JsonNode body = mapper.readTree(
                 done.getResponse().getContentAsString());
         return new Object[] { woId,
-                new BigDecimal(body.get("total").asText()) };
+                new BigDecimal(body.get("total").asText()), number };
     }
 
     private JsonNode findClosedRow(long woId) throws Exception {
         MvcResult res = mvc.perform(
                 get("/api/v1/workorders/closed")
-                        .param("page", "1").param("limit", "500"))
+                        .param("page", "1").param("size", "500"))
                 .andExpect(status().isOk()).andReturn();
         for (JsonNode row : mapper.readTree(
                 res.getResponse().getContentAsString())) {
@@ -121,5 +125,37 @@ class ClosedWorkOrderApiTest {
                 .replaceAll("\\D+", ""));
         assertTrue(findClosedRow(woId) == null,
                 "open WO " + woId + " must not appear in the closed list");
+    }
+
+    @Test
+    void closedListAcceptsQAndClampsPageAndSize() throws Exception {
+        Object[] t = completedWoWithFeeAndTax();
+        String number = (String) t[2];
+        MvcResult res = mvc.perform(get("/api/v1/workorders/closed")
+                .param("q", number).param("page", "1").param("size", "500"))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode rows = mapper.readTree(
+                res.getResponse().getContentAsString());
+        assertEquals(1, rows.size());
+        assertEquals(number, rows.get(0).get("workOrderNumber").asText());
+        // Out-of-contract values clamp instead of failing (cap 500).
+        mvc.perform(get("/api/v1/workorders/closed")
+                .param("q", number).param("page", "0").param("size", "1000"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/workorders/closed")
+                .param("page", "-3").param("size", "0"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void htmxVariantRendersTheRowsFragment() throws Exception {
+        Object[] t = completedWoWithFeeAndTax();
+        mvc.perform(get("/api/v1/workorders/closed")
+                .header("HX-Request", "true")
+                .param("q", (String) t[2]))
+                .andExpect(status().isOk())
+                .andExpect(content().string(
+                        org.hamcrest.Matchers.containsString(
+                                (String) t[2])));
     }
 }
