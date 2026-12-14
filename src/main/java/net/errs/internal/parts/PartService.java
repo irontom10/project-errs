@@ -99,6 +99,7 @@ public class PartService {
 
     public Page<PartRow> list(String q, int page, int size) {
         String query = q == null ? "" : q.trim();
+        String like = escapeLike(query);
         int p = Math.max(1, page);
         int s = Math.min(500, Math.max(1, size));
         return db.inTx(conn -> {
@@ -107,7 +108,7 @@ public class PartService {
                     + " ? = '' OR p.part_number = ?"
                     + " OR p.part_number LIKE CONCAT(?, '%')"
                     + " OR p.description LIKE CONCAT('%', ?, '%'))",
-                    rs -> rs.getLong(1), query, query, query, query);
+                    rs -> rs.getLong(1), query, query, like, like);
             List<PartRow> rows = EngineDb.queryList(conn,
                     "SELECT p.part_id, p.part_number, p.description,"
                     + " p.stock_item, p.minimum_quantity, p.reorder_quantity,"
@@ -122,7 +123,7 @@ public class PartService {
                             rs.getBigDecimal(5), rs.getBigDecimal(6),
                             rs.getBoolean(7), rs.getBigDecimal(8),
                             Map.of()),
-                    shopId, query, query, query, query, s, (p - 1) * s);
+                    shopId, query, query, like, like, s, (p - 1) * s);
             Map<Long, Map<String, BigDecimal>> byPart =
                     pricesByPart(conn, rows.stream().map(PartRow::partId)
                             .toList());
@@ -293,7 +294,17 @@ public class PartService {
         if (t.isEmpty()) {
             return "";
         }
-        return prefix ? t + "%" : "%" + t + "%";
+        String escaped = escapeLike(t);
+        return prefix ? escaped + "%" : "%" + escaped + "%";
+    }
+
+    /** LIKE metacharacters are escaped with the default backslash
+     *  escape (MariaDB and H2 agree): a user-typed % or _ must match
+     *  literally, not act as a wildcard. */
+    private static String escapeLike(String t) {
+        return t.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     private static final String ON_HAND_SHOP =
