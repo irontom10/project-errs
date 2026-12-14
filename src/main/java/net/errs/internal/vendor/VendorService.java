@@ -348,7 +348,7 @@ public class VendorService {
     }
 
     private static ErrsException sql(SQLException e, String what) {
-        if (e.getErrorCode() == 1062) {
+        if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
             return new ErrsException.Duplicate(
                     "vendor code already exists (unique vendor_code)");
         }

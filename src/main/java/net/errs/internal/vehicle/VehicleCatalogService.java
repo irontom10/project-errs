@@ -129,14 +129,14 @@ public class VehicleCatalogService {
             return db.inTx(conn -> EngineDb.insertReturnKey(conn, sql,
                     args));
         } catch (ErrsException e) {
-            if (isDuplicate(e)) {
-                throw new ErrsException.Validation(
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                throw new ErrsException.Duplicate(
                         "duplicate catalog entry");
             }
             throw e;
         } catch (RuntimeException e) {
-            if (isDuplicate(e)) {
-                throw new ErrsException.Validation(
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                throw new ErrsException.Duplicate(
                         "duplicate catalog entry");
             }
             throw e;
@@ -178,16 +178,6 @@ public class VehicleCatalogService {
             throw new ErrsException.NotFound(
                     "catalog entry not found: " + id);
         }
-    }
-
-    private static boolean isDuplicate(RuntimeException e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            String m = t.getMessage();
-            if (m != null && m.contains("Duplicate entry")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static String require(String s, String message) {

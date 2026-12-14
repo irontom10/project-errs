@@ -179,7 +179,7 @@ public class CannedJobsService {
                     id);
             return id;
         } catch (SQLException e) {
-            if (e.getErrorCode() == 1062) {
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
                 throw new ErrsException.Duplicate(
                         "canned job code already exists: "
                         + form.get("code"));
@@ -219,6 +219,12 @@ public class CannedJobsService {
                             ? null : new java.math.BigDecimal(
                                     form.get("priceOverride")));
         } catch (SQLException e) {
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                // uq_canned_job_line: a concurrent add won the
+                // line-number race — the caller can retry.
+                throw new ErrsException.Duplicate(
+                        "canned job line number conflict: " + cannedJobId);
+            }
             throw new ErrsException.Invariant(
                     "canned job line add failed", e);
         }

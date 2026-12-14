@@ -81,14 +81,14 @@ public class ZipCodeService {
                     shopId, z, trim(city), trim(state), trim(stateName)));
         } catch (ErrsException e) {
             // EngineDb wraps SQL errors as Invariant("database failure: ...")
-            if (isDuplicate(e)) {
-                throw new ErrsException.Validation(
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                throw new ErrsException.Duplicate(
                         "zip code already exists: " + z);
             }
             throw e;
         } catch (RuntimeException e) {
-            if (isDuplicate(e)) {
-                throw new ErrsException.Validation(
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                throw new ErrsException.Duplicate(
                         "zip code already exists: " + z);
             }
             throw e;
@@ -130,16 +130,6 @@ public class ZipCodeService {
         if (n == null || n == 0) {
             throw new ErrsException.NotFound("zip code not found: " + id);
         }
-    }
-
-    private static boolean isDuplicate(RuntimeException e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            String m = t.getMessage();
-            if (m != null && m.contains("Duplicate entry")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static String trim(String s) {

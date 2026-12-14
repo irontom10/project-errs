@@ -218,7 +218,7 @@ public class EmployeesService {
                     id);
             return id;
         } catch (SQLException e) {
-            if (e.getErrorCode() == 1062) {
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
                 throw new ErrsException.Duplicate(
                         "employee code already exists: " + code);
             }

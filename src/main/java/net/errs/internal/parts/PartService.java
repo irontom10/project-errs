@@ -995,11 +995,11 @@ public class PartService {
         }
     }
 
-    /** 1062 on a unique key is a Duplicate; anything else is Invariant. */
+    /** A unique-key violation (1062 on MariaDB, 23505 on H2) is a
+     *  Duplicate; anything else is Invariant. */
     public static ErrsException duplicateOrInvariant(String what, String value,
                                               SQLException e) {
-        if (e instanceof java.sql.SQLIntegrityConstraintViolationException
-                && e.getErrorCode() == 1062) {
+        if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
             throw new ErrsException.Duplicate(what + " already exists: "
                     + value);
         }

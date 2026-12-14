@@ -339,7 +339,7 @@ public class PurchasingService {
                         Long.parseLong(shopId()), vendorId, number,
                         date(head.get("expectedAt")), blank(head.get("notes")));
             } catch (SQLException e) {
-                if (e.getErrorCode() == 1062) {
+                if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
                     throw new ErrsException.Duplicate(
                             "PO number already exists: " + number);
                 }
