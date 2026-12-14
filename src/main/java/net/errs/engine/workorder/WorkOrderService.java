@@ -218,9 +218,14 @@ public final class WorkOrderService {
     /** Fee (shop supplies) or discount line (migration 0002 table). */
     public long addCharge(long woId, String kind, String description,
                           BigDecimal amount, boolean taxable) {
-        if (!kind.equals("fee") && !kind.equals("discount")) {
+        if (!"fee".equals(kind) && !"discount".equals(kind)) {
             throw new ErrsException.Validation(
                     "charge kind must be fee or discount");
+        }
+        if (amount == null) {
+            // Null would otherwise reach the NOT NULL amount column and
+            // surface as a raw SQLException (500) — reject at entry.
+            throw new ErrsException.Validation("charge amount required");
         }
         return db.inTx(conn -> {
             requireEditable(lockWo(conn, woId));

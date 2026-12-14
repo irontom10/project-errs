@@ -91,6 +91,24 @@ class EngineWorkOrderTest {
         });
     }
 
+    // ---- addCharge input validation -----------------------------------------
+
+    @Test
+    void addChargeRejectsBadKindAndNullAmountAtEntry() {
+        long wo = engine.workOrders().createWo("WO-CHGIN", h.customerId(),
+                null, null, null, false, "diag", null);
+        // null kind used to NPE on kind.equals(...) (500).
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.workOrders().addCharge(wo, null, "x", d("1"), false));
+        // null amount used to reach the NOT NULL column as a raw
+        // SQLException (500); reject at entry instead.
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.workOrders().addCharge(wo, "fee", "x", null, false));
+        // unknown kind stays a Validation.
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.workOrders().addCharge(wo, "tip", "x", d("1"), false));
+    }
+
     // ---- T4 tax math -----------------------------------------------------
 
     @Test
