@@ -512,9 +512,9 @@
               <label class="a2k-label">Tax Exempt</label>
               <select class="a2k-select" name="taxExempt">
                 <option value="false"
-                        th:selected="${!tax_exempt}">No</option>
+                        th:selected="${tax_exempt != true}">No</option>
                 <option value="true"
-                        th:selected="${tax_exempt}">Yes</option>
+                        th:selected="${tax_exempt == true}">Yes</option>
               </select>
               <label class="a2k-label">Date Received</label>
               <input class="a2k-input" type="date" name="receivedAt"
