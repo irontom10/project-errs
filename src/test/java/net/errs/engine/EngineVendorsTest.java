@@ -145,9 +145,13 @@ class EngineVendorsTest {
                 && i.href().equals("/vendors")));
         assertTrue(items.stream().anyMatch(i ->
                 i.href().equals("/purchasing")));
-        assertTrue(items.stream().anyMatch(i ->
-                i.href().equals("/ap")));
-        assertTrue(items.stream().anyMatch(i ->
+        // AP surfaces live under Accounting Detail in the legacy app
+        // (kb/07 AP path), not under Vendors.
+        var acct = nav.itemsFor("Accounting Detail");
+        assertTrue(acct.stream().anyMatch(i ->
+                i.label().equals("Accounts Payable")
+                && i.href().equals("/ap")));
+        assertTrue(acct.stream().anyMatch(i ->
                 i.href().equals("/ap/payments")));
     }
 
