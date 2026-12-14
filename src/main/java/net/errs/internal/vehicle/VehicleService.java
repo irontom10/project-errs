@@ -7,21 +7,27 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import org.springframework.stereotype.Service;
 
 /**
  * Vehicle/asset master data and ownership links. Historical work orders
- * and maintenance reminders are read-only views.
+ * and maintenance reminders are read-only views. Assets are a shared
+ * population (no shop_id of their own), so the history views scope the
+ * shop-owned rows (work_orders, maintenance_reminders) to the serving
+ * shop — otherwise another shop's WOs for the same asset leak in.
  */
 @Service
 public class VehicleService {
 
     private final DataSource ds;
+    private final long shopId;
 
-    public VehicleService(DataSource ds) {
+    public VehicleService(DataSource ds, ShopContext shop) {
         this.ds = ds;
+        this.shopId = shop.shopId();
     }
 
     public record VehicleRow(long id, String kind, String unit, String vin,
@@ -253,7 +259,8 @@ public class VehicleService {
             return EngineDb.queryList(c,
                     "SELECT w.work_order_id, w.work_order_number, w.status,"
                     + " COALESCE(CONCAT('', w.received_at), ''), COALESCE(w.complaint, '')"
-                    + " FROM work_orders w WHERE w.asset_id = ?"
+                    + " FROM work_orders w WHERE w.shop_id = ?"
+                    + " AND w.asset_id = ?"
                     + " AND w.deleted_at IS NULL"
                     + " ORDER BY w.work_order_id DESC LIMIT 200",
                     rs -> {
@@ -264,7 +271,7 @@ public class VehicleService {
                         m.put("received", rs.getString(4));
                         m.put("complaint", rs.getString(5));
                         return m;
-                    }, assetId);
+                    }, shopId, assetId);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("history failed", e);
         }
@@ -280,7 +287,8 @@ public class VehicleService {
                     + " COALESCE(CONCAT('', r.next_due_hours), ''), r.status"
                     + " FROM maintenance_reminders r"
                     + " JOIN maintenance_plans p ON p.maintenance_plan_id ="
-                    + " r.maintenance_plan_id WHERE r.asset_id = ?"
+                    + " r.maintenance_plan_id WHERE r.shop_id = ?"
+                    + " AND r.asset_id = ?"
                     + " ORDER BY r.reminder_id DESC",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -291,7 +299,7 @@ public class VehicleService {
                         m.put("hours", rs.getString(5));
                         m.put("status", rs.getString(6));
                         return m;
-                    }, assetId);
+                    }, shopId, assetId);
         } catch (SQLException e) {
             // schema may name columns differently: degrade to empty list
             // only when the table/column set is absent, never silently

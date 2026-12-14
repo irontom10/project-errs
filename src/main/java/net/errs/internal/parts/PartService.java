@@ -440,7 +440,7 @@ public class PartService {
                 + " LEFT JOIN purchase_orders po"
                 + " ON po.purchase_order_id = pol.purchase_order_id"
                 + " LEFT JOIN vendors v ON v.vendor_id = po.vendor_id"
-                + " WHERE m.part_id = ?"
+                + " WHERE m.part_id = ? AND sl.shop_id = ?"
                 + " ORDER BY m.movement_id DESC LIMIT ?",
                 rs -> new MovementRow(rs.getLong(1),
                         String.valueOf(rs.getTimestamp(2)),
@@ -448,7 +448,7 @@ public class PartService {
                         rs.getBigDecimal(5), rs.getString(6),
                         rs.getBigDecimal(7), rs.getString(8),
                         rs.getString(9), rs.getString(10)),
-                partId, limit);
+                partId, shopId, limit);
     }
 
     // ---- mutations (master data; unique keys enforce idempotency/409) ----

@@ -301,19 +301,26 @@ public class LaborService {
 
     public java.util.List<EmployeeRow> employees() {
         return db.inTx(conn -> net.errs.engine.EngineDb.queryList(conn,
-                "SELECT e.employee_id, e.employee_code, e.first_name,"
+                " SELECT e.employee_id, e.employee_code, e.first_name,"
                 + " e.last_name, e.active, COUNT(wl.work_order_labor_id),"
                 + " MIN(wl.hourly_rate), AVG(wl.hourly_rate),"
                 + " MAX(wl.hourly_rate) FROM employees e"
                 + " LEFT JOIN work_order_labor wl"
                 + " ON wl.employee_id = e.employee_id"
+                // Rate stats cover only this shop's work orders:
+                // work_order_labor is unscoped and another shop's WO
+                // lines for the same employee would otherwise leak in.
+                + " AND EXISTS (SELECT 1 FROM work_orders wo"
+                + " WHERE wo.work_order_id = wl.work_order_id"
+                + " AND wo.shop_id = ?)"
                 + " GROUP BY e.employee_id, e.employee_code, e.first_name,"
                 + " e.last_name, e.active ORDER BY e.last_name,"
                 + " e.first_name",
                 rs -> new EmployeeRow(rs.getLong(1), rs.getString(2),
                         rs.getString(3), rs.getString(4), rs.getBoolean(5),
                         rs.getLong(6), rs.getBigDecimal(7),
-                        rs.getBigDecimal(8), rs.getBigDecimal(9))));
+                        rs.getBigDecimal(8), rs.getBigDecimal(9)),
+                shopId));
     }
 
     /** Shop price levels, for form selects. */
