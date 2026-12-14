@@ -203,7 +203,8 @@ public class AccountingService {
         return "90+";
     }
 
-    /** GL entries in a date range (optionally filtered by account). */
+    /** GL entries in a date range (optionally filtered by account:
+     *  entries with at least one line on the account). */
     public List<Map<String, Object>> glEntries(String from, String to,
                                                Long accountId) {
         return engines.engine().readTx(conn -> {
@@ -216,8 +217,11 @@ public class AccountingService {
                     + " j.journal_entry_id) FROM journal_entries j"
                     + " WHERE j.shop_id = ?"
                     + " AND (? = '' OR j.entry_date >= ?)"
-                    + " AND (? = '' OR j.entry_date <= ?) ORDER BY"
-                    + " j.entry_date, j.journal_entry_id";
+                    + " AND (? = '' OR j.entry_date <= ?)"
+                    + " AND (? IS NULL OR EXISTS (SELECT 1"
+                    + " FROM journal_lines l2 WHERE l2.journal_entry_id ="
+                    + " j.journal_entry_id AND l2.ledger_account_id = ?))"
+                    + " ORDER BY j.entry_date, j.journal_entry_id";
             List<Map<String, Object>> rows = EngineDb.queryList(conn, sql,
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
@@ -232,7 +236,8 @@ public class AccountingService {
                         return m;
                     }, engines.engine().config().shopId(),
                     from == null ? "" : from, from == null ? "" : from,
-                    to == null ? "" : to, to == null ? "" : to);
+                    to == null ? "" : to, to == null ? "" : to,
+                    accountId, accountId);
             return rows;
         });
     }
