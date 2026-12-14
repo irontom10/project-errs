@@ -51,11 +51,17 @@ class ExperimentModeModulesTest {
 
     private HttpResponse<String> send(String path, String contentType,
                                       byte[] body) throws Exception {
+        return send(path, contentType, body, true);
+    }
+
+    private HttpResponse<String> send(String path, String contentType,
+                                      byte[] body, boolean withCsrf)
+            throws Exception {
         var request = HttpRequest.newBuilder(base.resolve(path));
         if (contentType != null) {
             request.header("Content-Type", contentType);
         }
-        if (csrf != null) {
+        if (csrf != null && withCsrf) {
             request.header("X-CSRF-TOKEN", csrf);
         }
         if (body != null) {
@@ -92,6 +98,38 @@ class ExperimentModeModulesTest {
                 "application/x-www-form-urlencoded",
                 ("_csrf=" + csrf).getBytes(StandardCharsets.UTF_8))
                 .statusCode());
+    }
+
+    @Test
+    void pmiRenderPostsCarryTheCsrfToken() throws Exception {
+        try (var context = launch()) {
+            setup();
+            // The page must render the csrf meta so its render POST
+            // can carry the token outside the dev profile (layout/base
+            // has no csrf metas of its own).
+            String page = get("/internal/pmi/cargo-tractor/page");
+            assertTrue(page.contains("name=\"csrf-token\""),
+                    "PMI page must render the csrf meta");
+
+            // POST without the token -> CSRF filter 403 ...
+            var noToken = send("/internal/pmi/cargo-tractor",
+                    "application/json", "{}".getBytes(StandardCharsets.UTF_8),
+                    false);
+            assertEquals(403, noToken.statusCode(), noToken.body());
+            // ... with the token the request clears security. (A 500
+            // here is the missing hardcoded template PDF — ups domain,
+            // not the CSRF wiring.)
+            var withToken = send("/internal/pmi/cargo-tractor",
+                    "application/json", "{}".getBytes(StandardCharsets.UTF_8));
+            assertTrue(withToken.statusCode() != 403,
+                    "token must clear the CSRF filter, got "
+                            + withToken.statusCode());
+
+            var fuelNoToken = send("/internal/pmi/fuel-cart",
+                    "application/json", "{}".getBytes(StandardCharsets.UTF_8),
+                    false);
+            assertEquals(403, fuelNoToken.statusCode(), fuelNoToken.body());
+        }
     }
 
     @Test
