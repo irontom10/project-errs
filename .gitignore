@@ -46,7 +46,7 @@ build/
 # Portable shop data and offline transfers
 /data/
 /cache/
-/documents/
+/docs/documents/
 *.mdb
 *.mv.db
 *.trace.db
