@@ -319,11 +319,37 @@ public class CustomerService {
     }
 
     public void deleteContact(long contactId) {
-        try (Connection c = ds.getConnection()) {
-            EngineDb.exec(c, "DELETE FROM customer_contacts"
-                    + " WHERE contact_id = ?", contactId);
+        try (Connection c = ds.getConnection();
+             java.sql.PreparedStatement ps = c.prepareStatement(
+                     "DELETE FROM customer_contacts WHERE contact_id = ?")) {
+            ps.setLong(1, contactId);
+            requireDeleted(ps.executeUpdate(),
+                    "contact not found: " + contactId);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("contact delete failed", e);
+        }
+    }
+
+    /** Parent-scoped delete: the contact must belong to customerId,
+     *  so a stale/mismatched parent id 404s instead of deleting
+     *  another customer's row. */
+    public void deleteContact(long customerId, long contactId) {
+        try (Connection c = ds.getConnection();
+             java.sql.PreparedStatement ps = c.prepareStatement(
+                     "DELETE FROM customer_contacts"
+                     + " WHERE contact_id = ? AND customer_id = ?")) {
+            ps.setLong(1, contactId);
+            ps.setLong(2, customerId);
+            requireDeleted(ps.executeUpdate(),
+                    "contact not found: " + contactId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("contact delete failed", e);
+        }
+    }
+
+    private static void requireDeleted(int rows, String notFound) {
+        if (rows == 0) {
+            throw new ErrsException.NotFound(notFound);
         }
     }
 
@@ -381,9 +407,28 @@ public class CustomerService {
     }
 
     public void deleteAddress(long addressId) {
-        try (Connection c = ds.getConnection()) {
-            EngineDb.exec(c, "DELETE FROM customer_addresses"
-                    + " WHERE address_id = ?", addressId);
+        try (Connection c = ds.getConnection();
+             java.sql.PreparedStatement ps = c.prepareStatement(
+                     "DELETE FROM customer_addresses WHERE address_id = ?")) {
+            ps.setLong(1, addressId);
+            requireDeleted(ps.executeUpdate(),
+                    "address not found: " + addressId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("address delete failed", e);
+        }
+    }
+
+    /** Parent-scoped delete: the address must belong to customerId
+     *  (see {@link #deleteContact(long, long)}). */
+    public void deleteAddress(long customerId, long addressId) {
+        try (Connection c = ds.getConnection();
+             java.sql.PreparedStatement ps = c.prepareStatement(
+                     "DELETE FROM customer_addresses"
+                     + " WHERE address_id = ? AND customer_id = ?")) {
+            ps.setLong(1, addressId);
+            ps.setLong(2, customerId);
+            requireDeleted(ps.executeUpdate(),
+                    "address not found: " + addressId);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("address delete failed", e);
         }
