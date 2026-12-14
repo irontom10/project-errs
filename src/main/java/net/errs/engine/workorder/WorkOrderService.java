@@ -450,7 +450,11 @@ public final class WorkOrderService {
         lineNo = copyInvoiceLines(conn, invoiceId,
                 "SELECT l.work_order_labor_id, NULL, NULL, 'labor', l.description,"
                 + " l.estimated_hours, l.hourly_rate,"
-                + " CAST(l.estimated_hours AS DECIMAL(19,4)) * l.hourly_rate,"
+                // Full-precision product: estimated_hours is DECIMAL(12,8).
+                // A CAST here would re-round hours before multiplication and
+                // diverge from WoCalculator's line math (round the product
+                // once, HALF_UP) whenever hours carry >4 decimals.
+                + " l.estimated_hours * l.hourly_rate,"
                 + " l.taxable FROM work_order_labor l"
                 + " WHERE l.work_order_id = ? AND l.estimated_hours <> 0",
                 woIdOf(wo), lineNo);

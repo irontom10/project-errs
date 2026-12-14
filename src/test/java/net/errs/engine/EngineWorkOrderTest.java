@@ -55,6 +55,42 @@ class EngineWorkOrderTest {
         assertEquals(0, d("1275.64").compareTo(t.grandTotal()));
     }
 
+    // ---- invoice copy fidelity (money correctness) --------------------------
+
+    @Test
+    void invoiceCopyKeepsFullPrecisionLaborProduct() {
+        long wo = engine.workOrders().createWo("WO-PREC", h.customerId(),
+                null, null, null, false, "diag", null);
+        // 1.00004 h x 10000.00 = 10000.40 exactly. estimated_hours is
+        // DECIMAL(12,8): the invoice copy must multiply the full-
+        // precision hours and round the PRODUCT once (HALF_UP) — a CAST
+        // to DECIMAL(19,4) would re-round the hours to 1.0000 first and
+        // bill 10000.00 against a 10000.40 close-out. (Hours below
+        // 0.00005 would also trip ck_invoice_line_qty on the DECIMAL
+        // (18,4) quantity column — separate schema semantics, not this
+        // copy path's concern.)
+        engine.workOrders().addLabor(wo, "precision", d("1.00004"),
+                d("10000"), false, null, null, false);
+        Totals t = engine.readTx(c ->
+                engine.workOrders().computeTotals(c, wo));
+        assertEquals(0, d("10000.40").compareTo(t.laborTotal()));
+        Completion comp = engine.workOrders().complete(wo, true, "CREDIT",
+                "13");
+        engine.runTx(c -> {
+            BigDecimal line = EngineDb.querySingle(c,
+                    "SELECT line_subtotal FROM invoice_lines"
+                    + " WHERE invoice_id = ? AND line_kind = 'labor'",
+                    rs -> rs.getBigDecimal(1), comp.invoiceId());
+            assertEquals(0, d("10000.40").compareTo(line),
+                    "invoice line must match the calculator product");
+            BigDecimal total = EngineDb.querySingle(c,
+                    "SELECT total_amount FROM invoices WHERE invoice_id = ?",
+                    rs -> rs.getBigDecimal(1), comp.invoiceId());
+            assertEquals(0, comp.totals().grandTotal().compareTo(total),
+                    "invoice total must equal the posted WO total");
+        });
+    }
+
     // ---- T4 tax math -----------------------------------------------------
 
     @Test
