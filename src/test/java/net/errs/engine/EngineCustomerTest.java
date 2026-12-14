@@ -36,6 +36,9 @@ class EngineCustomerTest {
     javax.sql.DataSource ds;
 
     @Autowired
+    net.errs.common.web.ShopContext shopContext;
+
+    @Autowired
     MockMvc mvc;
 
     @Autowired
@@ -43,12 +46,10 @@ class EngineCustomerTest {
 
     private net.errs.common.engine.EngineHolder engineHolder() {
         return new net.errs.common.engine.EngineHolder(ds,
-                new net.errs.common.web.ShopContext(ds, SHOP),
+                new net.errs.common.web.ShopContext(ds, shopContext.shopId()),
                 new org.springframework.core.env.StandardEnvironment(),
                 "REJECT", "ON_GROSS");
     }
-
-    static final long SHOP = 1L;
 
     @Test
     void createListAndEditCustomer() throws Exception {
@@ -142,7 +143,8 @@ class EngineCustomerTest {
 
     @Test
     void importedHistoricalRowsReadable() throws Exception {
-        // shop 1 holds replay/imported history: read-only access works
+        // the configured shop holds replay/imported history: read-only
+        // access works (shop id is configuration, never hardcoded)
         var rows = customers.list("", null, 0, 5);
         assertTrue(rows.size() <= 5);
         // balance comes from the engine, never recomputed in the module
