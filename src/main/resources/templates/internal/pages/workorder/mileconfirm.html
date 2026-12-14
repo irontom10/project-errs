@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{internal/layout/a2kbase :: head('Check Mileage')}"></head>
 <body>
   <div class="a2k-desktop">
@@ -38,6 +38,7 @@
         </div>
       </div>
     </div>
+    <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
   </div>
 </body>
 </html>
