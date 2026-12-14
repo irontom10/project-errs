@@ -17,9 +17,15 @@ public class SystemStatusController {
 
     @GetMapping("/internal/system/status")
     public String statusPage(Model model) {
-        model.addAttribute("header", "internal/fragments/header :: header");
-        model.addAttribute("content", "internal/pages/system/status :: content");
-        model.addAttribute("footer", "internal/fragments/footer :: footer");
+        // Bare template names: header.html/footer.html define no
+        // named fragments (the old ":: header"/":: footer" selectors
+        // only rendered via whole-template fallback), and the header
+        // needs the title attribute.
+        model.addAttribute("header", "internal/fragments/header");
+        model.addAttribute("content",
+                "internal/pages/system/status :: content");
+        model.addAttribute("footer", "internal/fragments/footer");
+        model.addAttribute("title", "System Status");
         model.addAttribute("status", systemStatusService.getStatus());
         return "internal/layout/base";
     }
