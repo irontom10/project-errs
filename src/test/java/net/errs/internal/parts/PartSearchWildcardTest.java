@@ -1,6 +1,7 @@
 package net.errs.internal.parts;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -40,16 +41,26 @@ class PartSearchWildcardTest {
         part("XW2-" + run, "oil 10YA filter");
         part("XW3-" + run, "oil 10xY filter");
 
+        // The dev DB persists across runs: assert only this run's
+        // fixtures, never the accumulated earlier ones.
         PartService.Page<PartService.PartRow> list =
                 parts.list("10%Y", 1, 25);
-        assertEquals(1, list.items().size(),
+        var mine = list.items().stream()
+                .filter(r -> r.partNumber().endsWith(run)).toList();
+        assertEquals(1, mine.size(),
                 "the catalog list must match the literal term only");
-        assertEquals("oil 10%Y filter", list.items().get(0).description());
+        assertEquals("oil 10%Y filter", mine.get(0).description());
+        assertTrue(list.items().stream().noneMatch(
+                r -> r.partNumber().endsWith(run)
+                        && !r.description().equals("oil 10%Y filter")),
+                "wildcard neighbours must not match");
 
         PartService.Page<PartService.SearchRow> search =
                 parts.searchPage(java.util.Map.of("q", "10%Y"),
                         false, 1, 25);
-        assertEquals(1, search.items().size(),
+        var mineSearch = search.items().stream()
+                .filter(r -> r.partNumber().endsWith(run)).toList();
+        assertEquals(1, mineSearch.size(),
                 "the search form must match the literal term only");
     }
 }

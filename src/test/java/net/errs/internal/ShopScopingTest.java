@@ -165,11 +165,13 @@ class ShopScopingTest {
         long wo363 = wo("SCR363-" + System.nanoTime(), SHOP, assetId);
         long wo365 = wo("SCR365-" + System.nanoTime(), OTHER, assetId);
         insert("INSERT INTO work_order_labor (work_order_id, employee_id,"
-                + " line_number, description, hourly_rate)"
-                + " VALUES (?, ?, 1, 'scope labor', 40)", wo363, employeeId);
+                + " line_number, description, hourly_rate, estimated_hours)"
+                + " VALUES (?, ?, 1, 'scope labor', 40, 1)",
+                wo363, employeeId);
         insert("INSERT INTO work_order_labor (work_order_id, employee_id,"
-                + " line_number, description, hourly_rate)"
-                + " VALUES (?, ?, 1, 'scope labor', 90)", wo365, employeeId);
+                + " line_number, description, hourly_rate, estimated_hours)"
+                + " VALUES (?, ?, 1, 'scope labor', 90, 1)",
+                wo365, employeeId);
 
         LaborService.EmployeeRow row = labor.employees().stream()
                 .filter(r -> r.employeeId() == employeeId)
