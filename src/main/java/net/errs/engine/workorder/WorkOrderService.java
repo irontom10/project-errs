@@ -600,12 +600,34 @@ public final class WorkOrderService {
         if (v == null || v.isBlank()) {
             rate = BigDecimal.ZERO;
         } else {
-            rate = new BigDecimal(v.trim());
+            try {
+                rate = new BigDecimal(v.trim());
+            } catch (NumberFormatException e) {
+                throw new ErrsException.Validation(
+                        "sales tax rate must be a number: " + v);
+            }
         }
         if (rate.signum() < 0) {
             throw new ErrsException.Validation(
                     "sales tax rate must be >= 0");
         }
+        if (rate.scale() > 6) {
+            // sales_tax_rate is DECIMAL(9,6): reject instead of letting
+            // the driver silently round.
+            throw new ErrsException.Validation(
+                    "sales tax rate supports at most 6 decimal places");
+        }
+        // Parse everything before opening the transaction: bad form
+        // input is a Validation (400), never a NumberFormatException /
+        // IllegalArgumentException escaping as a 500.
+        Long odometerIn = blankLong(form.get("odometerIn"), "odometer in");
+        Long odometerOut = blankLong(form.get("odometerOut"), "odometer out");
+        java.sql.Date receivedAt = blankDate(form.get("receivedAt"),
+                "received date");
+        java.sql.Date requiredAt = blankDate(form.get("requiredAt"),
+                "required date");
+        java.sql.Date completedAt = blankDate(form.get("completedAt"),
+                "completed date");
         db.inTx(conn -> {
             lockWo(conn, woId);
             EngineDb.exec(conn,
@@ -617,11 +639,11 @@ public final class WorkOrderService {
                     rate,
                     Boolean.parseBoolean(form.getOrDefault("taxExempt",
                             "false")),
-                    blankLong(form.get("odometerIn")),
-                    blankLong(form.get("odometerOut")),
-                    blankDate(form.get("receivedAt")),
-                    blankDate(form.get("requiredAt")),
-                    blankDate(form.get("completedAt")),
+                    odometerIn,
+                    odometerOut,
+                    receivedAt,
+                    requiredAt,
+                    completedAt,
                     form.get("poNumber") == null
                             || form.get("poNumber").isBlank()
                             ? null : form.get("poNumber").trim(),
@@ -630,13 +652,24 @@ public final class WorkOrderService {
         });
     }
 
-    private static Long blankLong(String s) {
-        return s == null || s.isBlank() ? null : Long.parseLong(s.trim());
+    private static Long blankLong(String s, String label) {
+        if (s == null || s.isBlank()) return null;
+        try {
+            return Long.parseLong(s.trim());
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation(
+                    label + " must be a number: " + s);
+        }
     }
 
-    private static java.sql.Date blankDate(String s) {
-        return s == null || s.isBlank() ? null
-                : java.sql.Date.valueOf(s.trim());
+    private static java.sql.Date blankDate(String s, String label) {
+        if (s == null || s.isBlank()) return null;
+        try {
+            return java.sql.Date.valueOf(s.trim());
+        } catch (IllegalArgumentException e) {
+            throw new ErrsException.Validation(
+                    label + " must be a date (yyyy-MM-dd): " + s);
+        }
     }
 
     /** Legacy frmWOProblem: complaint (Vehicle Problems) edit —

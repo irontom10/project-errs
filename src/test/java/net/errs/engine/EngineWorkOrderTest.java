@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
 import net.errs.engine.inventory.InventoryService;
@@ -107,6 +108,41 @@ class EngineWorkOrderTest {
         // unknown kind stays a Validation.
         assertThrows(ErrsException.Validation.class, () ->
                 engine.workOrders().addCharge(wo, "tip", "x", d("1"), false));
+    }
+
+    // ---- updateWoEdit form validation ---------------------------------------
+
+    @Test
+    void updateWoEditRejectsMalformedFormAsValidation() {
+        long wo = engine.workOrders().createWo("WO-EDITVAL", h.customerId(),
+                null, null, null, false, "diag", null);
+        // Each of these used to escape as NumberFormatException /
+        // IllegalArgumentException (500) instead of Validation (400).
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.workOrders().updateWoEdit(wo,
+                        Map.of("salesTaxRate", "eight")));
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.workOrders().updateWoEdit(wo,
+                        Map.of("odometerIn", "12x")));
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.workOrders().updateWoEdit(wo,
+                        Map.of("receivedAt", "not-a-date")));
+        // sales_tax_rate is DECIMAL(9,6): over-precision is rejected,
+        // not silently rounded by the driver.
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.workOrders().updateWoEdit(wo,
+                        Map.of("salesTaxRate", "1.1234567")));
+        // A valid edit still applies.
+        engine.workOrders().updateWoEdit(wo,
+                Map.of("salesTaxRate", "8.25", "odometerIn", "4242"));
+        engine.runTx(c -> {
+            Map<String, Object> row = EngineDb.queryRow(c,
+                    "SELECT sales_tax_rate, odometer_in FROM work_orders"
+                    + " WHERE work_order_id = ?", wo);
+            assertEquals(0, d("8.25").compareTo(
+                    (BigDecimal) row.get("sales_tax_rate")));
+            assertEquals(4242L, ((Number) row.get("odometer_in")).longValue());
+        });
     }
 
     // ---- T4 tax math -----------------------------------------------------
