@@ -50,11 +50,15 @@ public final class DailyClosingService {
 
     public DaySummary summarize(LocalDate date) {
         return db.inTx(conn -> {
+            // Void invoices (reopened WOs) are not completed WOs and
+            // must not fund the day's totals — mirrors the
+            // invoicesIssued filter below.
             var wo = EngineDb.querySingle(conn,
                     "SELECT COUNT(*), COALESCE(SUM(i.total_amount), 0)"
                     + " FROM invoices i JOIN work_orders w"
                     + " ON w.work_order_id = i.work_order_id"
-                    + " WHERE i.shop_id = ? AND DATE(i.issued_on) = ?",
+                    + " WHERE i.shop_id = ? AND DATE(i.issued_on) = ?"
+                    + " AND i.status <> 'void'",
                     rs -> new Object[]{rs.getLong(1), rs.getBigDecimal(2)},
                     shopId, java.sql.Date.valueOf(date));
             long woCount = ((Number) wo[0]).longValue();

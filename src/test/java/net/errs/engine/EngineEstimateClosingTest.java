@@ -117,4 +117,25 @@ class EngineEstimateClosingTest {
         assertEquals(0, d("200.00").compareTo(mov.get("ar_charges")));
         assertEquals(0, d("200.00").compareTo(mov.get("ar_payments")));
     }
+
+    @Test
+    void reopenedWoVoidInvoiceExcludedFromDaySummary() {
+        long wo = engine.workOrders().createWo("WO-DCVOID", h.customerId(),
+                null, null, null, false, "diag", null);
+        engine.workOrders().addLabor(wo, "l", d("1"), d("200"), false, null,
+                null, false);
+        engine.workOrders().complete(wo, true, "CREDIT", "13");
+        // Reopen voids the invoice: the day must not report a completed
+        // WO it no longer has (summarize used to count void invoices).
+        engine.workOrders().reopen(wo, "customer cancel");
+        LocalDate today = TestEnv.dbToday();
+        DaySummary s = engine.closing().summarize(today);
+        assertEquals(0, s.woCompletedCount(),
+                "void (reopened) invoices are not completed WOs");
+        assertEquals(0, BigDecimal.ZERO.compareTo(s.woCompletedTotal()),
+                "void invoice total must not fund the day, was "
+                        + s.woCompletedTotal());
+        assertEquals(0, s.invoicesIssued());
+        assertTrue(s.balanced(), "close + reversal postings must balance");
+    }
 }
