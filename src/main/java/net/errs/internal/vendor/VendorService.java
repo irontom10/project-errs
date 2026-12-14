@@ -54,7 +54,7 @@ public class VendorService {
                     + " OR phone LIKE ? ORDER BY vendor_id"
                     + " LIMIT ? OFFSET ?",
                     VendorService::baseRow, like, like, like, size,
-                    page * size);
+                    (long) Math.max(0, page) * size);
             return withBalances(base);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("vendor list failed", e);

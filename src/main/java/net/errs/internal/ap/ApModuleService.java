@@ -113,7 +113,8 @@ public class ApModuleService {
                                 Money.nz(total).subtract(paid),
                                 rs.getString(10));
                     },
-                    shopId(), like, like, size, page * size);
+                    shopId(), like, like, size,
+                    (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("AP bill list failed", e);
         }
@@ -250,7 +251,8 @@ public class ApModuleService {
                         m.put("method", rs.getString(6));
                         m.put("reference", rs.getString(7));
                         return m;
-                    }, shopId(), like, like, like, size, page * size);
+                    }, shopId(), like, like, like, size,
+                    (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("AP payment list failed", e);
         }
@@ -310,7 +312,8 @@ public class ApModuleService {
                         m.put("salePrice", rs.getBigDecimal(9));
                         m.put("taxable", rs.getBoolean(10));
                         return m;
-                    }, shopId(), like, like, like, size, page * size);
+                    }, shopId(), like, like, like, size,
+                    (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("AP sublet list failed", e);
         }

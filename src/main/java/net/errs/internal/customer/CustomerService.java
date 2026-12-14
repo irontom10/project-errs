@@ -81,7 +81,8 @@ public class CustomerService {
                     + orderBy(sort)
                     + " LIMIT ? OFFSET ?",
                     rs -> mapRow(rs),
-                    like, like, like, size, (long) page * size);
+                    like, like, like, size,
+                    (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer list failed: " + e.getMessage(), e);
         }

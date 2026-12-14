@@ -48,7 +48,7 @@ public class VehicleService {
                     + " OR serial_number LIKE ?) ORDER BY asset_id DESC"
                     + " LIMIT ? OFFSET ?",
                     VehicleService::map, like, like, like, like, like,
-                    size, (long) page * size);
+                    size, (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("vehicle search failed", e);
         }
@@ -98,7 +98,8 @@ public class VehicleService {
                     + " AND (l.valid_until IS NULL OR l.valid_until >"
                     + " CURRENT_DATE) ORDER BY a.asset_id DESC"
                     + " LIMIT ? OFFSET ?",
-                    VehicleService::map, customerId, size, (long) page * size);
+                    VehicleService::map, customerId, size,
+                    (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("vehicles by customer failed",
                     e);
