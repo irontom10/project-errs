@@ -149,11 +149,12 @@ public class VehicleCatalogService {
             EngineDb.exec(conn, "DELETE FROM " + table
                     + " WHERE shop_id = ? AND " + pk + " = ?",
                     shopId, id);
+            // Single-table delete (the MySQL-only multi-table JOIN
+            // form fails on the experiment-mode H2 store; the join
+            // was redundant — requireExists proved the row exists).
             EngineDb.exec(conn,
-                    "DELETE rl FROM external_record_links rl"
-                    + " JOIN " + table + " t ON t." + pk
-                    + " = rl.local_id WHERE rl.entity_type = ?"
-                    + " AND rl.local_id = ?",
+                    "DELETE FROM external_record_links"
+                    + " WHERE entity_type = ? AND local_id = ?",
                     entityType(table), id);
             return id;
         });

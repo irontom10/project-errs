@@ -116,9 +116,55 @@ class ExperimentModeModulesTest {
             assertEquals(409, second.statusCode(), second.body());
             assertTrue(second.body().contains("Duplicate"), second.body());
 
-            // (link-delete assertions land with the H2-safe delete fix)
+            // Zip delete removes the external link row (H2-safe
+            // single-table delete with a bound entity type).
+            long zipId = Long.parseLong(first.body()
+                    .replaceAll("\\D+", ""));
+            try (Connection c = context.getBean(
+                    javax.sql.DataSource.class).getConnection()) {
+                try (var ps = c.prepareStatement(
+                        "INSERT INTO external_systems (system_code,"
+                        + " display_name, system_kind) VALUES (?,?,?)")) {
+                    ps.setString(1, "hist");
+                    ps.setString(2, "HIST");
+                    ps.setString(3, "legacy");
+                    ps.executeUpdate();
+                }
+                long systemId;
+                try (var ps = c.prepareStatement(
+                        "SELECT external_system_id FROM external_systems"
+                        + " WHERE system_code='hist'");
+                     var rs = ps.executeQuery()) {
+                    rs.next();
+                    systemId = rs.getLong(1);
+                }
+                try (var ps = c.prepareStatement(
+                        "INSERT INTO external_record_links (external_system_id,"
+                        + " entity_type, local_id, external_table,"
+                        + " external_id) VALUES (?, 'zip_code', ?,"
+                        + " 'tblZipCodes', '1')")) {
+                    ps.setLong(1, systemId);
+                    ps.setLong(2, zipId);
+                    ps.executeUpdate();
+                }
+            }
+            assertEquals(200, send("/api/v1/zip-codes/" + zipId + "/delete",
+                    "application/x-www-form-urlencoded", new byte[0])
+                    .statusCode());
+            try (Connection c = context.getBean(
+                    javax.sql.DataSource.class).getConnection();
+                 var ps = c.prepareStatement(
+                         "SELECT COUNT(*) FROM external_record_links"
+                         + " WHERE entity_type='zip_code' AND local_id=?")) {
+                ps.setLong(1, zipId);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(0, rs.getInt(1));
+                }
+            }
 
-            // Duplicate vehicle make -> 409 on the page route.
+            // Duplicate vehicle make -> 409 on the page route; make
+            // delete removes its link row too.
             var make1 = send("/system/vehicle-catalog/makes",
                     "application/x-www-form-urlencoded",
                     ("_csrf=" + csrf + "&name=HXMAKE")
@@ -129,6 +175,45 @@ class ExperimentModeModulesTest {
                     ("_csrf=" + csrf + "&name=HXMAKE")
                             .getBytes(StandardCharsets.UTF_8));
             assertEquals(409, make2.statusCode());
+            long makeId;
+            try (Connection c = context.getBean(
+                    javax.sql.DataSource.class).getConnection();
+                 var ps = c.prepareStatement(
+                         "SELECT make_id FROM vehicle_makes"
+                         + " WHERE name='HXMAKE'");
+                 var rs = ps.executeQuery()) {
+                rs.next();
+                makeId = rs.getLong(1);
+            }
+            try (Connection c = context.getBean(
+                    javax.sql.DataSource.class).getConnection();
+                 var ps = c.prepareStatement(
+                         "INSERT INTO external_record_links (external_system_id,"
+                         + " entity_type, local_id, external_table,"
+                         + " external_id)"
+                         + " SELECT external_system_id, 'vehicle_make', ?,"
+                         + " 'tblMakes', '1' FROM external_systems"
+                         + " WHERE system_code='hist'")) {
+                ps.setLong(1, makeId);
+                ps.executeUpdate();
+            }
+            assertEquals(302, send(
+                    "/system/vehicle-catalog/makes/" + makeId + "/delete",
+                    "application/x-www-form-urlencoded",
+                    ("_csrf=" + csrf).getBytes(StandardCharsets.UTF_8))
+                    .statusCode());
+            try (Connection c = context.getBean(
+                    javax.sql.DataSource.class).getConnection();
+                 var ps = c.prepareStatement(
+                         "SELECT COUNT(*) FROM external_record_links"
+                         + " WHERE entity_type='vehicle_make'"
+                         + " AND local_id=?")) {
+                ps.setLong(1, makeId);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(0, rs.getInt(1));
+                }
+            }
         }
     }
 }

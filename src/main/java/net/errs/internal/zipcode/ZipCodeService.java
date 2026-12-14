@@ -106,7 +106,12 @@ public class ZipCodeService {
         });
     }
 
-    /** Hard delete + remove the external link row (same transaction). */
+    /** Hard delete + remove the external link row (same transaction).
+     *  Single-table delete with a bound entity type: the old
+     *  multi-table "DELETE rl FROM ... JOIN" form is MySQL-only
+     *  syntax (the experiment-mode H2 store rejects it), and the join
+     *  was redundant — requireExists already proved the row exists
+     *  and local_id is bound. */
     public void delete(long id) {
         db.inTx(conn -> {
             requireExists(conn, id);
@@ -114,10 +119,9 @@ public class ZipCodeService {
                     "DELETE FROM zip_codes WHERE shop_id = ? AND zip_code_id = ?",
                     shopId, id);
             EngineDb.exec(conn,
-                    "DELETE rl FROM external_record_links rl"
-                    + " JOIN zip_codes z ON z.zip_code_id = rl.local_id"
-                    + " WHERE rl.entity_type = 'zip_code'"
-                    + " AND rl.local_id = ?", id);
+                    "DELETE FROM external_record_links"
+                    + " WHERE entity_type = 'zip_code' AND local_id = ?",
+                    id);
             return id;
         });
     }
