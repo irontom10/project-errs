@@ -259,7 +259,7 @@ public class AccountingService {
                         return m;
                     }, entryId);
             if (head == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "journal entry not found: " + entryId);
             }
             head.put("lines", EngineDb.queryList(conn,

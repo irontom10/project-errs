@@ -212,7 +212,7 @@ public class CustomerService {
                             rs.getString(13), "", "", "", "", "", "",
                             ""), id);
             if (row == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "customer not found: " + id);
             }
             return row;

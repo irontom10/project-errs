@@ -236,7 +236,7 @@ public class PurchasingService {
                         return m;
                     }, poId, Long.parseLong(shopId()));
             if (head == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "purchase order not found: " + poId);
             }
             head.put("bucket", bucket((String) head.get("status")));
@@ -543,7 +543,7 @@ public class PurchasingService {
                                                     .ofPattern("M/d/yyyy")));
                 }, lineId);
         if (l == null) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "PO line not found: " + lineId);
         }
         return l;
@@ -557,7 +557,7 @@ public class PurchasingService {
                 + " AND purchase_order_id = ?",
                 rs -> rs.getLong(1), lineId, poId);
         if (n == null || n == 0) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "PO line " + lineId + " not on order " + poId);
         }
     }
@@ -569,7 +569,7 @@ public class PurchasingService {
                 + " WHERE purchase_order_id = ? AND shop_id = ?",
                 rs -> rs.getString(1), poId, Long.parseLong(shopId()));
         if (status == null) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "purchase order not found: " + poId);
         }
         return status;

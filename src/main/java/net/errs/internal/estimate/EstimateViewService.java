@@ -113,7 +113,7 @@ public class EstimateViewService {
                         return m;
                     }, estimateId, engines.engine().config().shopId());
             if (head == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "estimate not found: " + estimateId);
             }
             head.put("lines", EngineDb.queryList(conn,

@@ -128,7 +128,7 @@ public class ZipCodeService {
                 + " AND zip_code_id = ?",
                 rs -> rs.getLong(1), shopId, id);
         if (n == null || n == 0) {
-            throw new ErrsException.Validation("zip code not found: " + id);
+            throw new ErrsException.NotFound("zip code not found: " + id);
         }
     }
 

@@ -347,7 +347,7 @@ public class PartService {
                     + " AND g.shop_id = ? WHERE p.part_id = ?",
                     shopId, partId);
             if (p == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "unknown part id " + partId);
             }
             List<PriceRow> prices = EngineDb.queryList(conn,

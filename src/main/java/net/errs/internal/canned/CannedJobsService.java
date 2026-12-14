@@ -69,7 +69,7 @@ public class CannedJobsService {
                         return m;
                     }, cannedJobId);
             if (head == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "canned job not found: " + cannedJobId);
             }
             head.put("lines", EngineDb.queryList(conn,

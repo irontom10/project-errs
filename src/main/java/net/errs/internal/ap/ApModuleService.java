@@ -170,7 +170,7 @@ public class ApModuleService {
                         return m;
                     }, billId, shopId());
             if (head == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "vendor bill not found: " + billId);
             }
             head.put("lines", EngineDb.queryList(c,

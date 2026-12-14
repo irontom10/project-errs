@@ -91,7 +91,7 @@ public class ReminderPageController {
         shell(model);
         ReminderService.ReminderRow row = reminders.get(id);
         if (row == null) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "unknown reminder id " + id + " for this shop");
         }
         model.addAttribute("reminder", row);

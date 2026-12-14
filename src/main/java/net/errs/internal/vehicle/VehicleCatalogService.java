@@ -175,7 +175,7 @@ public class VehicleCatalogService {
                 + " WHERE shop_id = ? AND " + pk + " = ?",
                 rs -> rs.getLong(1), shopId, id);
         if (n == null || n == 0) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "catalog entry not found: " + id);
         }
     }

@@ -198,7 +198,7 @@ public class ReminderService {
                     + " WHERE reminder_id = ? AND shop_id = ?",
                     rs -> rs.getLong(1), reminderId, shopId);
             if (n == null || n == 0) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "unknown reminder id " + reminderId + " for this shop");
             }
             return null;
