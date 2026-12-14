@@ -57,7 +57,7 @@ files or the main menu page.
 - Package `net.errs.internal.<module>`: `<Module>PageController`
   (Thymeleaf page routes), `<Module>ApiController` (REST `/api/v1/...`),
   `<Module>Service` (plain JDBC via EngineDb + injected DataSource).
-- Engine access: inject `net.errs.common.engine.EngineHolder`, call
+- Engine access: inject `net.errs.engine.EngineHolder`, call
   `engine().workOrders()` etc. Shop id from `ShopContext`.
 - Financial mutations ONLY through engine services. Reads of historical
   rows use plain EngineDb queries (read-only browsing is fine).

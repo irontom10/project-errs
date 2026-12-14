@@ -19,10 +19,10 @@ import org.springframework.stereotype.Service;
 public class WorkOrderViewService {
 
     private final DataSource ds;
-    private final net.errs.common.engine.EngineHolder engines;
+    private final net.errs.engine.EngineHolder engines;
 
     public WorkOrderViewService(DataSource ds,
-                                net.errs.common.engine.EngineHolder engines) {
+                                net.errs.engine.EngineHolder engines) {
         this.ds = ds;
         this.engines = engines;
     }

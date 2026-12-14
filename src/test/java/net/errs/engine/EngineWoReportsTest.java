@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
-import net.errs.common.engine.EngineHolder;
 import net.errs.common.web.ShopContext;
 import net.errs.internal.reports.ReportFamily;
 import net.errs.internal.reports.ReportService;

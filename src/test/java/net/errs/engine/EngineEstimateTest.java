@@ -32,7 +32,7 @@ class EngineEstimateTest {
     @Autowired
     EstimateViewService view;
     @Autowired
-    net.errs.common.engine.EngineHolder engines;
+    net.errs.engine.EngineHolder engines;
 
     private long newCustomer() {
         return customers.create(Map.of(

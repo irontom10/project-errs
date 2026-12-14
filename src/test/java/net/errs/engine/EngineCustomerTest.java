@@ -44,8 +44,8 @@ class EngineCustomerTest {
     @Autowired
     ObjectMapper mapper;
 
-    private net.errs.common.engine.EngineHolder engineHolder() {
-        return new net.errs.common.engine.EngineHolder(ds,
+    private net.errs.engine.EngineHolder engineHolder() {
+        return new net.errs.engine.EngineHolder(ds,
                 new net.errs.common.web.ShopContext(ds, shopContext.shopId()),
                 new org.springframework.core.env.StandardEnvironment(),
                 "REJECT", "ON_GROSS");
@@ -150,7 +150,7 @@ class EngineCustomerTest {
         // balance comes from the engine, never recomputed in the module
         if (!rows.isEmpty()) {
             long id = rows.get(0).id();
-            net.errs.common.engine.EngineHolder holder = engineHolder();
+            net.errs.engine.EngineHolder holder = engineHolder();
             var balance = holder.engine().readTx(
                     c -> holder.engine().ar().customerBalance(c, id));
             assertTrue(balance != null);

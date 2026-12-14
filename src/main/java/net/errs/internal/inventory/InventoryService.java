@@ -3,7 +3,7 @@ package net.errs.internal.inventory;
 import java.math.BigDecimal;
 import java.util.List;
 import javax.sql.DataSource;
-import net.errs.common.engine.EngineHolder;
+import net.errs.engine.EngineHolder;
 import net.errs.common.web.ShopContext;
 import net.errs.common.web.ListGrid;
 import java.util.Map;

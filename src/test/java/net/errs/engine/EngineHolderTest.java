@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
-import net.errs.common.engine.EngineHolder;
 import net.errs.common.web.ShopContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;

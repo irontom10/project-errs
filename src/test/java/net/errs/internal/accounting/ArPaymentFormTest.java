@@ -31,7 +31,7 @@ class ArPaymentFormTest {
     @Autowired
     CustomerService customers;
     @Autowired
-    net.errs.common.engine.EngineHolder engines;
+    net.errs.engine.EngineHolder engines;
 
     /** Customer with one completed-to-AR WO; returns [customerId,
      *  woId, invoiceId] with a 100.00 invoice. */

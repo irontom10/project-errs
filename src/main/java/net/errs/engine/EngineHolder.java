@@ -1,12 +1,9 @@
-package net.errs.common.engine;
+package net.errs.engine;
 
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import net.errs.engine.AccountMap;
-import net.errs.engine.EngineDb;
-import net.errs.engine.ErrsEngine;
 import net.errs.engine.inventory.InventoryService.NegativePolicy;
 import net.errs.engine.workorder.WoCalculator.TaxPolicy;
 import net.errs.common.web.ShopContext;

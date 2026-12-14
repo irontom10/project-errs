@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import net.errs.common.engine.EngineHolder;
 import net.errs.common.web.ShopContext;
 import net.errs.internal.reports.ReportFamily;
 import net.errs.internal.reports.ReportService;

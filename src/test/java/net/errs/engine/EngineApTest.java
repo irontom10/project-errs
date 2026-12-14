@@ -40,7 +40,7 @@ class EngineApTest {
     @Autowired
     VendorService vendors;
     @Autowired
-    net.errs.common.engine.EngineHolder engines;
+    net.errs.engine.EngineHolder engines;
     @Autowired
     MockMvc mvc;
     @Autowired
