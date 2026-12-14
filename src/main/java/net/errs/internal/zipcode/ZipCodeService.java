@@ -81,14 +81,14 @@ public class ZipCodeService {
                     shopId, z, trim(city), trim(state), trim(stateName)));
         } catch (ErrsException e) {
             // EngineDb wraps SQL errors as Invariant("database failure: ...")
-            if (isDuplicate(e)) {
-                throw new ErrsException.Validation(
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                throw new ErrsException.Duplicate(
                         "zip code already exists: " + z);
             }
             throw e;
         } catch (RuntimeException e) {
-            if (isDuplicate(e)) {
-                throw new ErrsException.Validation(
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                throw new ErrsException.Duplicate(
                         "zip code already exists: " + z);
             }
             throw e;
@@ -106,7 +106,12 @@ public class ZipCodeService {
         });
     }
 
-    /** Hard delete + remove the external link row (same transaction). */
+    /** Hard delete + remove the external link row (same transaction).
+     *  Single-table delete with a bound entity type: the old
+     *  multi-table "DELETE rl FROM ... JOIN" form is MySQL-only
+     *  syntax (the experiment-mode H2 store rejects it), and the join
+     *  was redundant — requireExists already proved the row exists
+     *  and local_id is bound. */
     public void delete(long id) {
         db.inTx(conn -> {
             requireExists(conn, id);
@@ -114,10 +119,9 @@ public class ZipCodeService {
                     "DELETE FROM zip_codes WHERE shop_id = ? AND zip_code_id = ?",
                     shopId, id);
             EngineDb.exec(conn,
-                    "DELETE rl FROM external_record_links rl"
-                    + " JOIN zip_codes z ON z.zip_code_id = rl.local_id"
-                    + " WHERE rl.entity_type = 'zip_code'"
-                    + " AND rl.local_id = ?", id);
+                    "DELETE FROM external_record_links"
+                    + " WHERE entity_type = 'zip_code' AND local_id = ?",
+                    id);
             return id;
         });
     }
@@ -128,18 +132,8 @@ public class ZipCodeService {
                 + " AND zip_code_id = ?",
                 rs -> rs.getLong(1), shopId, id);
         if (n == null || n == 0) {
-            throw new ErrsException.Validation("zip code not found: " + id);
+            throw new ErrsException.NotFound("zip code not found: " + id);
         }
-    }
-
-    private static boolean isDuplicate(RuntimeException e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            String m = t.getMessage();
-            if (m != null && m.contains("Duplicate entry")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static String trim(String s) {

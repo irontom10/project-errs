@@ -90,7 +90,10 @@ public class AccountingPageController implements NavMenuContributor {
         if (invoiceIds != null) {
             for (int i = 0; i < invoiceIds.size(); i++) {
                 String inv = invoiceIds.get(i);
-                String amt = i < allocAmounts.size()
+                // Legacy frmARPayMult shapes may post invoice ids with
+                // fewer (or zero) paired allocation amounts; an id
+                // without an amount simply posts no allocation.
+                String amt = allocAmounts != null && i < allocAmounts.size()
                         ? allocAmounts.get(i) : "";
                 if (inv != null && !inv.isBlank() && amt != null
                         && !amt.isBlank()) {

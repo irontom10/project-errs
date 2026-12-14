@@ -83,8 +83,9 @@ public class AccountingApiController {
     @GetMapping("/gl")
     public Map<String, Object> gl(
             @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to) {
-        return Map.of("rows", accounting.glEntries(from, to, null));
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Long accountId) {
+        return Map.of("rows", accounting.glEntries(from, to, accountId));
     }
 
     @GetMapping("/gl/{entryId}")

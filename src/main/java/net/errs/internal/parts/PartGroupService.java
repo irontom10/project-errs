@@ -146,7 +146,7 @@ public class PartGroupService {
                     + " WHERE shop_id = ? AND group_id = ?",
                     rs -> rs.getLong(1), shopId, groupId);
             if (n == null || n == 0) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "unknown group id " + groupId);
             }
             EngineDb.exec(conn, "DELETE FROM part_groups"

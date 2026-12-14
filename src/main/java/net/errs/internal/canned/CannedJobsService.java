@@ -69,7 +69,7 @@ public class CannedJobsService {
                         return m;
                     }, cannedJobId);
             if (head == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "canned job not found: " + cannedJobId);
             }
             head.put("lines", EngineDb.queryList(conn,
@@ -119,11 +119,18 @@ public class CannedJobsService {
     }
 
     /** Legacy frmCannedListDelete: soft-delete a canned job
-     *  (schema's active flag; list()/pickers filter active=TRUE). */
+     *  (schema's active flag; list()/pickers filter active=TRUE).
+     *  A stale id 404s instead of reporting success for no row. */
     public void deactivate(long cannedJobId) {
-        try (Connection conn = ds.getConnection()) {
-            EngineDb.exec(conn, "UPDATE canned_jobs SET active = FALSE"
-                    + " WHERE canned_job_id = ?", cannedJobId);
+        try (Connection conn = ds.getConnection();
+             java.sql.PreparedStatement ps = conn.prepareStatement(
+                     "UPDATE canned_jobs SET active = FALSE"
+                     + " WHERE canned_job_id = ?")) {
+            ps.setLong(1, cannedJobId);
+            if (ps.executeUpdate() == 0) {
+                throw new ErrsException.NotFound(
+                        "canned job not found: " + cannedJobId);
+            }
         } catch (SQLException e) {
             throw new ErrsException.Invariant(
                     "canned deactivate failed", e);
@@ -148,38 +155,46 @@ public class CannedJobsService {
                         + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         form.get("code"), name, form.get("description"),
                         form.get("manufacturer"), form.get("model"),
-                        form.get("yearFrom") == null
-                                || form.get("yearFrom").isBlank()
-                                ? null : Integer.parseInt(
-                                        form.get("yearFrom")),
-                        form.get("yearTo") == null
-                                || form.get("yearTo").isBlank()
-                                ? null : Integer.parseInt(
-                                        form.get("yearTo")),
+                        year(form.get("yearFrom")),
+                        year(form.get("yearTo")),
                         Boolean.parseBoolean(
                                 form.getOrDefault("active", "true")));
             }
-            EngineDb.exec(conn,
+            try (java.sql.PreparedStatement ps = conn.prepareStatement(
                     "UPDATE canned_jobs SET code = ?, name = ?,"
                     + " description = ?, manufacturer = ?,"
                     + " model = ?, year_from = ?, year_to = ?,"
-                    + " active = ? WHERE canned_job_id = ?",
-                    form.get("code"), name, form.get("description"),
-                    form.get("manufacturer"), form.get("model"),
-                    form.get("yearFrom") == null
-                            || form.get("yearFrom").isBlank()
-                            ? null : Integer.parseInt(
-                                    form.get("yearFrom")),
-                    form.get("yearTo") == null
-                            || form.get("yearTo").isBlank()
-                            ? null : Integer.parseInt(
-                                    form.get("yearTo")),
-                    Boolean.parseBoolean(
-                            form.getOrDefault("active", "true")),
-                    id);
+                    + " active = ? WHERE canned_job_id = ?")) {
+                ps.setString(1, form.get("code"));
+                ps.setString(2, name);
+                ps.setString(3, form.get("description"));
+                ps.setString(4, form.get("manufacturer"));
+                ps.setString(5, form.get("model"));
+                Integer yf = year(form.get("yearFrom"));
+                if (yf == null) {
+                    ps.setNull(6, java.sql.Types.INTEGER);
+                } else {
+                    ps.setInt(6, yf);
+                }
+                Integer yt = year(form.get("yearTo"));
+                if (yt == null) {
+                    ps.setNull(7, java.sql.Types.INTEGER);
+                } else {
+                    ps.setInt(7, yt);
+                }
+                ps.setBoolean(8, Boolean.parseBoolean(
+                        form.getOrDefault("active", "true")));
+                ps.setLong(9, id);
+                // The UPDATE is the existence check: a stale id from
+                // a deleted tab 404s instead of saving nothing.
+                if (ps.executeUpdate() == 0) {
+                    throw new ErrsException.NotFound(
+                            "canned job not found: " + id);
+                }
+            }
             return id;
         } catch (SQLException e) {
-            if (e.getErrorCode() == 1062) {
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
                 throw new ErrsException.Duplicate(
                         "canned job code already exists: "
                         + form.get("code"));
@@ -189,9 +204,38 @@ public class CannedJobsService {
         }
     }
 
-    /** Add line to canned job. */
+    /** Add line to canned job. Kind and quantity are validated
+     *  against the schema constraints (ck_canned_job_line_kind /
+     *  _qty) so bad input 400s instead of tripping the CHECK/FK as
+     *  an Invariant 500; a missing job 404s instead of orphaning. */
     public long addLine(long cannedJobId, Map<String, String> form) {
+        String kind = form.get("kind");
+        if (kind == null || !List.of("part", "labor", "sublet", "fee")
+                .contains(kind)) {
+            throw new ErrsException.Validation(
+                    "line kind must be part/labor/sublet/fee");
+        }
+        java.math.BigDecimal quantity;
+        try {
+            quantity = new java.math.BigDecimal(
+                    form.getOrDefault("quantity", "1").trim());
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation(
+                    "line quantity must be a number");
+        }
+        if (quantity.signum() <= 0) {
+            throw new ErrsException.Validation(
+                    "line quantity must be greater than zero");
+        }
         try (Connection conn = ds.getConnection()) {
+            Long exists = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM canned_jobs"
+                    + " WHERE canned_job_id = ?",
+                    rs -> rs.getLong(1), cannedJobId);
+            if (exists == null || exists == 0) {
+                throw new ErrsException.NotFound(
+                        "canned job not found: " + cannedJobId);
+            }
             Integer max = EngineDb.querySingle(conn,
                     "SELECT MAX(line_number) FROM canned_job_lines"
                     + " WHERE canned_job_id = ?",
@@ -202,7 +246,7 @@ public class CannedJobsService {
                     + " description, quantity, unit_price_override)"
                     + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     cannedJobId, (max == null ? 0 : max) + 1,
-                    form.get("kind"),
+                    kind,
                     form.get("partId") == null
                             || form.get("partId").isBlank()
                             ? null : Long.parseLong(
@@ -212,13 +256,18 @@ public class CannedJobsService {
                             ? null : Long.parseLong(
                                     form.get("laborCodeId")),
                     form.get("description"),
-                    new java.math.BigDecimal(
-                            form.getOrDefault("quantity", "1")),
+                    quantity,
                     form.get("priceOverride") == null
                             || form.get("priceOverride").isBlank()
                             ? null : new java.math.BigDecimal(
                                     form.get("priceOverride")));
         } catch (SQLException e) {
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                // uq_canned_job_line: a concurrent add won the
+                // line-number race — the caller can retry.
+                throw new ErrsException.Duplicate(
+                        "canned job line number conflict: " + cannedJobId);
+            }
             throw new ErrsException.Invariant(
                     "canned job line add failed", e);
         }
@@ -296,6 +345,20 @@ public class CannedJobsService {
                                     : (java.math.BigDecimal)
                                             line.get("priceOverride"),
                             false));
+        }
+    }
+
+    /** Optional year field: blank -> null, malformed -> Validation
+     *  (was an unguarded Integer.parseInt -> 500). */
+    private static Integer year(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(v.trim());
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation(
+                    "year must be a number: " + v);
         }
     }
 }

@@ -54,7 +54,7 @@ public class VendorService {
                     + " OR phone LIKE ? ORDER BY vendor_id"
                     + " LIMIT ? OFFSET ?",
                     VendorService::baseRow, like, like, like, size,
-                    page * size);
+                    (long) Math.max(0, page) * size);
             return withBalances(base);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("vendor list failed", e);
@@ -184,10 +184,23 @@ public class VendorService {
                     blank(f.get("region")), blank(f.get("postalCode")),
                     f.getOrDefault("countryCode", "US"),
                     blank(f.get("notes")),
-                    f.get("active") != null, id);
+                    activeFlag(f), id);
         } catch (SQLException e) {
             throw sql(e, "vendor update failed");
         }
+    }
+
+    /** Checkbox/JSON boolean: the page form posts "on" when checked
+     *  and omits the field when not; JSON clients post "true"/"false".
+     *  Anything explicitly false-ish (or absent) is inactive. */
+    static boolean activeFlag(Map<String, String> f) {
+        String v = f.get("active");
+        if (v == null) {
+            return false;
+        }
+        String t = v.trim().toLowerCase();
+        return !(t.isEmpty() || t.equals("false") || t.equals("off")
+                || t.equals("0") || t.equals("no"));
     }
 
     private long insert(Connection c, Map<String, String> f)
@@ -203,7 +216,7 @@ public class VendorService {
                 blank(f.get("addressLine2")), blank(f.get("city")),
                 blank(f.get("region")), blank(f.get("postalCode")),
                 f.getOrDefault("countryCode", "US"),
-                blank(f.get("notes")), f.get("active") != null);
+                blank(f.get("notes")), activeFlag(f));
     }
 
     /** Open + paid bills of a vendor with derived paid/balance and age. */
@@ -311,7 +324,7 @@ public class VendorService {
                     "SELECT COUNT(*) FROM vendors WHERE vendor_id = ?",
                     rs -> rs.getLong(1), vendorId);
             if (n == null || n == 0) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "vendor not found: " + vendorId);
             }
         } catch (SQLException e) {
@@ -335,7 +348,7 @@ public class VendorService {
     }
 
     private static ErrsException sql(SQLException e, String what) {
-        if (e.getErrorCode() == 1062) {
+        if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
             return new ErrsException.Duplicate(
                     "vendor code already exists (unique vendor_code)");
         }

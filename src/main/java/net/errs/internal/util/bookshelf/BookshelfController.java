@@ -24,11 +24,21 @@ public class BookshelfController {
                               Model model) throws Exception {
         boolean hasQuery = query != null && !query.isBlank();
 
+        // Serve through the shared layout: the page is a bare
+        // fragment, and without the layout it loads neither htmx
+        // (the search box's hx-* attributes were inert) nor the
+        // Tailwind runtime (its utility classes went unstyled).
+        model.addAttribute("header", "internal/fragments/header");
+        model.addAttribute("content",
+                "internal/pages/system/util/bookshelf/menu :: content");
+        model.addAttribute("footer", "internal/fragments/footer");
+        model.addAttribute("title", "Bookshelf");
+
         model.addAttribute("currentPath", path);
         model.addAttribute("parentPath", bookshelfService.parentPath(path));
         model.addAttribute("items", bookshelfService.listFolder(path));
         model.addAttribute("searchQuery", hasQuery ? query : "");
         model.addAttribute("searchResults", hasQuery ? bookshelfService.search(query) : List.of());
-        return "internal/pages/system/util/bookshelf/menu";
+        return "internal/layout/base";
     }
 }

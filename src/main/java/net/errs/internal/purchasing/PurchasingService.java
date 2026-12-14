@@ -163,18 +163,30 @@ public class PurchasingService {
     /** Legacy window edits Comments + Due Date in place. */
     public void updateNotes(long poId, String notes, String expectedAt) {
         engines.engine().db().inTx(conn -> {
+            java.sql.Date due = date(expectedAt);
             try (java.sql.PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE purchase_orders SET notes = ?,"
-                    + " expected_at = CASE WHEN CAST(expected_at AS DATE) = ?"
-                    + " THEN expected_at ELSE ? END"
-                    + " WHERE purchase_order_id = ? AND shop_id = ?")) {
+                    due == null
+                            // Notes-only save (blank date): any caller
+                            // shape that posts notes without the date
+                            // field must keep the existing due date
+                            // instead of nulling it.
+                            ? "UPDATE purchase_orders SET notes = ?"
+                            + " WHERE purchase_order_id = ? AND shop_id = ?"
+                            : "UPDATE purchase_orders SET notes = ?,"
+                            + " expected_at = CASE WHEN CAST(expected_at AS DATE) = ?"
+                            + " THEN expected_at ELSE ? END"
+                            + " WHERE purchase_order_id = ? AND shop_id = ?")) {
                 ps.setString(1, notes == null ? "" : notes.trim());
-                // Preserve time-of-day when only the notes changed.
-                java.sql.Date due = date(expectedAt);
-                ps.setDate(2, due);
-                ps.setDate(3, due);
-                ps.setLong(4, poId);
-                ps.setLong(5, engines.engine().config().shopId());
+                if (due == null) {
+                    ps.setLong(2, poId);
+                    ps.setLong(3, engines.engine().config().shopId());
+                } else {
+                    // Preserve time-of-day when only the notes changed.
+                    ps.setDate(2, due);
+                    ps.setDate(3, due);
+                    ps.setLong(4, poId);
+                    ps.setLong(5, engines.engine().config().shopId());
+                }
                 int updated = ps.executeUpdate();
                 if (updated == 0) {
                     throw new net.errs.engine.ErrsException.NotFound(
@@ -236,7 +248,7 @@ public class PurchasingService {
                         return m;
                     }, poId, Long.parseLong(shopId()));
             if (head == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "purchase order not found: " + poId);
             }
             head.put("bucket", bucket((String) head.get("status")));
@@ -339,7 +351,7 @@ public class PurchasingService {
                         Long.parseLong(shopId()), vendorId, number,
                         date(head.get("expectedAt")), blank(head.get("notes")));
             } catch (SQLException e) {
-                if (e.getErrorCode() == 1062) {
+                if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
                     throw new ErrsException.Duplicate(
                             "PO number already exists: " + number);
                 }
@@ -543,7 +555,7 @@ public class PurchasingService {
                                                     .ofPattern("M/d/yyyy")));
                 }, lineId);
         if (l == null) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "PO line not found: " + lineId);
         }
         return l;
@@ -557,7 +569,7 @@ public class PurchasingService {
                 + " AND purchase_order_id = ?",
                 rs -> rs.getLong(1), lineId, poId);
         if (n == null || n == 0) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "PO line " + lineId + " not on order " + poId);
         }
     }
@@ -569,7 +581,7 @@ public class PurchasingService {
                 + " WHERE purchase_order_id = ? AND shop_id = ?",
                 rs -> rs.getString(1), poId, Long.parseLong(shopId()));
         if (status == null) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "purchase order not found: " + poId);
         }
         return status;

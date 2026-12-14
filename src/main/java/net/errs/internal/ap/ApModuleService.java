@@ -113,7 +113,8 @@ public class ApModuleService {
                                 Money.nz(total).subtract(paid),
                                 rs.getString(10));
                     },
-                    shopId(), like, like, size, page * size);
+                    shopId(), like, like, size,
+                    (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("AP bill list failed", e);
         }
@@ -170,7 +171,7 @@ public class ApModuleService {
                         return m;
                     }, billId, shopId());
             if (head == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "vendor bill not found: " + billId);
             }
             head.put("lines", EngineDb.queryList(c,
@@ -250,7 +251,8 @@ public class ApModuleService {
                         m.put("method", rs.getString(6));
                         m.put("reference", rs.getString(7));
                         return m;
-                    }, shopId(), like, like, like, size, page * size);
+                    }, shopId(), like, like, like, size,
+                    (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("AP payment list failed", e);
         }
@@ -310,7 +312,8 @@ public class ApModuleService {
                         m.put("salePrice", rs.getBigDecimal(9));
                         m.put("taxable", rs.getBoolean(10));
                         return m;
-                    }, shopId(), like, like, like, size, page * size);
+                    }, shopId(), like, like, like, size,
+                    (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("AP sublet list failed", e);
         }
@@ -375,7 +378,7 @@ public class ApModuleService {
                                  LocalDate billDate, LocalDate dueDate,
                                  Long purchaseOrderId,
                                  List<BillLineInput> lineInputs) {
-        vendors.requireExists(vendorId);
+        requireVendor(vendorId);
         if (billDate == null) {
             throw new ErrsException.Validation("bill date required");
         }
@@ -411,7 +414,7 @@ public class ApModuleService {
 
     /** Pays vendor bills through the engine (allocations + ceilings). */
     public PaymentResult pay(PaymentInput input) {
-        vendors.requireExists(input.vendorId());
+        requireVendor(input.vendorId());
         String ref = input.reference() == null
                 ? null : input.reference().trim();
         if (ref == null || ref.isEmpty()) {
@@ -469,6 +472,24 @@ public class ApModuleService {
         } catch (SQLException e) {
             throw new ErrsException.Invariant(
                     "bill balance lookup failed", e);
+        }
+    }
+
+    /** Vendor references in AP payloads (bill head, payment form)
+     *  are input, not resources: a dangling reference is invalid
+     *  input (400 Validation), unlike the vendor sub-view GETs which
+     *  404 (VendorService.requireExists). */
+    private void requireVendor(long vendorId) {
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM vendors WHERE vendor_id = ?",
+                    rs -> rs.getLong(1), vendorId);
+            if (n == null || n == 0) {
+                throw new ErrsException.Validation(
+                        "vendor not found: " + vendorId);
+            }
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vendor lookup failed", e);
         }
     }
 

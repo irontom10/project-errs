@@ -180,7 +180,7 @@ public class CustomerPageController implements NavMenuContributor {
     @PostMapping("/customers/{id}/contacts/{contactId}/delete")
     public String deleteContact(@PathVariable long id,
                                 @PathVariable long contactId) {
-        customers.deleteContact(contactId);
+        customers.deleteContact(id, contactId);
         return "redirect:/customers/" + id;
     }
 
@@ -194,7 +194,7 @@ public class CustomerPageController implements NavMenuContributor {
     @PostMapping("/customers/{id}/addresses/{addressId}/delete")
     public String deleteAddress(@PathVariable long id,
                                 @PathVariable long addressId) {
-        customers.deleteAddress(addressId);
+        customers.deleteAddress(id, addressId);
         return "redirect:/customers/" + id;
     }
 }

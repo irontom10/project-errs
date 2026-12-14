@@ -31,7 +31,7 @@
           </tbody>
         </table>
       </div>
-      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('vendor-search',${pagination},${#lists.size(rows)})}"></nav>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('vendor-search',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

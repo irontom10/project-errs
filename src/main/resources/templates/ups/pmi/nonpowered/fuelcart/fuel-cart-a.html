@@ -2,6 +2,12 @@
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <section th:fragment="content" class="space-y-6">
 
+    <!-- layout/base carries no CSRF metas; the render POST needs the
+         token outside the dev profile (AppSecurityConfig keeps CSRF
+         on). Absent in dev (csrf disabled -> _csrf null). -->
+    <meta name="csrf-token" th:if="${_csrf != null}"
+          th:content="${_csrf.token}"/>
+
     <div class="border-2 border-gold bg-gray-800 p-4">
         <h1 class="text-2xl mb-2">Fuel Cart A-PMI</h1>
         <p class="text-sm text-gray-200">
@@ -194,12 +200,16 @@
 
                 const payload = buildPayload();
 
+                const csrfMeta =
+                    document.querySelector('meta[name="csrf-token"]');
                 try {
                     const response = await fetch("/internal/pmi/fuel-cart", {
                         method: "POST",
-                        headers: {
-                            "Content-Type": "application/json"
-                        },
+                        headers: Object.assign(
+                            { "Content-Type": "application/json" },
+                            csrfMeta
+                                ? { "X-CSRF-TOKEN": csrfMeta.content }
+                                : {}),
                         body: JSON.stringify(payload)
                     });
 

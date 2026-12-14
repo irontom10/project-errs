@@ -129,14 +129,14 @@ public class VehicleCatalogService {
             return db.inTx(conn -> EngineDb.insertReturnKey(conn, sql,
                     args));
         } catch (ErrsException e) {
-            if (isDuplicate(e)) {
-                throw new ErrsException.Validation(
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                throw new ErrsException.Duplicate(
                         "duplicate catalog entry");
             }
             throw e;
         } catch (RuntimeException e) {
-            if (isDuplicate(e)) {
-                throw new ErrsException.Validation(
+            if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
+                throw new ErrsException.Duplicate(
                         "duplicate catalog entry");
             }
             throw e;
@@ -149,11 +149,12 @@ public class VehicleCatalogService {
             EngineDb.exec(conn, "DELETE FROM " + table
                     + " WHERE shop_id = ? AND " + pk + " = ?",
                     shopId, id);
+            // Single-table delete (the MySQL-only multi-table JOIN
+            // form fails on the experiment-mode H2 store; the join
+            // was redundant — requireExists proved the row exists).
             EngineDb.exec(conn,
-                    "DELETE rl FROM external_record_links rl"
-                    + " JOIN " + table + " t ON t." + pk
-                    + " = rl.local_id WHERE rl.entity_type = ?"
-                    + " AND rl.local_id = ?",
+                    "DELETE FROM external_record_links"
+                    + " WHERE entity_type = ? AND local_id = ?",
                     entityType(table), id);
             return id;
         });
@@ -175,19 +176,9 @@ public class VehicleCatalogService {
                 + " WHERE shop_id = ? AND " + pk + " = ?",
                 rs -> rs.getLong(1), shopId, id);
         if (n == null || n == 0) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "catalog entry not found: " + id);
         }
-    }
-
-    private static boolean isDuplicate(RuntimeException e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            String m = t.getMessage();
-            if (m != null && m.contains("Duplicate entry")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static String require(String s, String message) {

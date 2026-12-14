@@ -69,7 +69,7 @@ public class CustomerApiController {
     @DeleteMapping("/{id}/contacts/{contactId}")
     public Map<String, Object> deleteContact(@PathVariable long id,
                                              @PathVariable long contactId) {
-        customers.deleteContact(contactId);
+        customers.deleteContact(id, contactId);
         return Map.of("deleted", contactId);
     }
 
@@ -88,7 +88,7 @@ public class CustomerApiController {
     @DeleteMapping("/{id}/addresses/{addressId}")
     public Map<String, Object> deleteAddress(@PathVariable long id,
                                              @PathVariable long addressId) {
-        customers.deleteAddress(addressId);
+        customers.deleteAddress(id, addressId);
         return Map.of("deleted", addressId);
     }
 }

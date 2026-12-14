@@ -89,7 +89,7 @@ public class LaborPageController {
         shell(model);
         LaborService.CodeRow code = labor.code(id);
         if (code == null) {
-            throw new ErrsException.Validation(
+            throw new ErrsException.NotFound(
                     "unknown labor code id " + id);
         }
         model.addAttribute("code", code);

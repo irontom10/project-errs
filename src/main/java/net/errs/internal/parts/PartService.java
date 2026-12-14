@@ -99,6 +99,7 @@ public class PartService {
 
     public Page<PartRow> list(String q, int page, int size) {
         String query = q == null ? "" : q.trim();
+        String like = escapeLike(query);
         int p = Math.max(1, page);
         int s = Math.min(500, Math.max(1, size));
         return db.inTx(conn -> {
@@ -107,7 +108,7 @@ public class PartService {
                     + " ? = '' OR p.part_number = ?"
                     + " OR p.part_number LIKE CONCAT(?, '%')"
                     + " OR p.description LIKE CONCAT('%', ?, '%'))",
-                    rs -> rs.getLong(1), query, query, query, query);
+                    rs -> rs.getLong(1), query, query, like, like);
             List<PartRow> rows = EngineDb.queryList(conn,
                     "SELECT p.part_id, p.part_number, p.description,"
                     + " p.stock_item, p.minimum_quantity, p.reorder_quantity,"
@@ -122,7 +123,7 @@ public class PartService {
                             rs.getBigDecimal(5), rs.getBigDecimal(6),
                             rs.getBoolean(7), rs.getBigDecimal(8),
                             Map.of()),
-                    shopId, query, query, query, query, s, (p - 1) * s);
+                    shopId, query, query, like, like, s, (p - 1) * s);
             Map<Long, Map<String, BigDecimal>> byPart =
                     pricesByPart(conn, rows.stream().map(PartRow::partId)
                             .toList());
@@ -293,7 +294,17 @@ public class PartService {
         if (t.isEmpty()) {
             return "";
         }
-        return prefix ? t + "%" : "%" + t + "%";
+        String escaped = escapeLike(t);
+        return prefix ? escaped + "%" : "%" + escaped + "%";
+    }
+
+    /** LIKE metacharacters are escaped with the default backslash
+     *  escape (MariaDB and H2 agree): a user-typed % or _ must match
+     *  literally, not act as a wildcard. */
+    private static String escapeLike(String t) {
+        return t.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     private static final String ON_HAND_SHOP =
@@ -347,7 +358,7 @@ public class PartService {
                     + " AND g.shop_id = ? WHERE p.part_id = ?",
                     shopId, partId);
             if (p == null) {
-                throw new ErrsException.Validation(
+                throw new ErrsException.NotFound(
                         "unknown part id " + partId);
             }
             List<PriceRow> prices = EngineDb.queryList(conn,
@@ -440,7 +451,7 @@ public class PartService {
                 + " LEFT JOIN purchase_orders po"
                 + " ON po.purchase_order_id = pol.purchase_order_id"
                 + " LEFT JOIN vendors v ON v.vendor_id = po.vendor_id"
-                + " WHERE m.part_id = ?"
+                + " WHERE m.part_id = ? AND sl.shop_id = ?"
                 + " ORDER BY m.movement_id DESC LIMIT ?",
                 rs -> new MovementRow(rs.getLong(1),
                         String.valueOf(rs.getTimestamp(2)),
@@ -448,7 +459,7 @@ public class PartService {
                         rs.getBigDecimal(5), rs.getString(6),
                         rs.getBigDecimal(7), rs.getString(8),
                         rs.getString(9), rs.getString(10)),
-                partId, limit);
+                partId, shopId, limit);
     }
 
     // ---- mutations (master data; unique keys enforce idempotency/409) ----
@@ -995,11 +1006,11 @@ public class PartService {
         }
     }
 
-    /** 1062 on a unique key is a Duplicate; anything else is Invariant. */
+    /** A unique-key violation (1062 on MariaDB, 23505 on H2) is a
+     *  Duplicate; anything else is Invariant. */
     public static ErrsException duplicateOrInvariant(String what, String value,
                                               SQLException e) {
-        if (e instanceof java.sql.SQLIntegrityConstraintViolationException
-                && e.getErrorCode() == 1062) {
+        if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
             throw new ErrsException.Duplicate(what + " already exists: "
                     + value);
         }

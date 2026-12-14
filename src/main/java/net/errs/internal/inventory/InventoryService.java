@@ -214,7 +214,8 @@ public class InventoryService {
                     + "  JOIN purchase_orders po"
                     + "  ON po.purchase_order_id ="
                     + "  pol.purchase_order_id"
-                    + "  WHERE m.part_id = p.part_id AND po.status"
+                    + "  WHERE m.part_id = p.part_id AND po.shop_id = ?"
+                    + "  AND po.status"
                     + "  IN ('draft','ordered','partial')) AS received,"
                     + " (SELECT COALESCE(SUM(m.quantity_change), 0)"
                     + "  FROM inventory_movements m WHERE m.part_id ="
@@ -244,7 +245,7 @@ public class InventoryService {
                             rs.getBigDecimal(6), rs.getBigDecimal(5),
                             rs.getBigDecimal(7), rs.getBigDecimal(8),
                             rs.getBigDecimal(9)),
-                    levelA, shopId);
+                    shopId, levelA, shopId);
         });
     }
 
