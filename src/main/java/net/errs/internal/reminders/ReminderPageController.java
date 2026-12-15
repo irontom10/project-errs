@@ -135,9 +135,20 @@ public class ReminderPageController {
     }
 
     @GetMapping("/reminders/internal")
-    public String internal(Model model) {
+    public String internal(@RequestParam(defaultValue = "1") int page,
+                           @RequestParam(defaultValue = "50") int size,
+                           @RequestParam Map<String, String> form,
+                           Model model) {
         shell(model);
-        model.addAttribute("rows", reminders.internal());
+        var columns = ReminderService.internalColumns();
+        var result = reminders.internalGridPage(page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "date"));
+        model.addAttribute("form", form);
+        model.addAttribute("title", "Internal Reminders");
         return "internal/pages/reminders/internal";
     }
 

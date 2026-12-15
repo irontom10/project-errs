@@ -283,4 +283,56 @@ public class ReminderService {
                         rs.getTimestamp(5)),
                 shopId));
     }
+
+    /** Shared list grid columns for employee notes. The primary key
+     *  stays a tie breaker only; HIST rows carry a free-form employee
+     *  code (varchar), not a resolved employee reference. */
+    public static List<ListGrid.Column> internalColumns() {
+        return List.of(
+                new ListGrid.Column("employee", "Employee", "text",
+                        "COALESCE(ir.emp_id, '')"),
+                new ListGrid.Column("notes", "Notes", "text",
+                        "COALESCE(ir.notes, '')"),
+                new ListGrid.Column("date", "Date", "date", "ir.ir_date"),
+                new ListGrid.Column("time", "Time", "text",
+                        "COALESCE(CONCAT('', ir.ir_time), '')"));
+    }
+
+    private static final String INTERNAL_SELECT =
+            "SELECT ir.internal_reminder_id, ir.emp_id, ir.notes,"
+            + " ir.ir_date, ir.ir_time FROM internal_reminders ir";
+
+    /** One page of employee notes; count and rows share the shop-scoped
+     *  predicate, sorting applies before LIMIT with the note id as the
+     *  unique tie breaker. */
+    public ListGrid.Page<InternalRow> internalGridPage(int page, int size,
+                                                       Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = internalColumns();
+        var sort = ListGrid.sort(form, columns, "date");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "ir.internal_reminder_id");
+        String predicate = " WHERE ir.shop_id = ?" + filters.sql();
+        List<Object> args = new ArrayList<>(List.of(shopId));
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM internal_reminders ir" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    INTERNAL_SELECT + predicate + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?",
+                    rs -> new InternalRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getTimestamp(4),
+                            rs.getTimestamp(5)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
 }

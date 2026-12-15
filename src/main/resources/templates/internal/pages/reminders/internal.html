@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Internal Reminders')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Internal Reminders')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -10,15 +10,16 @@
       <div class="a2k-toolbar">
         <a class="a2k-toolbtn" href="/reminders">Reminders</a>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead>
-            <tr><th>ID</th><th>Employee</th><th>Notes</th><th>Date</th>
-                <th>Time</th></tr>
-          </thead>
-          <tbody>
+
+      <form method="get" action="/reminders/internal" id="ir-form" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('ir-form',${pagination},${sort},@{/reminders/internal})}"></div>
+      </form>
+
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="Internal reminders table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'ir-form',${form},false)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
-              <td th:text="${r.id}">1</td>
               <td th:text="${r.empId ?: ''}">emp</td>
               <td th:text="${r.notes ?: ''}">notes</td>
               <td th:text="${r.irDate == null ? '' :
@@ -26,11 +27,12 @@
               <td th:text="${r.irTime == null ? '' : r.irTime}">t</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="5">No internal reminders.</td>
+              <td th:colspan="${#lists.size(columns)}" class="a2k-center">No internal reminders.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('ir-form',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
