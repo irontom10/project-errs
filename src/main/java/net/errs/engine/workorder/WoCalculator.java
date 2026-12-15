@@ -89,10 +89,21 @@ public final class WoCalculator {
                 case PartLine x -> {
                     requireNonNeg(x.quantity(), "part quantity");
                     requireNonNeg(x.unitPrice(), "part unit price");
-                    BigDecimal sell = Money.product(x.quantity(), x.unitPrice())
+                    // Round the extended line to cents HERE, not only in
+                    // the final aggregation: charge columns are
+                    // DECIMAL(19,4) and the API accepts 3-4dp charges.
+                    // insertInvoice copies each part line as
+                    // ROUND(q*p,2)+core+haz+fet and copyInvoiceLines
+                    // rounds per line, so summing raw extendeds and
+                    // rounding once at the end diverges from the invoice
+                    // lines whenever >=2 lines each carry sub-cent
+                    // charges (two 0.005 core charges: lines total
+                    // 20.02, aggregate 20.01).
+                    BigDecimal sell = Money.round2(
+                            Money.product(x.quantity(), x.unitPrice())
                             .add(Money.nz(x.coreCharge()))
                             .add(Money.nz(x.hazardousCharge()))
-                            .add(Money.nz(x.fet()));
+                            .add(Money.nz(x.fet())));
                     parts = parts.add(sell);
                     if (x.unitCost() != null) {
                         partsCost = partsCost.add(

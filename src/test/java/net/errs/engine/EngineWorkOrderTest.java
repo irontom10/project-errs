@@ -309,6 +309,40 @@ class EngineWorkOrderTest {
         });
     }
 
+    @Test
+    void subCentPartChargesRoundPerLineMatchingInvoiceLines() {
+        // Charge columns are DECIMAL(19,4) and addPart accepts 3-4dp
+        // charges. The invoice copies each part line as
+        // ROUND(q*p,2)+core+haz+fet and rounds per line, but the
+        // calculator summed raw extendeds and rounded once at the end —
+        // two 0.005 core charges produced header 20.01 against line
+        // sum 20.02.
+        long wo = engine.workOrders().createWo("WO-SC", h.customerId(), null,
+                null, null, false, "diag", null);
+        engine.workOrders().addPart(wo, null, null, "p1", d("1"), d("10"),
+                BigDecimal.ZERO, d("0.005"), BigDecimal.ZERO,
+                BigDecimal.ZERO, false, false);
+        engine.workOrders().addPart(wo, null, null, "p2", d("1"), d("10"),
+                BigDecimal.ZERO, d("0.005"), BigDecimal.ZERO,
+                BigDecimal.ZERO, false, false);
+        Completion comp = engine.workOrders().complete(wo, false, "CASH", "C");
+        assertEquals(0, d("20.02").compareTo(comp.totals().partsTotal()),
+                "each 10.005 extended rounds to 10.01 per line");
+        engine.runTx(c -> {
+            BigDecimal lineSum = EngineDb.querySingle(c,
+                    "SELECT COALESCE(SUM(line_subtotal), 0) FROM invoice_lines"
+                    + " WHERE invoice_id = ? AND line_kind = 'part'",
+                    rs -> rs.getBigDecimal(1), comp.invoiceId());
+            assertEquals(0, d("20.02").compareTo(lineSum),
+                    "invoice part lines must sum to the parts total");
+            BigDecimal header = EngineDb.querySingle(c,
+                    "SELECT subtotal FROM invoices WHERE invoice_id = ?",
+                    rs -> rs.getBigDecimal(1), comp.invoiceId());
+            assertEquals(0, d("20.02").compareTo(header),
+                    "invoice header subtotal must equal the line sum");
+        });
+    }
+
     // ---- reopen / reclose (corrected vs legacy) -----------------------------
 
     @Test
