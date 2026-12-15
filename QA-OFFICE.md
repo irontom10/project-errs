@@ -1,0 +1,204 @@
+# QA-OFFICE.md — unified list grid verification, round QA-1
+
+QA agent `worker/qa-office` @ `642e354` (lists-r3 merged), 2026-12-15.
+Independent HTTP + SQL verification of the 14 assigned ListGrid pages against a
+live dev instance (shop 363 HIST) and a portable-profile instance (H2, default).
+QA only — no code, template, config or test was modified; the only repo file
+added by this round is this report.
+
+**Headline:** 711 dev probes → **710 pass, 1 fail** (GL `from>to` edge case).
+154 portable probes → **125 pass, 29 fail**, collapsing to **2 root causes**,
+both MySQL-isms in grid SQL that break on H2 — and portable is the DEFAULT
+profile, so both ship to every fresh install.
+
+## VERDICTS
+
+| Route | Page | Probes | Verdict | Note |
+|---|---|---|---|---|
+| `/reminders` | Due reminders | 53 | PASS | Status dropdown + 7 column filters, due/dueMileage ranges, sort order == SQL order; 47 HIST rows |
+| `/reminders/internal` | Internal reminders | 36 | PASS | Sparse HIST data (dates/employee codes NULL/empty) — probes adapted to data shape, all green |
+| `/canned/list` | Canned datasheet | 48 | PASS | Global reference data (no shop scope by design); default `active` filter verified against SQL (483 active / 530 all) |
+| `/system/users` | User management | 46 | PASS | Legacy PK column dropped (Username/Employee/Active/Credentials/Created); 62 users > 50-row default page — pagination verified |
+| `/ap` | AP bills | 54 | PASS | Posted scope = 251 bills; Total/Paid/Balance full-list sums exact (8850.00 / 1288.02 / 7561.98, delta 0.00) |
+| `/ap/payments` | AP payments | 52 | PASS | `paidAt:desc` legacy default preserved and verified; Amount sum 2828.02 exact over 134 rows |
+| `/ap/sublets` | AP sublets | 54 | PASS | WO-scoped shop filter (`deleted_at IS NULL`); Cost/Sale sums exact (43986.5760 / 48135.4180 over 376 rows) |
+| `/accounting/chart` | Chart of accounts | 47 | PASS | Balance = posted D−C; sum 31156.12 exact over 81 accounts — equals GL net sum (ledger consistent) |
+| `/accounting/gl` | GL transactions | 63 | **PARTIAL** | 62 probes green (incl. 25,924-row net sum exact); **F1**: `from>to` returns 200 empty instead of 400 |
+| `/accounting/aging` | AR aging | 54 | PASS | Bucket expression matches SQL over the whole 710-row list; Total/Paid/Due sums exact (49591.71 / 512.18 / 49079.53) |
+| `/parts` | Parts search | 48 | PASS | 22,668 rows; sort/filter/pagination green; subquery column expressions (vendor/group/location/on-hand) cross-checked |
+| `/inventory` | Inventory on-hand | 49 | PASS | 9,937 part×location rows; On-Hand ledger sum exact (632.0000) |
+| `/customers` | Customer maintenance | 52 | PASS | 10,045 rows; address/contact subselect expressions cross-checked via SQL membership |
+| `/vendors` | Vendor maintenance | 55 | PASS | Engine `vendorBalanceSql` expression verified; Open Balance sum 7571.98 exact over 6,779 rows |
+
+Deferred pages (`/accounting/ar`, `/accounting/statements`, `/system/zip-codes`,
+`/system/vehicle-catalog`): **not probed** (0 requests), per campaign split.
+
+## FAILURES
+
+### F1 — GL `from>to` accepts an inverted range with 200 (dev; LOW)
+
+```
+curl -s -o /dev/null -w '%{http_code}' \
+  'http://127.0.0.1:8092/accounting/gl?from=2026-12-15&to=2026-12-01'
+# expected 400 (matrix P9: "reject min>max with 400"), observed 200
+```
+
+- **Observed:** 200, empty state "No entries in range."
+  SQL evidence: `SELECT COUNT(*) FROM journal_entries WHERE shop_id=363
+  AND entry_date >= '2026-12-15' AND entry_date <= '2026-12-01'` → **0**
+  (the empty page is consistent, just not a validation error).
+- **Expected:** 400 Validation. The shared grid's own column date filter
+  *does* reject the inverted case — control probe
+  `?f_dateMin=2026-12-15&f_dateMax=2026-01-01` → **400** — so the page-level
+  `from/to` is the only range on the page without the order check.
+  `AccountingPageController.gl` → `AccountingService.glGridPage` appends
+  `>= ?` / `<= ?` without comparing; `GlGridTest.invalidRangeInputIsRejectedAtTheEdge`
+  covers only `from=not-a-date` → 400, so the port report's "validated at the
+  edge" holds for malformed dates only.
+- **Severity:** LOW — edge-case UX deviation (empty list instead of an error);
+  no data impact; identical on portable.
+- **Minimal suggested fix:** in `glGridPage` (or the controller), when
+  `from != null && to != null && from.isAfter(to)` throw
+  `ErrsException.Validation("from: start exceeds end")`, mirroring
+  `ListGrid.filters`' date-range validation.
+
+### F2 — portable: every date **Max** filter 500s (`DATE_ADD`) — HIGH
+
+```
+curl -s -o /dev/null -w '%{http_code}' -b <cookie> \
+  'http://127.0.0.1:8093/reminders?f_dueMax=2026-12-31'   # 500 (f_dueMin → 200)
+```
+
+- **Observed:** 500, `Function "date_add" not found ... [90022-240]` (H2
+  2.4.240, `MODE=MySQL`). `ListGrid.filters` emits
+  `<expr> < DATE_ADD(?, INTERVAL 1 DAY)` for every date column's Max.
+  20 failing probes across 9 pages (reminders ×4, internal ×2, users ×2,
+  ap ×4, payments ×2, sublets ×2, gl ×2, customers ×2); every Min-only,
+  numeric and text probe is green.
+- **Expected:** 200 with inclusive ending-day semantics (matrix P4).
+- **Severity:** HIGH — portable is the default profile; every fresh install
+  500s as soon as any date-Max filter is submitted (including via live search,
+  which sends the full filter state).
+- **Minimal suggested fix:** `ListGrid.filters` line 72 — replace
+  `DATE_ADD(?, INTERVAL 1 DAY)` with `TIMESTAMPADD(DAY, 1, ?)`. Verified on
+  both engines: MariaDB 11 (`TIMESTAMPADD(DAY,1,'2020-01-01')` → 2020-01-02)
+  and H2 2.4.240 MODE=MySQL (→ 2020-01-02 00:00:00, compares correctly
+  against DATE columns). One-line change; no semantics change on MariaDB.
+
+### F3 — portable: `/accounting/aging` dead page-wide (`DATEDIFF`) — HIGH
+
+```
+curl -s -o /dev/null -w '%{http_code}' -b <cookie> \
+  'http://127.0.0.1:8093/accounting/aging'   # 500
+```
+
+- **Observed:** 500, `Invalid value "curdate" for parameter "date-time field"
+  ... [90008-240]`. H2 resolves `DATEDIFF` with a date-time **field** as first
+  argument; MySQL's two-arg `DATEDIFF(d1, d2)` (days between) is unsupported.
+  `AccountingService.AGING_BUCKET` uses `DATEDIFF(CURDATE(), i.issued_on)` in
+  the row SELECT — so the whole page 500s on baseline, sort, text filter and
+  every range probe (9 failing probes; the min>max probe still 400s because
+  validation precedes SQL).
+- **Expected:** 200 (empty state on a fresh shop is fine).
+- **Severity:** HIGH — one of the 14 campaign pages is entirely dead on the
+  default profile.
+- **Minimal suggested fix:** `AGING_BUCKET` — replace
+  `DATEDIFF(CURDATE(), i.issued_on)` with
+  `TIMESTAMPDIFF(DAY, i.issued_on, CURDATE())` (sign-preserving:
+  `DATEDIFF(a,b)` ≡ `TIMESTAMPDIFF(DAY, b, a)`; verified on both engines →
+  9479). `TIMESTAMPDIFF` already works on H2 (the AP Age column uses it and
+  `/ap` baselines green). Keep the legacy `aging()` read and `bucket()` in
+  step per the expression's sync comment.
+
+## PORTABLE COMPATIBILITY
+
+Instance: default profile (no `--spring.profiles`), H2 file store at
+`/tmp/qa-office/portable-data` (`--errs.data-dir` override so the repo stays
+clean), port 8093, first-run setup via `/setup` + `ERRS_SETUP_TOKEN`, import
+skipped (EngineOnboardingTest flow). Onboarding itself works: setup → 302 →
+import prompt → skip → authenticated home.
+
+Findings and severities: **F2 (HIGH)** and **F3 (HIGH)** above — both are
+MySQL-isms in grid SQL that H2 2.4.240 `MODE=MySQL` does not absorb.
+Suggested fixes are one-liners each, verified against both engines.
+
+What passed on portable (125 probes):
+
+- Baselines + grid markers (`data-live-list`, controls, pager, body) on 13/14
+  pages — empty states render ("No bills match.", "No entries in range.", …);
+  `/system/users` and `/accounting/chart` render with their seeded/created rows.
+- Sorts (asc/desc) on all 14 pages; text filters (`LIKE ? ESCAPE '!'`);
+  number ranges and min>max → 400 on all pages; date **Min** filters → 200;
+  date min>max → 400 (validation precedes SQL everywhere).
+- GL page-level `from/to`: valid range 200, malformed date 400 (plain
+  comparisons — no DATE_ADD involved); `from>to` 200-empty, matching dev (F1).
+- Hostile input (`%`, script tags) — no 500s.
+
+MySQL-ism scan of grid SQL (read `ListGrid.filters` + ported services' column
+SQL, then probed): `TIMESTAMPDIFF(DAY, DATE(x), CURDATE())` (AP Age) ✅,
+`CURDATE()` ✅, `DATE(x)` ✅, `GROUP_CONCAT(... ORDER BY ... SEPARATOR ', ')`
+(parts Location) ✅, `CONCAT_WS` (reminders Customer/Vehicle) ✅,
+`LIKE ... ESCAPE '!'` ✅, `TRUE`/`FALSE` literals ✅, `COALESCE(CONCAT('',
+date),'')` ✅, `TIMESTAMPADD` ✅ (after F2 fix form), `DATEDIFF(d1,d2)` ❌
+(F3), `DATE_ADD(d, INTERVAL 1 DAY)` ❌ (F2). No other breakage found.
+
+## METHOD
+
+- **Dev instance (8092):** `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+  -Dspring-boot.run.arguments="--server.port=8092"` from this worktree;
+  MariaDB 127.0.0.1:33080 `errs_db_2`, `errs.shop-id=363` (HIST); CSRF
+  disabled, but probes still authenticate. Zero ERROR lines in the app log
+  across all 711 probes.
+- **Portable instance (8093):** `./mvnw spring-boot:run
+  -Dspring-boot.run.arguments="--server.port=8093 --errs.data-dir=/tmp/qa-office/portable-data
+  --errs.open-browser=false"` with `ERRS_SETUP_TOKEN`; default profile → H2.
+- **Auth:** dev user `qa-office` (user_id 192, `is_owner=1`, shop 363) inserted
+  via SQL with a fresh BCrypt hash (python `bcrypt`, `$2b$` — accepted by
+  Spring's encoder), per the CsrfFormTokenTest fixture pattern; session cookie
+  kept in probe jars. Portable owner `qaowner` created through `/setup`
+  (shop "QAPortable"). Both artifacts remain in their stores.
+- **Probing:** `/tmp/qa-office/gridprobe.py` (dev) and
+  `/tmp/qa-office/portableprobe.py` (portable) — python3 urllib + cookie
+  jars; per probe: route, params, HTTP status, extracted row/header/pager
+  values, verdict; results in `run-all3.log` / `portable-run.log` + JSON.
+  SQL cross-checks via `mysql --batch -N` against `errs_db_2`, run
+  back-to-back with each HTTP probe. Row parsing strips tags/entities; order
+  cross-checks compare HTTP sequences against `ORDER BY <expr>, <tie>` with
+  collation-aware normalization (UCA punctuation artifacts in HIST data —
+  e.g. `g-s`/`g&w`, control-char part numbers — are accepted when the SQL
+  sequence agrees).
+- **Matrix coverage per page (dev):** P1 baseline+markers+headers; P2 sorts on
+  2 columns (text + number/date) each with SQL sequence equality, direction
+  monotonicity, and asc/desc mirror (mirror restricted to lists ≤ 500 rows —
+  first-500 windows of larger lists differ by design); P3 every text column
+  with a data-derived substring, SQL membership subset check + count parity
+  using the grid's own escaped LIKE predicate; P4 min>max → 400 and midpoint
+  ranges with bounds + SQL count parity + ending-day inclusion (desc-ordered
+  window so end-date rows are in view); P5 `page=2&size=10` + pager-pages ==
+  `ceil(SQL COUNT/10)` + page-1/page-2 disjointness; P6 `' OR 1=1--`,
+  `<script>alert(1)</script>`, `%`, `!` — no 500, no SQL error text, escaped
+  reflection, literal-wildcard count parity; P7 header labels and sort keys
+  free of PKs (legacy-PK pages users/reminders/sublets/payments/bills
+  confirmed dropped); P8 full-list numeric sums vs shop-363-scoped SQL sums
+  (bills total/paid/balance, payments amount, sublets cost/sale, chart
+  balance, GL net, aging total/paid/due, inventory on-hand, vendor balance);
+  P9 GL from/to range, bounds, count, ending day, malformed date.
+- **Concurrency:** another agent process ran suites against `errs_db_2` during
+  QA (test shops; `vendor_bills` spans 1,179 shop ids). Shop 363 was stable:
+  key counts identical before/after the full run (reminders 47, users 62,
+  posted bills 251, issued invoices 710, GL entries 25,924, accounts 81);
+  every P8 delta was 0.00 — no re-runs needed, no MATERIAL deltas. One
+  portable session-timeout re-login (30-min idle) mid-verification; no data
+  impact. `canned_jobs` is global; count parity held within each run.
+
+## COVERAGE
+
+Dev probes per page (P1–P9 where applicable): reminders 53, internal 36,
+canned 48, users 46, ap-bills 54, ap-payments 52, ap-sublets 54, chart 47,
+gl 63, aging 54, parts 48, inventory 49, customers 52, vendors 55 —
+**711 total, 710 pass**. Portable: 14 baselines + markers, 14 sort pairs,
+14 text filters + hostile inputs, 13 number ranges (+min>max), 13 date
+columns × 4 range forms, GL from/to trio — **154 total, 125 pass** (29 fails
+= F2 ×20 + F3-page ×9).
+
+Deferred pages: 0 probes (integrator-owned this round).
