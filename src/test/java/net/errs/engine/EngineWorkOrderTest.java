@@ -535,4 +535,42 @@ class EngineWorkOrderTest {
                 engine.workOrders().createWo("WO-SAME", h.customerId(), null,
                         null, null, false, "b", null));
     }
+
+    @Test
+    void racedDuplicateWoNumberIsDuplicateNotInvariant() {
+        // createWo's duplicate pre-check is a consistent read: under
+        // REPEATABLE READ it can miss a same-number WO that a concurrent
+        // submission commits after the snapshot, and the INSERT then
+        // collides on uq_work_order_number. The 1062 must map to
+        // Duplicate (the idempotent outcome, as for the payment inserts),
+        // not Invariant 500. Reproduced deterministically: establish the
+        // tx snapshot, commit the competing row behind it from another
+        // connection, then create inside the same tx.
+        ErrsException[] caught = new ErrsException[1];
+        try {
+            engine.runTx(c -> {
+                assertEquals(0, EngineDb.querySingle(c,
+                        "SELECT COUNT(*) FROM work_orders"
+                        + " WHERE shop_id = ? AND work_order_number = ?",
+                        rs -> rs.getInt(1), h.shopId(), "WO-RACE").intValue());
+                try (Connection other =
+                             engine.db().dataSource().getConnection()) {
+                    EngineDb.exec(other,
+                            "INSERT INTO work_orders (work_order_number,"
+                            + " shop_id, customer_id, status)"
+                            + " VALUES (?, ?, ?, 'open')",
+                            "WO-RACE", h.shopId(), h.customerId());
+                }
+                caught[0] = assertThrows(ErrsException.class, () ->
+                        engine.workOrders().createWo("WO-RACE",
+                                h.customerId(), null, null, null, false,
+                                "diag", null));
+            });
+        } catch (ErrsException.Invariant poisoned) {
+            // expected: the nested failure marks the outer tx
+            // rollback-only by design (EngineDb.inTx contract)
+        }
+        assertTrue(caught[0] instanceof ErrsException.Duplicate,
+                "raced duplicate must be Duplicate, got " + caught[0]);
+    }
 }

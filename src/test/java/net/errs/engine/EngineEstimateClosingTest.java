@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -137,5 +138,40 @@ class EngineEstimateClosingTest {
                         + s.woCompletedTotal());
         assertEquals(0, s.invoicesIssued());
         assertTrue(s.balanced(), "close + reversal postings must balance");
+    }
+
+    @Test
+    void racedDuplicateEstimateNumberIsDuplicateNotInvariant() {
+        // Same race class as createWo (bug-hunt-r2): the pre-check is a
+        // consistent read that can miss a concurrent same-number commit,
+        // and the INSERT then collides on uq_estimate_number. The 1062
+        // must map to Duplicate, not Invariant 500. Reproduced
+        // deterministically: snapshot the tx, commit the competing row
+        // behind it, then create inside the same tx.
+        ErrsException[] caught = new ErrsException[1];
+        try {
+            engine.runTx(c -> {
+                assertEquals(0, EngineDb.querySingle(c,
+                        "SELECT COUNT(*) FROM estimates"
+                        + " WHERE shop_id = ? AND estimate_number = ?",
+                        rs -> rs.getInt(1), h.shopId(), "EST-RACE").intValue());
+                try (Connection other =
+                             engine.db().dataSource().getConnection()) {
+                    EngineDb.exec(other,
+                            "INSERT INTO estimates (estimate_number,"
+                            + " shop_id, customer_id, status)"
+                            + " VALUES (?, ?, ?, 'draft')",
+                            "EST-RACE", h.shopId(), h.customerId());
+                }
+                caught[0] = assertThrows(ErrsException.class, () ->
+                        engine.estimates().createEstimate("EST-RACE",
+                                h.customerId(), null, "race", null));
+            });
+        } catch (ErrsException.Invariant poisoned) {
+            // expected: the nested failure marks the outer tx
+            // rollback-only by design (EngineDb.inTx contract)
+        }
+        assertTrue(caught[0] instanceof ErrsException.Duplicate,
+                "raced duplicate must be Duplicate, got " + caught[0]);
     }
 }

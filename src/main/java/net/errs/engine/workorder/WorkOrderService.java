@@ -102,17 +102,31 @@ public final class WorkOrderService {
                 throw new ErrsException.Duplicate(
                         "work order number already exists: " + woNumber);
             }
-            long id = EngineDb.insertReturnKey(conn,
-                    "INSERT INTO work_orders (work_order_number, shop_id,"
-                    + " customer_id, asset_id, assigned_employee_id, status,"
-                    + " sales_tax_rate, tax_exempt, complaint, received_at,"
-                    + " odometer_in) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?,"
-                    + " ?, ?)",
-                    woNumber, shopId, customerId, assetId, employeeId,
-                    taxRate == null ? BigDecimal.ZERO : taxRate,
-                    taxExempt, complaint,
-                    receivedAt == null ? null : java.sql.Timestamp.valueOf(receivedAt),
-                    odometerIn);
+            long id;
+            try {
+                id = EngineDb.insertReturnKey(conn,
+                        "INSERT INTO work_orders (work_order_number, shop_id,"
+                        + " customer_id, asset_id, assigned_employee_id, status,"
+                        + " sales_tax_rate, tax_exempt, complaint, received_at,"
+                        + " odometer_in) VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?,"
+                        + " ?, ?)",
+                        woNumber, shopId, customerId, assetId, employeeId,
+                        taxRate == null ? BigDecimal.ZERO : taxRate,
+                        taxExempt, complaint,
+                        receivedAt == null ? null : java.sql.Timestamp.valueOf(receivedAt),
+                        odometerIn);
+            } catch (SQLException e) {
+                if (e.getErrorCode() == 1062) {
+                    // unique (shop_id, work_order_number): a concurrent
+                    // duplicate submission won the race — the pre-check
+                    // ran on an older REPEATABLE READ snapshot. Idempotent
+                    // outcome (same pattern as the payment inserts).
+                    throw new ErrsException.Duplicate(
+                            "work order number already exists: " + woNumber);
+                }
+                throw new ErrsException.Invariant(
+                        "work order insert failed", e);
+            }
             EngineDb.exec(conn,
                     "INSERT INTO audit_events (entity_type, entity_id, action,"
                     + " origin, after_data) VALUES ('work_order', ?, 'insert',"

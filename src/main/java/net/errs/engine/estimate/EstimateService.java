@@ -56,13 +56,26 @@ public final class EstimateService {
                 throw new ErrsException.Duplicate(
                         "estimate number already exists: " + estimateNumber);
             }
-            return EngineDb.insertReturnKey(conn,
-                    "INSERT INTO estimates (estimate_number, shop_id,"
-                    + " customer_id, asset_id, status, problem, valid_until)"
-                    + " VALUES (?, ?, ?, ?, 'draft', ?, ?)",
-                    estimateNumber, shopId, customerId, assetId, problem,
-                    validUntil == null ? null
-                            : java.sql.Date.valueOf(validUntil));
+            try {
+                return EngineDb.insertReturnKey(conn,
+                        "INSERT INTO estimates (estimate_number, shop_id,"
+                        + " customer_id, asset_id, status, problem, valid_until)"
+                        + " VALUES (?, ?, ?, ?, 'draft', ?, ?)",
+                        estimateNumber, shopId, customerId, assetId, problem,
+                        validUntil == null ? null
+                                : java.sql.Date.valueOf(validUntil));
+            } catch (java.sql.SQLException e) {
+                if (e.getErrorCode() == 1062) {
+                    // unique (shop_id, estimate_number): a concurrent
+                    // duplicate submission won the race — the pre-check
+                    // ran on an older REPEATABLE READ snapshot. Idempotent
+                    // outcome (same pattern as the payment inserts).
+                    throw new ErrsException.Duplicate(
+                            "estimate number already exists: " + estimateNumber);
+                }
+                throw new ErrsException.Invariant(
+                        "estimate insert failed", e);
+            }
         });
     }
 
