@@ -127,6 +127,15 @@ class AccountingIdentifierLeakTest {
                 .getResponse().getContentAsString();
         assertTrue(html.contains("No payments recorded."),
                 "empty payment history renders an empty state");
+        long bare = customers.create(Map.of(
+                "customerKind", "business",
+                "companyName", "LEAKCUSTBARE"));
+        html = mvc.perform(get("/accounting/ar/" + bare))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(html.contains("No open AR."),
+                "AR grids render an empty state for a customer "
+                        + "without invoices");
     }
 
     @Test

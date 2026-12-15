@@ -127,6 +127,9 @@
                 <td class="num" style="background:#ffff00;"
                     th:text="'$' + ${#numbers.formatDecimal(i.due, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               </tr>
+              <tr th:if="${#lists.isEmpty(invoices)}">
+                <td colspan="5" class="a2k-center">No open AR.</td>
+              </tr>
             </tbody>
           </table>
         </div>
