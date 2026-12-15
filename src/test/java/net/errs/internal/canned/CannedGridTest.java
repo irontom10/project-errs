@@ -46,19 +46,30 @@ class CannedGridTest {
 
     @Test
     void qSearchAndActiveFilterShareThePredicate() {
+        // unique code AND name per run: canned_jobs is a shared
+        // global table, and the name filter must match only this
+        // run's fixture (fixtures from earlier runs must not
+        // inflate the count)
         String code = "CGT-" + Math.abs(System.nanoTime() % 100000000L);
-        canned.saveCannedJob(Map.of("code", code,
-                "name", "Canned Grid Test"));
-        var hit = canned.gridPage(code, "active", 1, 50, Map.of());
-        assertEquals(1, hit.total(), "q finds the saved job");
-        assertTrue(hit.items().stream()
-                .anyMatch(r -> code.equals(r.get("code"))));
-        var inactive = canned.gridPage(code, "inactive", 1, 50, Map.of());
-        assertEquals(0, inactive.total(),
-                "the active dropdown partitions the list");
-        var all = canned.gridPage(null, "", 1, 500,
-                Map.of("f_name", "Canned Grid Test"));
-        assertEquals(1, all.total(), "column filters feed the same predicate");
+        String name = "Canned Grid Test " + code;
+        long id = canned.saveCannedJob(Map.of("code", code, "name", name));
+        try {
+            var hit = canned.gridPage(code, "active", 1, 50, Map.of());
+            assertEquals(1, hit.total(), "q finds the saved job");
+            assertTrue(hit.items().stream()
+                    .anyMatch(r -> code.equals(r.get("code"))));
+            var inactive = canned.gridPage(code, "inactive", 1, 50, Map.of());
+            assertEquals(0, inactive.total(),
+                    "the active dropdown partitions the list");
+            var all = canned.gridPage(null, "", 1, 500,
+                    Map.of("f_name", name));
+            assertEquals(1, all.total(),
+                    "column filters feed the same predicate");
+        } finally {
+            // keep the legacy active-only view clean: soft-delete
+            // this run's fixture
+            canned.deactivate(id);
+        }
     }
 
     @Test

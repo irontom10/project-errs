@@ -30,20 +30,25 @@ class CannedListSearchTest {
     @Test
     void listSearchTargetsTheListRouteAndFilters() throws Exception {
         String code = "CLS-" + Math.abs(System.nanoTime() % 100000000L);
-        canned.saveCannedJob(Map.of(
+        long id = canned.saveCannedJob(Map.of(
                 "code", code, "name", "Canned List Search"));
+        try {
+            MvcResult hit = mvc.perform(get("/canned/list").param("q", code))
+                    .andExpect(status().isOk()).andReturn();
+            String html = hit.getResponse().getContentAsString();
+            assertTrue(html.contains("action=\"/canned/list\""),
+                    "search form must post to /canned/list");
+            assertTrue(html.contains(code), "matching job must render");
 
-        MvcResult hit = mvc.perform(get("/canned/list").param("q", code))
-                .andExpect(status().isOk()).andReturn();
-        String html = hit.getResponse().getContentAsString();
-        assertTrue(html.contains("action=\"/canned/list\""),
-                "search form must post to /canned/list");
-        assertTrue(html.contains(code), "matching job must render");
-
-        MvcResult miss = mvc.perform(
-                get("/canned/list").param("q", "CLS-NOMATCH-XYZ"))
-                .andExpect(status().isOk()).andReturn();
-        assertFalse(miss.getResponse().getContentAsString().contains(code),
-                "non-matching query must filter the job out");
+            MvcResult miss = mvc.perform(
+                    get("/canned/list").param("q", "CLS-NOMATCH-XYZ"))
+                    .andExpect(status().isOk()).andReturn();
+            assertFalse(miss.getResponse().getContentAsString().contains(code),
+                    "non-matching query must filter the job out");
+        } finally {
+            // keep the legacy active-only view clean: soft-delete
+            // this run's fixture
+            canned.deactivate(id);
+        }
     }
 }
