@@ -1,5 +1,6 @@
 package net.errs.internal.reports;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -34,12 +35,24 @@ class TitlebarExitTest {
                 "titlebar element intact");
         assertTrue(html.contains("a2k-toolbtn a2k-titlebar-exit"),
                 "Exit control is an A2K toolbtn in the titlebar");
-        assertTrue(html.contains(">Exit</button>"),
+        assertTrue(html.contains(">Exit</a>"),
                 "Exit control labeled Exit");
-        assertTrue(html.contains("history.back()"),
-                "Exit goes back when history exists");
-        assertTrue(html.contains("location.href = '/'"),
-                "Exit falls back to the A2K desktop with no history");
+        assertTrue(html.contains("class=\"a2k-toolbtn a2k-titlebar-exit\" href=\"/\""),
+                "top-level page Exit targets the A2K desktop (parent menu)");
+    }
+
+    @Test
+    void exitTargetsTheParentMenuNotTheHistoryPage() throws Exception {
+        // /reports is depth 1 -> desktop; /reports/view/... is depth 2 ->
+        // its module root. Exit is a server-rendered href, never
+        // history.back(): the parent menu is deterministic.
+        String html = mvc.perform(get("/reports/view/ar-customer-list"))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(html.contains("class=\"a2k-toolbtn a2k-titlebar-exit\" href=\"/reports\""),
+                "child page Exit targets its module root");
+        assertFalse(html.contains("history.back()"),
+                "Exit no longer uses browser history");
     }
 
     @Test

@@ -75,6 +75,7 @@ html, body {
 .a2k-titlebar-exit {
   float: none;
   flex: 0 0 auto;
+  text-decoration: none;
 }
 
 .a2k-menubar {
