@@ -359,6 +359,93 @@ public class AccountingService {
 
     // ---- shared list grid ------------------------------------------
 
+    /** Shared list grid columns for the GL transactions page. Net is
+     *  the entry's posted line sum (debit - credit); an entry without
+     *  lines nets to zero, the domain's defined empty total. */
+    public static List<ListGrid.Column> glColumns() {
+        return List.of(
+                new ListGrid.Column("number", "Entry #", "text",
+                        "j.entry_number"),
+                new ListGrid.Column("date", "Date", "date",
+                        "j.entry_date"),
+                new ListGrid.Column("desc", "Description", "text",
+                        "COALESCE(j.description, '')"),
+                new ListGrid.Column("kind", "Source", "text",
+                        "COALESCE(j.source_kind, '')"),
+                new ListGrid.Column("ref", "Reference", "text",
+                        "COALESCE(j.source_reference, '')"),
+                new ListGrid.Column("status", "Status", "text",
+                        "j.status"),
+                new ListGrid.Column("net", "Net (D-C)", "number",
+                        "(SELECT COALESCE(SUM(l.debit) - SUM(l.credit), 0)"
+                        + " FROM journal_lines l WHERE l.journal_entry_id ="
+                        + " j.journal_entry_id)"));
+    }
+
+    private static Map<String, Object> mapGlRow(java.sql.ResultSet rs)
+            throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("number", rs.getString(2));
+        m.put("date", rs.getString(3));
+        m.put("desc", rs.getString(4));
+        m.put("kind", rs.getString(5));
+        m.put("ref", rs.getString(6));
+        m.put("status", rs.getString(7));
+        m.put("net", rs.getBigDecimal(8));
+        return m;
+    }
+
+    /** One page of GL entries in an inclusive date range. The from/to
+     *  range and the column filters feed ONE shop-scoped predicate
+     *  shared by the count and the row query; sorting applies before
+     *  LIMIT with the entry id as the tie breaker. Page is 1-based. */
+    public ListGrid.Page<Map<String, Object>> glGridPage(
+            LocalDate from, LocalDate to, int page, int size,
+            Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = glColumns();
+        var sort = ListGrid.sort(form, columns, "date");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "j.journal_entry_id");
+        StringBuilder predicate = new StringBuilder(" WHERE j.shop_id = ?");
+        List<Object> args = new ArrayList<>(List.of(
+                engines.engine().config().shopId()));
+        if (from != null) {
+            predicate.append(" AND j.entry_date >= ?");
+            args.add(from);
+        }
+        if (to != null) {
+            predicate.append(" AND j.entry_date <= ?");
+            args.add(to);
+        }
+        args.addAll(filters.args());
+        String base = " FROM journal_entries j" + predicate
+                + filters.sql();
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT j.journal_entry_id, j.entry_number,"
+                    + " j.entry_date, COALESCE(j.description, ''),"
+                    + " COALESCE(j.source_kind, ''),"
+                    + " COALESCE(j.source_reference, ''), j.status,"
+                    + " (SELECT COALESCE(SUM(l.debit) - SUM(l.credit), 0)"
+                    + " FROM journal_lines l WHERE l.journal_entry_id ="
+                    + " j.journal_entry_id)" + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    AccountingService::mapGlRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     /** Shared list grid columns for the chart of accounts. Balance is
      *  the account's posted line sum (debit - credit); accounts
      *  without posted lines balance to zero. */

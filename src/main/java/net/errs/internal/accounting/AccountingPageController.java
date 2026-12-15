@@ -1,6 +1,7 @@
 package net.errs.internal.accounting;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -168,9 +169,22 @@ public class AccountingPageController implements NavMenuContributor {
     @GetMapping("/accounting/gl")
     public String gl(@RequestParam(required = false) String from,
                      @RequestParam(required = false) String to,
+                     @RequestParam(defaultValue = "1") int page,
+                     @RequestParam(defaultValue = "25") int size,
+                     @RequestParam Map<String, String> form,
                      Model model) {
-        model.addAttribute("rows",
-                accounting.glEntries(from, to, null));
+        // inclusive [from, to] over the DATE entry_date; malformed
+        // input is a validation error, not a silent empty range
+        LocalDate fd = Boundary.date(from, "from");
+        LocalDate td = Boundary.date(to, "to");
+        var columns = AccountingService.glColumns();
+        var result = accounting.glGridPage(fd, td, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "date"));
+        model.addAttribute("form", form);
         model.addAttribute("from", from == null ? "" : from);
         model.addAttribute("to", to == null ? "" : to);
         model.addAttribute("title", "GL Transactions");
