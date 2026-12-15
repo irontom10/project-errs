@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Data Utilities')}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main class="system-wrap">
+    <div class="a2k-window">
+      <header class="a2k-titlebar system-settings-heading">
+        <h1>Data Utilities</h1>
+        <button type="button" class="a2k-toolbtn a2k-titlebar-exit" style="float:right;" onclick="if (history.length > 1) { history.back(); } else { location.href = '/system'; }">Exit</button>
+      </header>
+      <nav class="system-tabs" aria-label="Data utility sections">
+        <a th:each="t : ${tabs}" th:href="@{/system/data-utilities(tab=${t.key})}"
+           th:text="${t.value}" th:classappend="${t.key == tab ? ' active' : ''}"
+           th:attr="aria-current=${t.key == tab ? 'page' : null}"></a>
+      </nav>
+      <div class="a2k-plain system-content">
+        <p th:if="${param.imported != null}" role="status">Import complete. Historical projections are in the shop; balances, inventory and accounting were not reconciled.</p>
+        <p th:if="${param.wiped != null}" role="status">Database wiped. Backup taken first: <b th:text="${param.backup}"></b></p>
+        <p th:if="${param.counters != null}" role="alert">Warning: some identity counters could not be reset after the wipe. Rows are gone; new records may not start at 1. Check the server log.</p>
+
+        <th:block th:if="${tab == 'utilities'}">
+          <p>Infrastructure data utilities for this shop.</p>
+          <ul>
+            <li><a class="a2k-link" th:href="@{/system/info}">Database Information</a></li>
+            <li><a class="a2k-link" th:href="@{/reports/view/interface-exports}">Interface Export History</a></li>
+          </ul>
+        </th:block>
+
+        <th:block th:if="${tab == 'import'}">
+          <div th:unless="${owner}">
+            <p role="alert">Database import is owner-only. Sign in with an owner account to import an Autos2000 database.</p>
+          </div>
+          <th:block th:if="${owner}">
+            <p>Close Autos2000 and select a copy of <b>autosdata.mdb</b>.
+              ERRS keeps the entire file and imports selected customer, vehicle,
+              employee, vendor, parts and work order history.
+              Balances, inventory and accounting history are incomplete;
+              use this import for review only.</p>
+            <p>A plain import requires an empty shop. To replace an existing
+              shop, use <b>Wipe &amp; Import</b> below — it takes a database
+              backup first, then deletes every business record before
+              importing.</p>
+            <form method="post" enctype="multipart/form-data" th:action="@{/system/data-utilities/import}">
+              <label for="database">Autos2000 data file</label>
+              <input id="database" name="database" type="file" accept=".mdb" required style="display:block;margin:8px 0"/>
+              <fieldset style="border:0;margin:8px 0;padding:0">
+                <legend><b>Customer names in this file are:</b></legend>
+                <label style="display:block;margin:4px 0">
+                  <input type="radio" name="customerNames" value="company" checked/>
+                  Company names — a name makes a business; a name with a contact
+                  person keeps both.
+                </label>
+                <label style="display:block;margin:4px 0">
+                  <input type="radio" name="customerNames" value="person"/>
+                  Person names — a name alone is a person; only a name together
+                  with a contact person makes a business.
+                </label>
+              </fieldset>
+              <button class="a2k-btn" type="submit">Import database</button>
+            </form>
+            <hr/>
+            <p role="alert"><b>Wipe &amp; Import deletes every business record
+              in this shop</b> (after taking a database backup) and imports the
+              file below in its place. Owner only. This cannot be undone from
+              the page.</p>
+            <form method="post" enctype="multipart/form-data" th:action="@{/system/data-utilities/wipe-import}">
+              <label for="wipe-database">Autos2000 data file</label>
+              <input id="wipe-database" name="database" type="file" accept=".mdb" required style="display:block;margin:8px 0"/>
+              <fieldset style="border:0;margin:8px 0;padding:0">
+                <legend><b>Customer names in this file are:</b></legend>
+                <label style="display:block;margin:4px 0">
+                  <input type="radio" name="customerNames" value="company" checked/>
+                  Company names
+                </label>
+                <label style="display:block;margin:4px 0">
+                  <input type="radio" name="customerNames" value="person"/>
+                  Person names
+                </label>
+              </fieldset>
+              <label style="display:block;margin:8px 0">
+                <input type="checkbox" name="confirmWipe" value="on" required/>
+                I understand every business record in this shop will be deleted
+                before the import runs.
+              </label>
+              <label for="wipe-import-token">Type <b>WIPE</b> to confirm</label>
+              <input class="a2k-input" id="wipe-import-token" name="confirmToken" type="text" required autocomplete="off" style="display:block;margin:4px 0 8px"/>
+              <button class="a2k-btn" type="submit">Wipe &amp; Import</button>
+            </form>
+          </th:block>
+        </th:block>
+
+        <th:block th:if="${tab == 'wipe'}">
+          <div th:unless="${owner}">
+            <p role="alert">The database wipe is owner-only. Sign in with an owner account.</p>
+          </div>
+          <th:block th:if="${owner}">
+            <p role="alert"><b>WARNING — DESTRUCTIVE OPERATION.</b> This wipes
+              the database for this shop: every customer, vehicle, work order,
+              part, invoice, journal and ledger record is deleted. Only the
+              startup seed data (shop identity, users, permissions, audit
+              events, zip codes, preferences and the migration ledger) is
+              kept, and auto-increment counters are reset. A full database
+              backup is taken <b>before</b> anything is deleted; if no backup
+              can be produced the wipe is refused. This cannot be undone from
+              the page.</p>
+            <form method="post" th:action="@{/system/data-utilities/wipe}">
+              <label style="display:block;margin:8px 0">
+                <input type="checkbox" name="confirmWipe" value="on" required/>
+                I understand this deletes every business record in this shop.
+              </label>
+              <label for="wipe-token">Type <b>WIPE</b> to confirm</label>
+              <input class="a2k-input" id="wipe-token" name="confirmToken" type="text" required autocomplete="off" style="display:block;margin:4px 0 8px"/>
+              <button class="a2k-btn" type="submit">Wipe database</button>
+            </form>
+          </th:block>
+        </th:block>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
