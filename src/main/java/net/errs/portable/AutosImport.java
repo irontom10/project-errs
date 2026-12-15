@@ -35,18 +35,23 @@ final class AutosImport {
 
     private final Connection c;
     private final String customerNames;
+    private final long shopId;
     private final Map<String,Map<String,Long>> ids = new HashMap<>();
     private final Map<Long,Integer> lines = new HashMap<>();
 
     /** Default: legacy CompanyName is the company name (current
      *  behavior); 'person' treats a name without a contact as a
      *  person. The choice is offered at import time and persisted
-     *  per shop (shop_preferences importCustomerNames). */
-    AutosImport(Connection c) { this(c, "company"); }
+     *  per shop (shop_preferences importCustomerNames). Shop-scoped
+     *  rows (work orders) land under the portable baseline shop 1. */
+    AutosImport(Connection c) { this(c, "company", 1); }
 
-    AutosImport(Connection c, String customerNames) {
+    AutosImport(Connection c, String customerNames) { this(c, customerNames, 1); }
+
+    AutosImport(Connection c, String customerNames, long shopId) {
         this.c = c;
         this.customerNames = customerNames == null ? "company" : customerNames;
+        this.shopId = shopId;
         if (!this.customerNames.equals("company")
                 && !this.customerNames.equals("person")) {
             throw new IllegalArgumentException(
@@ -165,7 +170,7 @@ final class AutosImport {
                 if (status==null || customer==null || !key.matches("[1-9][0-9]{0,17}")) return false;
                 f.put("work_order_id",Long.parseLong(key));
                 f.put("work_order_number",key);
-                f.put("shop_id",1);
+                f.put("shop_id",shopId);
                 f.put("customer_id",customer);
                 f.put("asset_id",ref("assets",r.get("VehicleID")));
                 f.put("assigned_employee_id",ref("employees",r.get("EmployeeID")));

@@ -54,10 +54,24 @@ public class SystemPageController implements NavMenuContributor {
     }
 
     @GetMapping("/system/data-utilities")
-    public String dataUtilities(Model model) {
-        return submenu(model, "Data Utilities Management", List.of(
-                new NavItem("Database Information", "/system/info"),
-                new NavItem("Interface Export History", "/reports/view/interface-exports")));
+    public String dataUtilities(
+            @RequestParam(defaultValue = "utilities") String tab,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal
+            net.errs.common.security.DbUserDetailsService.AuthUser user,
+            Model model) {
+        // Tabbed A2K page: the legacy links plus the owner-only
+        // database import/wipe operations (DataUtilityController POSTs).
+        var tabs = new LinkedHashMap<String, String>();
+        tabs.put("utilities", "Utilities");
+        tabs.put("import", "Database Import");
+        tabs.put("wipe", "Database Wipe");
+        model.addAttribute("tabs", tabs);
+        model.addAttribute("tab", tabs.containsKey(tab) ? tab : "utilities");
+        model.addAttribute("owner",
+                user != null && permissions.allowedModules(user.userId()) == null);
+        model.addAttribute("title", "Data Utilities");
+        model.addAttribute("shop", system.shopSettings());
+        return "internal/pages/system/data-utilities";
     }
 
     @GetMapping("/system/utilities-programs")
