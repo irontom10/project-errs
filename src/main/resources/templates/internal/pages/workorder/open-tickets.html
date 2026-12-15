@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('All Open Tickets')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead(${title})}"></head>
 <body class="errs-adaptive errs-open-tickets">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <main style="padding:8px;"><div class="a2k-window">
-    <header class="a2k-titlebar system-settings-heading"><h1>All Open Tickets</h1>
+    <header class="a2k-titlebar system-settings-heading"><h1 th:text="${title}">All Open Tickets</h1>
       <a class="a2k-toolbtn" th:href="@{/workorders/splash}">Exit</a></header>
     <div class="a2k-toolbar">
       <button class="a2k-toolbtn" type="button" id="ticket-edit" disabled
@@ -19,14 +19,15 @@
       <button th:unless="${tab == 'estimates'}" type="button" class="a2k-toolbtn" id="ticket-customer" disabled>Customer Detail</button>
       <a th:if="${tab == 'workorders'}" class="a2k-toolbtn" th:href="@{/reports/print/wo-all-open}">Print Open Work Orders</a>
     </div>
-    <nav class="system-tabs" aria-label="Open ticket categories">
-      <a class="a2k-toolbtn" th:classappend="${tab == 'workorders'} ? ' active'" th:attr="aria-current=${tab == 'workorders' ? 'page' : null}" th:href="@{/workorders}">Open Work Orders</a>
+    <nav class="system-tabs" aria-label="Open ticket categories"
+         th:if="${showTabs == null or showTabs}">
+      <a class="a2k-toolbtn" th:classappend="${tab == 'workorders'} ? ' active'" th:attr="aria-current=${tab == 'workorders' ? 'page' : null}" th:href="@{/workorders/tickets}">Open Work Orders</a>
       <a class="a2k-toolbtn" th:classappend="${tab == 'estimates'} ? ' active'" th:attr="aria-current=${tab == 'estimates' ? 'page' : null}" th:href="@{/estimates}">Open Estimates</a>
-      <a class="a2k-toolbtn" th:classappend="${tab == 'counter'} ? ' active'" th:attr="aria-current=${tab == 'counter' ? 'page' : null}" th:href="@{/workorders(tab='counter')}">Unpaid Counter Sales</a>
+      <a class="a2k-toolbtn" th:classappend="${tab == 'counter'} ? ' active'" th:attr="aria-current=${tab == 'counter' ? 'page' : null}" th:href="@{/workorders/tickets(tab='counter')}">Unpaid Counter Sales</a>
     </nav>
-    <form method="get" th:action="${tab == 'estimates'} ? @{/estimates} : @{/workorders}" id="tickets-search" data-live-list="true">
+    <form method="get" th:action="${tab == 'estimates'} ? @{/estimates} : (${tab == 'counter'} ? @{/workorders/tickets(tab='counter')} : (${showTabs == false} ? @{/workorders} : @{/workorders/tickets}))" id="tickets-search" data-live-list="true">
       <input th:if="${tab == 'counter'}" type="hidden" name="tab" value="counter"/>
-      <div th:replace="~{internal/fragments/a2k/list-grid :: controls('tickets-search',${pagination},${sort},${tab == 'estimates' ? '/estimates' : tab == 'counter' ? '/workorders?tab=counter' : '/workorders'})}"></div>
+      <div th:replace="~{internal/fragments/a2k/list-grid :: controls('tickets-search',${pagination},${sort},${tab == 'estimates' ? '/estimates' : tab == 'counter' ? '/workorders/tickets?tab=counter' : (showTabs == false ? '/workorders' : '/workorders/tickets')})}"></div>
       <div class="errs-list-controls"><label>General search <input class="a2k-input" type="search" name="q" th:value="${q}"/></label></div>
     </form>
     <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region" aria-label="Open tickets">

@@ -61,12 +61,14 @@ public class WorkOrderPageController implements NavMenuContributor {
                 new NavItem("Open Quick Estimates", "/estimates"),
                 new NavItem("View Appointments", "/appointments"),
                 new NavItem("Add Appointment", "/appointments"),
-                new NavItem("Over the Counter Sales", "/workorders?tab=counter")));
+                new NavItem("Over the Counter Sales",
+                        "/workorders/tickets?tab=counter")));
     }
 
     /** Legacy Work Orders/Estimates menu opens the module splash
-     *  (vm/shots/wosubmenu.png); the open-ticket grid lives at
-     *  /workorders. */
+     *  (vm/shots/wosubmenu.png); the open-WO window lives at
+     *  /workorders and the tabbed All Open Tickets window at
+     *  /workorders/tickets. */
     @GetMapping("/workorders/splash")
     public String splash(Model model,
                          jakarta.servlet.http.HttpSession session) {
@@ -80,16 +82,44 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "internal/pages/workorder/splash";
     }
 
+    /** Legacy opened TWO separate windows (vm/shots owo*.png vs
+     *  opentickets.png; kb/07): "Open Workorders" — the open-WO list,
+     *  no tabs — and "All Open Tickets" — the tabbed three-category
+     *  window. /workorders is the open-WO window; the tabbed window
+     *  lives at /workorders/tickets. Old tab links redirect there. */
     @GetMapping("/workorders")
     public String open(@RequestParam(required = false) String q,
                        @RequestParam(defaultValue = "workorders") String tab,
                        @RequestParam(defaultValue = "1") int page,
                        @RequestParam(defaultValue = "50") int size,
                        @RequestParam Map<String,String> form, Model model) {
-        if ("estimates".equals(tab)) return "redirect:/estimates";
-        if (!List.of("workorders","counter").contains(tab))
+        if (!List.of("workorders", "counter", "estimates").contains(tab)) {
             throw new ErrsException.Validation("Unknown ticket tab");
-        OpenTickets.model(model,tab,q,form,view.tickets(q,tab,page,size,form));
+        }
+        if (!"workorders".equals(tab)) {
+            return "redirect:/workorders/tickets?tab=" + tab;
+        }
+        model.addAttribute("showTabs", false);
+        OpenTickets.model(model, tab, q, form,
+                view.tickets(q, tab, page, size, form));
+        model.addAttribute("title", "Open Work Orders");
+        return "internal/pages/workorder/open-tickets";
+    }
+
+    /** "All Open Tickets" window (opentickets.png): the three tabs
+     *  Open Work Orders / Open Estimates / Unpaid Counter Sales. */
+    @GetMapping("/workorders/tickets")
+    public String tickets(@RequestParam(required = false) String q,
+                          @RequestParam(defaultValue = "workorders") String tab,
+                          @RequestParam(defaultValue = "1") int page,
+                          @RequestParam(defaultValue = "50") int size,
+                          @RequestParam Map<String,String> form, Model model) {
+        if ("estimates".equals(tab)) return "redirect:/estimates";
+        if (!List.of("workorders", "counter").contains(tab)) {
+            throw new ErrsException.Validation("Unknown ticket tab");
+        }
+        OpenTickets.model(model, tab, q, form,
+                view.tickets(q, tab, page, size, form));
         return "internal/pages/workorder/open-tickets";
     }
 
