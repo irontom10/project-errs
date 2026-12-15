@@ -38,8 +38,12 @@ public class VehiclePageController {
     public String byCustomer(@PathVariable long cid,
                              @RequestParam Map<String, String> form,
                              Model model) {
-        shell(model, "Vehicles of customer " + cid);
-        model.addAttribute("customer", customers.get(cid));
+        var customer = customers.get(cid);
+        // Business identifier in the title, never the internal PK.
+        shell(model, "Vehicles of customer " + (customer.company().isBlank()
+                ? (customer.first() + " " + customer.last()).trim()
+                : customer.company()));
+        model.addAttribute("customer", customer);
         model.addAttribute("cid", cid);
         grid(model, cid, form);
         return "internal/pages/vehicle/list";
@@ -78,11 +82,17 @@ public class VehiclePageController {
 
     @GetMapping("/vehicles/{id}")
     public String detail(@PathVariable long id, Model model) {
-        model.addAttribute("vehicle", vehicles.get(id));
+        var vehicle = vehicles.get(id);
+        model.addAttribute("vehicle", vehicle);
         model.addAttribute("links", vehicles.links(id));
         model.addAttribute("history", vehicles.serviceHistory(id));
         model.addAttribute("reminders", vehicles.reminders(id));
-        model.addAttribute("title", "Vehicle " + id);
+        // Business identifier in the title, never the internal PK.
+        String label = vehicle.unit().isBlank()
+                ? (vehicle.make() + " " + vehicle.model()).trim()
+                : vehicle.unit();
+        model.addAttribute("title",
+                "Vehicle " + (label.isEmpty() ? "detail" : label));
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
         return "internal/pages/vehicle/detail";
