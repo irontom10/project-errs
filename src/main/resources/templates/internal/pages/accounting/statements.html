@@ -1,28 +1,44 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Customer Statements')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Customer Statements')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Statements')}"></div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Customer</th><th>Name</th><th>Balance</th>
-            <th>Statement</th></tr></thead>
-          <tbody>
+      <div class="a2k-toolbar">
+        <!-- legacy showed the customer primary key as a column; the
+             id stays in the statement link. Balances are
+             engine-computed (ArService.customerBalance) and stay on
+             the statement itself. -->
+        <span class="a2k-label">Pick a customer to print their
+          statement.</span>
+      </div>
+
+      <form method="get" action="/accounting/statements" id="ast-form" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('ast-form',${pagination},${sort},@{/accounting/statements})}"></div>
+      </form>
+
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="Customer statements table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'ast-form',${form},true)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
-              <td class="num" th:text="${r.id}">1</td>
               <td th:text="${r.name}">n</td>
-              <td class="num" th:text="${r.balance}">0.00</td>
+              <td class="num" th:text="${r.creditLimit}">0</td>
+              <td th:text="${r.taxExempt} ? 'Y' : 'N'">N</td>
               <td><a class="a2k-link"
                      th:href="@{/accounting/statement/{id}(id=${r.id})}">
                      print</a></td>
             </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td th:colspan="${#lists.size(columns) + 1}" class="a2k-center">No customers match.</td>
+            </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('ast-form',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

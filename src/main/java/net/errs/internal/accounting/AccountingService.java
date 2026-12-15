@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -353,6 +354,337 @@ public class AccountingService {
             m.put("credits", summary.journalCredits());
             m.put("balanced", summary.balanced());
             return m;
+        });
+    }
+
+    // ---- shared list grid ------------------------------------------
+
+    /** Invoice-level allocations for the aging grid; the same module
+     *  derivation the AR detail invoice query uses (the engine keeps
+     *  the customer-level balance). */
+    private static final String ALLOCATED_AR =
+            "COALESCE((SELECT SUM(a.amount)"
+            + " FROM customer_payment_allocations a"
+            + " WHERE a.invoice_id = i.invoice_id), 0)";
+
+    /** SQL mirror of {@link #bucket(long)} boundaries (30/60/90 days);
+     *  a NULL issued date ages as zero days, matching daysBetween().
+     *  Keep both sides in step when the boundaries change. */
+    private static final String AGING_BUCKET =
+            "CASE WHEN i.issued_on IS NULL THEN '0-30'"
+            + " WHEN DATEDIFF(CURDATE(), i.issued_on) <= 30 THEN '0-30'"
+            + " WHEN DATEDIFF(CURDATE(), i.issued_on) <= 60 THEN '31-60'"
+            + " WHEN DATEDIFF(CURDATE(), i.issued_on) <= 90 THEN '61-90'"
+            + " ELSE '90+' END";
+
+    /** Shared list grid columns for the AR customer list and the
+     *  customer statements page. The engine-owned balance
+     *  (ArService.customerBalance) has no trusted SQL expression, so
+     *  it is not a grid column — it stays on the per-customer detail
+     *  page (recorded under BLOCKED in LISTS-OFFICE.md). Primary keys
+     *  stay routing values only. */
+    public static List<ListGrid.Column> customerColumns() {
+        return List.of(
+                new ListGrid.Column("name", "Customer", "text",
+                        "TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                        + " COALESCE(c.first_name, ''), ' ',"
+                        + " COALESCE(c.last_name, '')))"),
+                new ListGrid.Column("creditLimit", "Credit Limit", "number",
+                        "c.credit_limit"),
+                new ListGrid.Column("taxExempt", "Tax exempt", "text",
+                        "CASE WHEN c.tax_exempt THEN 'Y' ELSE 'N' END"));
+    }
+
+    private static Map<String, Object> mapCustomerRow(
+            java.sql.ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("name", rs.getString(2).trim());
+        m.put("creditLimit", rs.getBigDecimal(3));
+        m.put("taxExempt", rs.getBoolean(4));
+        return m;
+    }
+
+    /** One page of customers for the AR list and statements pages.
+     *  q (legacy frmARCustomerSearch) searches company and name
+     *  parts — not the primary key (identifier rule); q and the
+     *  column filters feed ONE predicate shared by the count and the
+     *  row query; sorting applies before LIMIT with the customer id
+     *  as the unique tie breaker. Customers are global (no shop_id
+     *  column), matching the customer maintenance list. Page is
+     *  1-based. */
+    public ListGrid.Page<Map<String, Object>> customerGridPage(
+            String q, int page, int size, Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = customerColumns();
+        var sort = ListGrid.sort(form, columns, "name");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "c.customer_id");
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String predicate = " WHERE c.deleted_at IS NULL"
+                + " AND (COALESCE(c.company_name, '') LIKE ? ESCAPE '!'"
+                + " OR COALESCE(c.first_name, '') LIKE ? ESCAPE '!'"
+                + " OR COALESCE(c.last_name, '') LIKE ? ESCAPE '!')"
+                + filters.sql();
+        List<Object> args = new ArrayList<>(List.of(like, like, like));
+        args.addAll(filters.args());
+        String base = " FROM customers c" + predicate;
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT c.customer_id,"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ',"
+                    + " COALESCE(c.last_name, ''))),"
+                    + " c.credit_limit, c.tax_exempt" + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    AccountingService::mapCustomerRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
+    /** Shared list grid columns for the AR aging page. Due and bucket
+     *  are SQL expressions over the same allocation derivation, so
+     *  they sort and filter over the whole list, not the loaded page. */
+    public static List<ListGrid.Column> agingColumns() {
+        return List.of(
+                new ListGrid.Column("customer", "Customer", "text",
+                        "TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                        + " COALESCE(c.first_name, ''), ' ',"
+                        + " COALESCE(c.last_name, '')))"),
+                new ListGrid.Column("number", "Invoice #", "text",
+                        "i.invoice_number"),
+                new ListGrid.Column("issued", "Issued", "date",
+                        "i.issued_on"),
+                new ListGrid.Column("total", "Total", "number",
+                        "i.total_amount"),
+                new ListGrid.Column("paid", "Paid", "number",
+                        ALLOCATED_AR),
+                new ListGrid.Column("due", "Due", "number",
+                        "i.total_amount - " + ALLOCATED_AR),
+                new ListGrid.Column("bucket", "Bucket", "text",
+                        AGING_BUCKET));
+    }
+
+    private static Map<String, Object> mapAgingRow(
+            java.sql.ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("custId", rs.getLong(1));
+        m.put("customer", rs.getString(2).trim());
+        m.put("invoiceId", rs.getLong(3));
+        m.put("number", rs.getString(4));
+        m.put("issued", rs.getString(5));
+        m.put("total", rs.getBigDecimal(6));
+        m.put("paid", rs.getBigDecimal(7));
+        m.put("due", rs.getBigDecimal(8));
+        m.put("bucket", rs.getString(9));
+        return m;
+    }
+
+    /** One page of open charges for the aging page. Shop-scoped on
+     *  the invoice (the legacy read was unscoped); the shared pager
+     *  replaces the legacy 500-row truncation hint. q-less: column
+     *  filters feed ONE predicate shared by count and rows; sorting
+     *  applies before LIMIT with the invoice id as the tie breaker.
+     *  Page is 1-based. */
+    public ListGrid.Page<Map<String, Object>> agingGridPage(
+            int page, int size, Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = agingColumns();
+        var sort = ListGrid.sort(form, columns, "customer");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "i.invoice_id");
+        List<Object> args = new ArrayList<>(List.of(
+                engines.engine().config().shopId()));
+        args.addAll(filters.args());
+        String base = " FROM invoices i JOIN customers c"
+                + " ON c.customer_id = i.customer_id"
+                + " WHERE i.shop_id = ? AND i.status = 'issued'"
+                + filters.sql();
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT i.customer_id,"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ',"
+                    + " COALESCE(c.last_name, ''))),"
+                    + " i.invoice_id, i.invoice_number,"
+                    + " COALESCE(CONCAT('', i.issued_on), ''),"
+                    + " i.total_amount, " + ALLOCATED_AR + ","
+                    + " i.total_amount - " + ALLOCATED_AR + ","
+                    + " " + AGING_BUCKET + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    AccountingService::mapAgingRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
+    /** Shared list grid columns for the GL transactions page. Net is
+     *  the entry's posted line sum (debit - credit); an entry without
+     *  lines nets to zero, the domain's defined empty total. */
+    public static List<ListGrid.Column> glColumns() {
+        return List.of(
+                new ListGrid.Column("number", "Entry #", "text",
+                        "j.entry_number"),
+                new ListGrid.Column("date", "Date", "date",
+                        "j.entry_date"),
+                new ListGrid.Column("desc", "Description", "text",
+                        "COALESCE(j.description, '')"),
+                new ListGrid.Column("kind", "Source", "text",
+                        "COALESCE(j.source_kind, '')"),
+                new ListGrid.Column("ref", "Reference", "text",
+                        "COALESCE(j.source_reference, '')"),
+                new ListGrid.Column("status", "Status", "text",
+                        "j.status"),
+                new ListGrid.Column("net", "Net (D-C)", "number",
+                        "(SELECT COALESCE(SUM(l.debit) - SUM(l.credit), 0)"
+                        + " FROM journal_lines l WHERE l.journal_entry_id ="
+                        + " j.journal_entry_id)"));
+    }
+
+    private static Map<String, Object> mapGlRow(java.sql.ResultSet rs)
+            throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("number", rs.getString(2));
+        m.put("date", rs.getString(3));
+        m.put("desc", rs.getString(4));
+        m.put("kind", rs.getString(5));
+        m.put("ref", rs.getString(6));
+        m.put("status", rs.getString(7));
+        m.put("net", rs.getBigDecimal(8));
+        return m;
+    }
+
+    /** One page of GL entries in an inclusive date range. The from/to
+     *  range and the column filters feed ONE shop-scoped predicate
+     *  shared by the count and the row query; sorting applies before
+     *  LIMIT with the entry id as the tie breaker. Page is 1-based. */
+    public ListGrid.Page<Map<String, Object>> glGridPage(
+            LocalDate from, LocalDate to, int page, int size,
+            Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = glColumns();
+        var sort = ListGrid.sort(form, columns, "date");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "j.journal_entry_id");
+        StringBuilder predicate = new StringBuilder(" WHERE j.shop_id = ?");
+        List<Object> args = new ArrayList<>(List.of(
+                engines.engine().config().shopId()));
+        if (from != null) {
+            predicate.append(" AND j.entry_date >= ?");
+            args.add(from);
+        }
+        if (to != null) {
+            predicate.append(" AND j.entry_date <= ?");
+            args.add(to);
+        }
+        args.addAll(filters.args());
+        String base = " FROM journal_entries j" + predicate
+                + filters.sql();
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT j.journal_entry_id, j.entry_number,"
+                    + " j.entry_date, COALESCE(j.description, ''),"
+                    + " COALESCE(j.source_kind, ''),"
+                    + " COALESCE(j.source_reference, ''), j.status,"
+                    + " (SELECT COALESCE(SUM(l.debit) - SUM(l.credit), 0)"
+                    + " FROM journal_lines l WHERE l.journal_entry_id ="
+                    + " j.journal_entry_id)" + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    AccountingService::mapGlRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
+    /** Shared list grid columns for the chart of accounts. Balance is
+     *  the account's posted line sum (debit - credit); accounts
+     *  without posted lines balance to zero. */
+    public static List<ListGrid.Column> chartColumns() {
+        return List.of(
+                new ListGrid.Column("code", "Code", "text",
+                        "a.account_code"),
+                new ListGrid.Column("name", "Name", "text", "a.name"),
+                new ListGrid.Column("type", "Type", "text",
+                        "a.account_type"),
+                new ListGrid.Column("active", "Active", "text",
+                        "CASE WHEN a.active THEN 'Y' ELSE 'N' END"),
+                new ListGrid.Column("balance", "Balance", "number",
+                        "COALESCE((SELECT SUM(l.debit) - SUM(l.credit)"
+                        + " FROM journal_lines l WHERE l.ledger_account_id ="
+                        + " a.ledger_account_id), 0)"));
+    }
+
+    private static Map<String, Object> mapChartRow(
+            java.sql.ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("code", rs.getString(2));
+        m.put("name", rs.getString(3));
+        m.put("type", rs.getString(4));
+        m.put("active", rs.getBoolean(5));
+        m.put("balance", rs.getBigDecimal(6));
+        return m;
+    }
+
+    /** One page of the chart of accounts, shop-scoped. Column filters
+     *  feed ONE predicate shared by the count and the row query;
+     *  sorting applies before LIMIT with the account id as the tie
+     *  breaker. Page is 1-based. */
+    public ListGrid.Page<Map<String, Object>> chartGridPage(
+            int page, int size, Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = chartColumns();
+        var sort = ListGrid.sort(form, columns, "code");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "a.ledger_account_id");
+        List<Object> args = new ArrayList<>(List.of(
+                engines.engine().config().shopId()));
+        args.addAll(filters.args());
+        String base = " FROM ledger_accounts a WHERE a.shop_id = ?"
+                + filters.sql();
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT a.ledger_account_id, a.account_code, a.name,"
+                    + " a.account_type, a.active,"
+                    + " COALESCE((SELECT SUM(l.debit) - SUM(l.credit)"
+                    + " FROM journal_lines l WHERE l.ledger_account_id ="
+                    + " a.ledger_account_id), 0)" + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    AccountingService::mapChartRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
         });
     }
 }

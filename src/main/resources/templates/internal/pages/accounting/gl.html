@@ -1,48 +1,57 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('GL Transactions')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('GL Transactions')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('General Ledger')}"></div>
-      <div class="a2k-toolbar">
-        <form method="get" action="/accounting/gl"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label">From:</label>
-          <input class="a2k-input" style="width:110px" name="from"
-                 th:value="${from}" placeholder="YYYY-MM-DD"/>
-          <label class="a2k-label">To:</label>
-          <input class="a2k-input" style="width:110px" name="to"
-                 th:value="${to}" placeholder="YYYY-MM-DD"/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
-          <button class="a2k-toolbtn" type="submit" th:formaction="@{/reports/view/gl-general-journal}">Report</button>
-          <button class="a2k-toolbtn" type="submit" th:formaction="@{/reports/print/gl-general-journal}">Print</button>
-        </form>
-      </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Entry</th><th>Date</th><th>Description</th>
-            <th>Source</th><th>Status</th><th>Net (D-C)</th></tr></thead>
-          <tbody>
+
+      <form method="get" action="/accounting/gl" id="gl-form" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('gl-form',${pagination},${sort},@{/accounting/gl})}"></div>
+        <div class="errs-list-controls">
+          <!-- inclusive [from, to] over entry_date; the Report/Print
+               buttons are named submitters so the live-list driver
+               lets their native formaction submissions through -->
+          <label>From
+            <input class="a2k-input" type="date" name="from"
+                   th:value="${from}"/>
+          </label>
+          <label>To
+            <input class="a2k-input" type="date" name="to"
+                   th:value="${to}"/>
+          </label>
+          <button class="a2k-toolbtn" type="submit" name="report" value="view"
+                  th:formaction="@{/reports/view/gl-general-journal}">Report</button>
+          <button class="a2k-toolbtn" type="submit" name="report" value="print"
+                  th:formaction="@{/reports/print/gl-general-journal}">Print</button>
+        </div>
+      </form>
+
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="GL entries table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'gl-form',${form},false)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
               <td><a class="a2k-link"
                      th:href="@{/accounting/gl/{id}(id=${r.id})}"
                      th:text="${r.number}">1</a></td>
               <td th:text="${r.date}">d</td>
               <td th:text="${r.desc}">x</td>
-              <td th:text="${r.kind} + ' ' + ${r.ref}">s</td>
+              <td th:text="${r.kind}">s</td>
+              <td th:text="${r.ref}">r</td>
               <td th:text="${r.status}">posted</td>
               <td class="num" th:classappend="${r.net.signum() != 0} ? ' warn' : ''"
                   th:text="${r.net}">0.00</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="6" class="a2k-center">No entries in range.</td>
+              <td th:colspan="${#lists.size(columns)}" class="a2k-center">No entries in range.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('gl-form',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

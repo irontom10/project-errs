@@ -7,12 +7,15 @@
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Users')}"></div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Username</th><th>Employee</th>
-            <th>Active</th><th>Credentials</th><th>Created</th>
-            <th>Actions</th></tr></thead>
-          <tbody>
+
+      <form method="get" action="/system/users" id="su-form" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('su-form',${pagination},${sort},@{/system/users})}"></div>
+      </form>
+
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="Users table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'su-form',${form},true)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="u : ${users}">
               <td th:text="${u.username}">u</td>
               <td th:text="${u.employeeName}">e</td>
@@ -45,9 +48,13 @@
                 </form>
               </td>
             </tr>
+            <tr th:if="${#lists.isEmpty(users)}">
+              <td th:colspan="${#lists.size(columns) + 1}" class="a2k-center">No users.</td>
+            </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('su-form',${pagination})}"></nav>
       <div class="a2k-plain" th:each="u : ${users}">
         <div class="a2k-maroon-band"
              th:text="'Permissions: ' + ${u.username}">Permissions</div>

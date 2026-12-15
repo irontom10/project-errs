@@ -1,11 +1,14 @@
 package net.errs.internal.canned;
 
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -47,6 +50,85 @@ public class CannedJobsService {
                     m.put("lineCount", rs.getInt(7));
                     return m;
                 }, like, like, limit));
+    }
+
+    private static final String LINE_COUNT =
+            "(SELECT COUNT(*) FROM canned_job_lines l"
+            + " WHERE l.canned_job_id = j.canned_job_id)";
+
+    /** Shared list grid columns for the canned datasheet. Canned jobs
+     *  are global reference data (no shop column); the primary key
+     *  stays a routing value and tie breaker only. */
+    public static List<ListGrid.Column> listColumns() {
+        return List.of(
+                new ListGrid.Column("code", "Code", "text",
+                        "COALESCE(j.code, '')"),
+                new ListGrid.Column("name", "Name", "text", "j.name"),
+                new ListGrid.Column("manufacturer", "Manufacturer", "text",
+                        "COALESCE(j.manufacturer, '')"),
+                new ListGrid.Column("model", "Model", "text",
+                        "COALESCE(j.model, '')"),
+                new ListGrid.Column("lines", "Lines", "number", LINE_COUNT),
+                new ListGrid.Column("active", "Active", "text",
+                        "CASE WHEN j.active THEN 'Y' ELSE 'N' END"));
+    }
+
+    /** One page of canned jobs. The legacy q search and the active
+     *  dropdown feed ONE predicate shared by the count and the row
+     *  query; sorting applies before LIMIT with the job id as the
+     *  unique tie breaker. */
+    public ListGrid.Page<Map<String, Object>> gridPage(String q,
+                                                       String active,
+                                                       int page, int size,
+                                                       Map<String, String> form) {
+        String act = active == null ? "" : active.trim();
+        if (!List.of("", "active", "inactive").contains(act)) {
+            throw new ErrsException.Validation(
+                    "unknown active filter: " + active);
+        }
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = listColumns();
+        var sort = ListGrid.sort(form, columns, "name");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "j.canned_job_id");
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String predicate = " WHERE (COALESCE(j.code, '') LIKE ? ESCAPE '!'"
+                + " OR COALESCE(j.name, '') LIKE ? ESCAPE '!')"
+                + ("active".equals(act) ? " AND j.active = TRUE"
+                : "inactive".equals(act) ? " AND j.active = FALSE" : "")
+                + filters.sql();
+        List<Object> args = new ArrayList<>(List.of(like, like));
+        args.addAll(filters.args());
+        String base = " FROM canned_jobs j" + predicate;
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn, "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT j.canned_job_id, j.code, j.name,"
+                    + " j.manufacturer, j.model, j.active,"
+                    + " " + LINE_COUNT + " AS line_count" + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    CannedJobsService::mapRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
+    private static Map<String, Object> mapRow(ResultSet rs)
+            throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("code", rs.getString(2));
+        m.put("name", rs.getString(3));
+        m.put("manufacturer", rs.getString(4));
+        m.put("model", rs.getString(5));
+        m.put("active", rs.getBoolean(6));
+        m.put("lineCount", rs.getInt(7));
+        return m;
     }
 
     /** Canned job detail with lines. */

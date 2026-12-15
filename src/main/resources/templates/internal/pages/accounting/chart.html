@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Chart of Accounts')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Chart of Accounts')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -10,11 +10,15 @@
       <div class="a2k-toolbar">
         <span class="a2k-label">Balances are sums of posted journal lines (debit - credit).</span>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Code</th><th>Name</th><th>Type</th>
-            <th>Active</th><th>Balance</th></tr></thead>
-          <tbody>
+
+      <form method="get" action="/accounting/chart" id="chart-form" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('chart-form',${pagination},${sort},@{/accounting/chart})}"></div>
+      </form>
+
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="Chart of accounts table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'chart-form',${form},false)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
               <td class="num" th:text="${r.code}">1000</td>
               <td th:text="${r.name}">n</td>
@@ -23,11 +27,12 @@
               <td class="num" th:text="${r.balance}">0.00</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="5" class="a2k-center">No accounts.</td>
+              <td th:colspan="${#lists.size(columns)}" class="a2k-center">No accounts.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('chart-form',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

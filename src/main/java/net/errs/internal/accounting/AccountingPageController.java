@@ -1,6 +1,7 @@
 package net.errs.internal.accounting;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,6 +11,7 @@ import net.errs.engine.ErrsException;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.ar.ArService;
 import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
@@ -60,8 +62,18 @@ public class AccountingPageController implements NavMenuContributor {
 
     @GetMapping("/accounting/ar")
     public String ar(@RequestParam(required = false) String q,
+                     @RequestParam(defaultValue = "1") int page,
+                     @RequestParam(defaultValue = "25") int size,
+                     @RequestParam Map<String, String> form,
                      Model model) {
-        model.addAttribute("rows", accounting.arList(q));
+        var columns = AccountingService.customerColumns();
+        var result = accounting.customerGridPage(q, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "name"));
+        model.addAttribute("form", form);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("title", "AR Detail");
         return "internal/pages/accounting/ar";
@@ -136,22 +148,37 @@ public class AccountingPageController implements NavMenuContributor {
     }
 
     @GetMapping("/accounting/aging")
-    public String aging(Model model) {
-        List<Map<String, Object>> rows = accounting.aging();
-        int total = rows.size();
-        // legacy aging is a printed report; the ERRS view is bounded so
-        // the page stays renderable (full data via ar-aging reports)
-        if (total > 500) rows = rows.subList(0, 500);
-        model.addAttribute("rows", rows);
-        model.addAttribute("truncated", total > 500);
-        model.addAttribute("totalRows", total);
+    public String aging(@RequestParam(defaultValue = "1") int page,
+                        @RequestParam(defaultValue = "25") int size,
+                        @RequestParam Map<String, String> form,
+                        Model model) {
+        var columns = AccountingService.agingColumns();
+        var result = accounting.agingGridPage(page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "customer"));
+        model.addAttribute("form", form);
         model.addAttribute("title", "AR Aging");
         return "internal/pages/accounting/aging";
     }
 
     @GetMapping("/accounting/statements")
-    public String statements(Model model) {
-        model.addAttribute("rows", accounting.arList());
+    public String statements(@RequestParam(defaultValue = "1") int page,
+                             @RequestParam(defaultValue = "25") int size,
+                             @RequestParam Map<String, String> form,
+                             Model model) {
+        // legacy had no search box; the name column filter and the
+        // shared grid filters cover the lookup
+        var columns = AccountingService.customerColumns();
+        var result = accounting.customerGridPage(null, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "name"));
+        model.addAttribute("form", form);
         model.addAttribute("title", "Customer Statements");
         return "internal/pages/accounting/statements";
     }
@@ -167,9 +194,22 @@ public class AccountingPageController implements NavMenuContributor {
     @GetMapping("/accounting/gl")
     public String gl(@RequestParam(required = false) String from,
                      @RequestParam(required = false) String to,
+                     @RequestParam(defaultValue = "1") int page,
+                     @RequestParam(defaultValue = "25") int size,
+                     @RequestParam Map<String, String> form,
                      Model model) {
-        model.addAttribute("rows",
-                accounting.glEntries(from, to, null));
+        // inclusive [from, to] over the DATE entry_date; malformed
+        // input is a validation error, not a silent empty range
+        LocalDate fd = Boundary.date(from, "from");
+        LocalDate td = Boundary.date(to, "to");
+        var columns = AccountingService.glColumns();
+        var result = accounting.glGridPage(fd, td, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "date"));
+        model.addAttribute("form", form);
         model.addAttribute("from", from == null ? "" : from);
         model.addAttribute("to", to == null ? "" : to);
         model.addAttribute("title", "GL Transactions");
@@ -185,8 +225,18 @@ public class AccountingPageController implements NavMenuContributor {
     }
 
     @GetMapping("/accounting/chart")
-    public String chart(Model model) {
-        model.addAttribute("rows", accounting.chart());
+    public String chart(@RequestParam(defaultValue = "1") int page,
+                        @RequestParam(defaultValue = "25") int size,
+                        @RequestParam Map<String, String> form,
+                        Model model) {
+        var columns = AccountingService.chartColumns();
+        var result = accounting.chartGridPage(page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "code"));
+        model.addAttribute("form", form);
         model.addAttribute("title", "Chart of Accounts");
         return "internal/pages/accounting/chart";
     }

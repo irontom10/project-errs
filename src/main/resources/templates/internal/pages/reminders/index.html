@@ -1,67 +1,62 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Reminders')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Reminders')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Reminders')}"></div>
       <div class="a2k-toolbar">
-        <form method="get" action="/reminders"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label" for="status">Status:</label>
-          <select class="a2k-select" id="status" name="status"
-                  style="width:110px;">
-            <option value="" th:selected="${status == ''}">All</option>
-            <option value="active" th:selected="${status == 'active'}">Active</option>
-            <option value="done" th:selected="${status == 'done'}">Done</option>
-          </select>
-          <button class="a2k-toolbtn" type="submit">Find</button>
-        </form>
         <a class="a2k-toolbtn" href="/reminders/new">New Reminder</a>
         <a class="a2k-toolbtn" href="/reminders/internal">Internal Reminders</a>
-        <span class="a2k-hint-onblack" style="margin-left:auto;">
-          Page <span th:text="${rows.page}">1</span> of
-          <span th:text="${rows.pages() == 0 ? 1 : rows.pages()}">1</span>
-        </span>
       </div>
+
+      <form method="get" action="/reminders" id="rem-form" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('rem-form',${pagination},${sort},@{/reminders})}"></div>
+        <details class="errs-list-advanced">
+          <summary>Additional reminder filters</summary>
+          <div class="errs-list-controls">
+            <label>Status
+              <select class="a2k-select" name="status">
+                <option value="" th:selected="${status == ''}">All</option>
+                <option value="active" th:selected="${status == 'active'}">Active</option>
+                <option value="done" th:selected="${status == 'done'}">Done</option>
+              </select></label>
+          </div>
+        </details>
+      </form>
+
       <div class="a2k-maroon-band a2k-h1" style="margin:0;">Reminder Types</div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
           <thead>
-            <tr><th>Type ID</th><th>Reminder</th><th>Every Days</th>
+            <tr><th>Reminder</th><th>Every Days</th>
                 <th>Every Miles</th><th>Active Due</th></tr>
           </thead>
           <tbody>
             <tr th:each="p : ${plans}">
-              <td th:text="${p.planId}">1</td>
               <td th:text="${p.name}">name</td>
               <td class="num" th:text="${p.intervalDays == null ? '' : p.intervalDays}">0</td>
               <td class="num" th:text="${p.intervalMiles == null ? '' : p.intervalMiles}">0</td>
               <td class="num" th:text="${p.dueCount}">0</td>
             </tr>
             <tr th:if="${#lists.isEmpty(plans)}">
-              <td colspan="5">No reminder types.</td>
+              <td colspan="4">No reminder types.</td>
             </tr>
           </tbody>
         </table>
       </div>
+
       <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Due Reminders</div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead>
-            <tr><th>ID</th><th>Reminder</th><th>Customer</th><th>Vehicle</th>
-                <th>Last Service</th><th>Due</th><th>Due Miles</th>
-                <th>Status</th><th>Sent</th></tr>
-          </thead>
-          <tbody>
-            <tr th:each="r : ${rows.items}">
-              <td>
-                <a class="a2k-link"
-                   th:href="@{/reminders/{id}(id=${r.reminderId})}"
-                   th:text="${r.reminderId}">1</a></td>
-              <td th:text="${r.planName}">plan</td>
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="Due reminders table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'rem-form',${form},true)}"></thead>
+          <tbody id="errs-list-body">
+            <tr th:each="r : ${rows}">
+              <td><a class="a2k-link"
+                     th:href="@{/reminders/{id}(id=${r.reminderId})}"
+                     th:text="${r.planName}">plan</a></td>
               <td th:text="${r.customerName}">cust</td>
               <td th:text="${r.assetLabel}">veh</td>
               <td th:text="${r.lastServiceAt == null ? '' : r.lastServiceAt}">d</td>
@@ -80,20 +75,13 @@
                                 #dates.format(r.lastNotifiedAt, 'yyyy-MM-dd')}">-</span>
               </td>
             </tr>
-            <tr th:if="${#lists.isEmpty(rows.items)}">
-              <td colspan="9">No reminders.</td>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td th:colspan="${#lists.size(columns) + 1}" class="a2k-center">No reminders.</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div class="a2k-toolbar">
-        <a class="a2k-toolbtn"
-           th:href="@{/reminders(status=${status},page=${rows.page - 1})}"
-           th:if="${rows.page > 1}">Prev</a>
-        <a class="a2k-toolbtn"
-           th:href="@{/reminders(status=${status},page=${rows.page + 1})}"
-           th:if="${rows.page < rows.pages()}">Next</a>
-      </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('rem-form',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

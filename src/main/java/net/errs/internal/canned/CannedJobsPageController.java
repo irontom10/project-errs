@@ -52,9 +52,21 @@ public class CannedJobsPageController implements NavMenuContributor {
 
     @GetMapping("/canned/list")
     public String list(@RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "active") String active,
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "50") int size,
+                       @RequestParam Map<String, String> form,
                        Model model) {
-        model.addAttribute("rows", canned.list(q, 200));
+        var columns = CannedJobsService.listColumns();
+        var result = canned.gridPage(q, active, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "name"));
+        model.addAttribute("form", form);
         model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("active", active);
         model.addAttribute("title", "Canned Jobs");
         return "internal/pages/canned/list";
     }
