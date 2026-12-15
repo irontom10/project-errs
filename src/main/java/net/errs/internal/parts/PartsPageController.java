@@ -194,9 +194,18 @@ public class PartsPageController {
     }
 
     @GetMapping("/parts/categories")
-    public String categories(Model model) {
+    public String categories(@RequestParam java.util.Map<String, String> form,
+                             Model model) {
         shell(model);
-        model.addAttribute("categories", parts.categories());
+        var columns = PartService.categoryColumns();
+        var result = parts.categoryPage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "name"));
+        model.addAttribute("form", form);
         return "internal/pages/parts/categories";
     }
 

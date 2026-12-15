@@ -907,6 +907,55 @@ public class PartService {
                         rs.getLong(4) == 0 ? null : rs.getLong(4))));
     }
 
+    /** One Part Categories grid row. The parent shows by NAME, never by
+     *  database key (docs/shared-list-grid.md: User-visible identifiers). */
+    public record CategoryGridRow(long categoryId, String code, String name,
+                                  String parentName) {}
+
+    /** Grid columns for the Part Categories list: the column definitions
+     *  are also the SQL whitelist used for sorting and filters. */
+    public static List<ListGrid.Column> categoryColumns() {
+        return List.of(
+                new ListGrid.Column("code", "Code", "text",
+                        "COALESCE(c.category_code, '')"),
+                new ListGrid.Column("name", "Name", "text", "c.name"),
+                new ListGrid.Column("parent", "Parent", "text",
+                        "COALESCE((SELECT p.name FROM part_categories p"
+                        + " WHERE p.category_id = c.parent_category_id),'')"));
+    }
+
+    /** Paged category list: COUNT and rows share ONE predicate, sorting
+     *  applies before LIMIT, category_id is the unique tie breaker. */
+    public ListGrid.Page<CategoryGridRow> categoryPage(int page, int size,
+                                                       Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = categoryColumns();
+        var sort = ListGrid.sort(form, columns, "name");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "c.category_id");
+        String predicate = " WHERE 1=1" + filters.sql();
+        List<Object> args = new ArrayList<>(filters.args());
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM part_categories c" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<CategoryGridRow> rows = EngineDb.queryList(conn,
+                    "SELECT c.category_id, COALESCE(c.category_code, ''),"
+                    + " c.name," + columns.get(2).sql()
+                    + " FROM part_categories c" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> new CategoryGridRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getString(4)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     public long addCategory(String code, String name) {
         if (name == null || name.isBlank()) {
             throw new ErrsException.Validation("category name required");

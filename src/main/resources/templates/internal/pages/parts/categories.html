@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Part Categories')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Part Categories')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -10,22 +10,30 @@
       <div class="a2k-toolbar">
         <a class="a2k-toolbtn" href="/parts">Part Search</a>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Code</th><th>Name</th><th>Parent</th><th>Pricing</th></tr></thead>
-          <tbody>
-            <tr th:each="c : ${categories}">
-              <td th:text="${c.code ?: ''}">code</td>
-              <td th:text="${c.name}">name</td>
-              <td th:text="${c.parentCategoryId == null ? '' : c.parentCategoryId}">p</td>
-              <td><a class="a2k-link" th:href="@{/system/pricing(scope='category',subject=${c.categoryId})}">Markup matrix</a></td>
+      <form method="get" th:action="@{/parts/categories}"
+            id="categories-search" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('categories-search',${pagination},${sort},@{/parts/categories})}"></div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Part categories">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'categories-search',${form},true)}"></thead>
+          <tbody id="errs-list-body">
+            <tr th:each="r : ${rows}" th:data-id="${r.categoryId}">
+              <td th:text="${r.code}">code</td>
+              <td th:text="${r.name}">name</td>
+              <td th:text="${r.parentName}">parent</td>
+              <td><a class="a2k-link"
+                     th:href="@{/system/pricing(scope='category',subject=${r.categoryId})}">Markup matrix</a></td>
             </tr>
-            <tr th:if="${#lists.isEmpty(categories)}">
-              <td colspan="4">No categories defined.</td>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="4" class="a2k-center">No categories defined.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('categories-search',${pagination})}"></nav>
+      <!-- legacy add-category row: a mutation form, outside the grid form -->
       <form method="post" th:action="@{/parts/categories}"
             class="a2k-fieldrow" style="padding:6px;">
         <span class="a2k-label">Category Code</span>
