@@ -36,9 +36,10 @@ public class AccountingService {
         return arList(null);
     }
 
-    /** AR customer list; q filters by customer id or name fragment
-     *  (legacy frmARCustomerSearch dialog: find the customer whose
-     *  AR detail to open). */
+    /** AR customer list; q filters by name fragment only (legacy
+     *  frmARCustomerSearch dialog: find the customer whose AR detail
+     *  to open). The primary key is a routing value, never a search
+     *  key (identifier rule). */
     public List<Map<String, Object>> arList(String q) {
         return engines.engine().readTx(conn -> {
             String sql = "SELECT customer_id,"
@@ -49,11 +50,9 @@ public class AccountingService {
                     + " WHERE deleted_at IS NULL";
             List<Object> params = new java.util.ArrayList<>();
             if (q != null && !q.isBlank()) {
-                sql += " AND (CAST(customer_id AS CHAR) LIKE ?"
-                        + " OR company_name LIKE ? OR first_name LIKE ?"
+                sql += " AND (company_name LIKE ? OR first_name LIKE ?"
                         + " OR last_name LIKE ?)";
                 String like = "%" + q.trim() + "%";
-                params.add(like);
                 params.add(like);
                 params.add(like);
                 params.add(like);

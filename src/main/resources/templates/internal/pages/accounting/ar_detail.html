@@ -127,6 +127,9 @@
                 <td class="num" style="background:#ffff00;"
                     th:text="'$' + ${#numbers.formatDecimal(i.due, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               </tr>
+              <tr th:if="${#lists.isEmpty(invoices)}">
+                <td colspan="5" class="a2k-center">No open AR.</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -145,16 +148,21 @@
       <div class="a2k-plain">
         <div class="a2k-maroon-band">Payment history</div>
         <table class="a2k-grid a2k-grid-light">
-          <thead><tr><th>Payment</th><th>Method</th><th>Amount</th>
-            <th>Received</th><th>Reference</th></tr></thead>
+        <!-- legacy frmARCustomerPayments columns (vm/shots/apg10.png):
+             Pay Method / Check Number / Date Paid / Amount Paid. The
+             payment primary key is a routing value only. -->
+        <thead><tr><th>Method</th><th>Reference</th>
+            <th>Received</th><th>Amount</th></tr></thead>
           <tbody>
             <tr th:each="p : ${payments}">
-              <td class="num" th:text="${p.id}">1</td>
               <td th:text="${p.method}">m</td>
+              <td th:text="${p.ref}">r</td>
+              <td th:text="${p.received}">d</td>
               <td class="num"
                   th:text="'$' + ${#numbers.formatDecimal(p.amount, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-              <td th:text="${p.received}">d</td>
-              <td th:text="${p.ref}">r</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(payments)}">
+              <td colspan="4" class="a2k-center">No payments recorded.</td>
             </tr>
           </tbody>
         </table>

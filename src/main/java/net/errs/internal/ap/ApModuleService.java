@@ -262,6 +262,12 @@ public class ApModuleService {
                 throw new ErrsException.NotFound(
                         "vendor bill not found: " + billId);
             }
+            // Business identifier in the heading, never the primary
+            // key (identifier rule); imported bills without an invoice
+            // number keep the generic title.
+            String invNumber = (String) head.get("invoiceNumber");
+            head.put("title", invNumber == null || invNumber.isBlank()
+                    ? "Vendor Bill" : "Vendor Bill " + invNumber);
             head.put("lines", EngineDb.queryList(c,
                     "SELECT l.line_number, COALESCE(l.part_id, 0),"
                     + " COALESCE(p.part_number, ''), l.description,"
