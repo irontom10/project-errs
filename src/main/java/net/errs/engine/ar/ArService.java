@@ -183,11 +183,25 @@ public final class ArService {
                     "allocation " + a.amount() + " exceeds remaining balance "
                     + ceiling + " of invoice " + a.invoiceId());
         }
-        EngineDb.exec(conn,
-                "INSERT INTO customer_payment_allocations"
-                + " (customer_payment_id, invoice_id, customer_id, amount)"
-                + " VALUES (?, ?, ?, ?)",
-                payId, a.invoiceId(), customerId, Money.round2(a.amount()));
+        try {
+            EngineDb.exec(conn,
+                    "INSERT INTO customer_payment_allocations"
+                    + " (customer_payment_id, invoice_id, customer_id, amount)"
+                    + " VALUES (?, ?, ?, ?)",
+                    payId, a.invoiceId(), customerId, Money.round2(a.amount()));
+        } catch (SQLException e) {
+            if (e.getErrorCode() == 1062) {
+                // PK (customer_payment_id, invoice_id): the same invoice
+                // listed twice in one payment's allocations. payId is
+                // fresh, so only an intra-list duplicate can collide —
+                // a caller error (Validation), not an invariant violation.
+                throw new ErrsException.Validation(
+                        "invoice " + a.invoiceId()
+                        + " already allocated in this payment");
+            }
+            throw new ErrsException.Invariant(
+                    "allocation insert failed", e);
+        }
         BigDecimal after = Money.nz(already).add(Money.round2(a.amount()));
         if (after.compareTo(total) >= 0) {
             EngineDb.exec(conn,

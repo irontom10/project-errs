@@ -257,11 +257,25 @@ public final class ApService {
                     "allocation " + a.amount() + " exceeds remaining balance "
                     + ceiling + " of bill " + a.vendorBillId());
         }
-        EngineDb.exec(conn,
-                "INSERT INTO vendor_payment_allocations"
-                + " (vendor_payment_id, vendor_bill_id, vendor_id, amount)"
-                + " VALUES (?, ?, ?, ?)",
-                payId, a.vendorBillId(), vendorId, Money.round2(a.amount()));
+        try {
+            EngineDb.exec(conn,
+                    "INSERT INTO vendor_payment_allocations"
+                    + " (vendor_payment_id, vendor_bill_id, vendor_id, amount)"
+                    + " VALUES (?, ?, ?, ?)",
+                    payId, a.vendorBillId(), vendorId, Money.round2(a.amount()));
+        } catch (SQLException e) {
+            if (e.getErrorCode() == 1062) {
+                // PK (vendor_payment_id, vendor_bill_id): the same bill
+                // listed twice in one payment's allocations. payId is
+                // fresh, so only an intra-list duplicate can collide —
+                // a caller error (Validation), not an invariant violation.
+                throw new ErrsException.Validation(
+                        "bill " + a.vendorBillId()
+                        + " already allocated in this payment");
+            }
+            throw new ErrsException.Invariant(
+                    "allocation insert failed", e);
+        }
         if (Money.nz(already).add(Money.round2(a.amount())).compareTo(total) >= 0) {
             EngineDb.exec(conn,
                     "UPDATE vendor_bills SET status = 'paid'"

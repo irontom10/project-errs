@@ -107,6 +107,23 @@ class EngineArApTest {
     }
 
     @Test
+    void sameInvoiceTwiceInOnePaymentIsValidation() {
+        // PK (customer_payment_id, invoice_id): a second allocation row
+        // for the same invoice in one payment hit 1062 and surfaced as
+        // Invariant 500 "database failure" instead of Validation. payId
+        // is fresh, so the collision can only be an intra-list duplicate.
+        Completion comp = openWo("WO-AR2X");
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.ar().postPayment(h.customerId(), d("20.00"), "CHECK",
+                        LocalDateTime.now(), "RCT-2X",
+                        List.of(
+                                new net.errs.engine.ar.ArService.Allocation(
+                                        comp.invoiceId(), d("10.00")),
+                                new net.errs.engine.ar.ArService.Allocation(
+                                        comp.invoiceId(), d("10.00")))));
+    }
+
+    @Test
     void refundIsExplicitlyUnsupported() {
         assertThrows(ErrsException.State.class, () ->
                 engine.ar().refund(h.customerId(), d("10.00"), "test"));
@@ -153,6 +170,24 @@ class EngineArApTest {
                         LocalDateTime.now(), "VPAY-2",
                         List.of(new Allocation(bill.vendorBillId(),
                                 d("50.00")))));
+    }
+
+    @Test
+    void sameBillTwiceInOnePaymentIsValidation() {
+        // PK (vendor_payment_id, vendor_bill_id): same class as AR — a
+        // duplicated bill in one payment's allocations surfaced as
+        // Invariant 500 instead of Validation.
+        var bill = engine.ap().postBill(h.vendorId(), null, "VIN-2X",
+                LocalDate.now(), LocalDate.now().plusDays(30),
+                List.of(new BillLine(null, h.partStockId(), "widgets",
+                        d("2"), d("12.50"))));
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.ap().payBills(h.vendorId(), d("20.00"), "CHECK",
+                        LocalDateTime.now(), "VPAY-2X",
+                        List.of(new Allocation(bill.vendorBillId(),
+                                d("10.00")),
+                                new Allocation(bill.vendorBillId(),
+                                d("10.00")))));
     }
 
     @Test
