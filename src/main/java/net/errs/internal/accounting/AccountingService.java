@@ -369,12 +369,14 @@ public class AccountingService {
 
     /** SQL mirror of {@link #bucket(long)} boundaries (30/60/90 days);
      *  a NULL issued date ages as zero days, matching daysBetween().
-     *  Keep both sides in step when the boundaries change. */
+     *  Keep both sides in step when the boundaries change. TIMESTAMPDIFF
+     *  (not DATEDIFF(d1, d2), which H2 rejects — QA-OFFICE F3); the
+     *  DATE() wrap matches the AR report families' spelling. */
     private static final String AGING_BUCKET =
             "CASE WHEN i.issued_on IS NULL THEN '0-30'"
-            + " WHEN DATEDIFF(CURDATE(), i.issued_on) <= 30 THEN '0-30'"
-            + " WHEN DATEDIFF(CURDATE(), i.issued_on) <= 60 THEN '31-60'"
-            + " WHEN DATEDIFF(CURDATE(), i.issued_on) <= 90 THEN '61-90'"
+            + " WHEN TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE()) <= 30 THEN '0-30'"
+            + " WHEN TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE()) <= 60 THEN '31-60'"
+            + " WHEN TIMESTAMPDIFF(DAY, DATE(i.issued_on), CURDATE()) <= 90 THEN '61-90'"
             + " ELSE '90+' END";
 
     /** Shared list grid columns for the AR customer list and the

@@ -8,14 +8,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.errs.common.web.ListGrid;
+import net.errs.internal.accounting.AccountingService;
 import org.junit.jupiter.api.Test;
 
-/** QA-OFFICE F2 (2026-15): portable is the DEFAULT profile and runs on
- *  H2 MODE=MySQL. The shared grid's date-Max filter emitted
- *  DATE_ADD(?, INTERVAL 1 DAY), a MySQL-ism H2 2.x does not absorb —
- *  every fresh install 500s on the first date-Max filter. This test
- *  executes the real production SQL fragment against the same H2
- *  dialect options PortableStore uses. */
+/** QA-OFFICE F2/F3 (2026-15): portable is the DEFAULT profile and runs
+ *  on H2 MODE=MySQL. MySQL-isms in shared grid SQL 500 every fresh
+ *  install: DATE_ADD(?, INTERVAL 1 DAY) kills every date-Max filter
+ *  (F2), DATEDIFF(d1, d2) kills the whole AR aging page (F3). These
+ *  tests execute the real production SQL fragments against the same
+ *  H2 dialect options PortableStore uses. */
 class H2GridSqlCompatTest {
 
     /** Mirrors PortableStore.OPTIONS — the exact portable H2 dialect. */
@@ -53,6 +54,34 @@ class H2GridSqlCompatTest {
                     rs.next();
                     assertEquals(1L, rs.getLong(1),
                             "ending day inclusive on H2");
+                }
+            }
+        }
+    }
+
+    /** F3: the aging bucket expression must execute on H2; the
+     *  two-argument DATEDIFF(d1, d2) form is unsupported there and
+     *  took the whole page down. Boundaries mirror bucket(long):
+     *  30/60/90, NULL issued date ages as zero days. */
+    @Test
+    void agingBucketExecutesOnH2() throws Exception {
+        String bucket = AccountingService.agingColumns().stream()
+                .filter(c -> c.key().equals("bucket"))
+                .findFirst().orElseThrow().sql();
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE i (issued_on DATE)");
+            c.createStatement().execute(
+                    "INSERT INTO i VALUES (CURRENT_DATE), (NULL)");
+            try (var ps = c.prepareStatement(
+                    "SELECT " + bucket + " FROM i")) {
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals("0-30", rs.getString(1),
+                            "issued today ages as 0-30");
+                    rs.next();
+                    assertEquals("0-30", rs.getString(1),
+                            "NULL issued date ages as zero days");
                 }
             }
         }
