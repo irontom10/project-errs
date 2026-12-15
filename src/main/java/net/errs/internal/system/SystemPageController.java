@@ -137,14 +137,24 @@ public class SystemPageController implements NavMenuContributor {
     }
 
     @GetMapping("/system/users")
-    public String users(Model model) {
-        List<Map<String, Object>> users = system.users();
+    public String users(@RequestParam(defaultValue = "1") int page,
+                        @RequestParam(defaultValue = "50") int size,
+                        @RequestParam Map<String, String> form,
+                        Model model) {
+        var columns = SystemService.userColumns();
+        var result = system.usersGridPage(page, size, form);
+        List<Map<String, Object>> users = result.items();
         Map<Long, java.util.Set<String>> perms = new LinkedHashMap<>();
         for (Map<String, Object> u : users) {
             perms.put(((Number) u.get("id")).longValue(),
                     permissions.allowedModules(((Number) u.get("id")).longValue()));
         }
         model.addAttribute("users", users);
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "username"));
+        model.addAttribute("form", form);
         model.addAttribute("employees", system.employees());
         model.addAttribute("modules", permissions.modules());
         model.addAttribute("perms", perms);

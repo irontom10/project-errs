@@ -2,10 +2,12 @@ package net.errs.internal.system;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -197,6 +199,80 @@ public class SystemService {
                     m.put("employeeName", rs.getString(7));
                     return m;
                 }, engines.engine().config().shopId()));
+    }
+
+    /** Shared list grid columns for the user list. Shop-scoped; the
+     *  primary key stays a routing value and tie breaker only. */
+    public static List<ListGrid.Column> userColumns() {
+        return List.of(
+                new ListGrid.Column("username", "Username", "text",
+                        "u.username"),
+                new ListGrid.Column("employee", "Employee", "text",
+                        "TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
+                        + " COALESCE(e.last_name, '')))"),
+                new ListGrid.Column("active", "Active", "text",
+                        "CASE WHEN u.active THEN 'Y' ELSE 'N' END"),
+                new ListGrid.Column("credentials", "Credentials", "text",
+                        "CASE WHEN u.password_hash IS NOT NULL"
+                        + " AND u.password_hash <> '' THEN 'set'"
+                        + " ELSE 'NOT SET' END"),
+                new ListGrid.Column("created", "Created", "date",
+                        "u.created_at"));
+    }
+
+    private static final String USER_FROM =
+            " FROM shop_users u LEFT JOIN employees e"
+            + " ON e.employee_id = u.employee_id";
+
+    private static Map<String, Object> mapUserRow(java.sql.ResultSet rs)
+            throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("username", rs.getString(2));
+        m.put("active", rs.getBoolean(3));
+        m.put("created", rs.getString(4));
+        m.put("employeeId", rs.getObject(5));
+        m.put("hasPassword", rs.getBoolean(6));
+        m.put("employeeName", rs.getString(7));
+        return m;
+    }
+
+    /** One page of shop users. The column filters feed ONE predicate
+     *  shared by the count and the row query; sorting applies before
+     *  LIMIT with the user id as the unique tie breaker. */
+    public ListGrid.Page<Map<String, Object>> usersGridPage(int page,
+                                                            int size,
+                                                            Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = userColumns();
+        var sort = ListGrid.sort(form, columns, "username");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "u.user_id");
+        String predicate = " WHERE u.shop_id = ?" + filters.sql();
+        List<Object> args = new ArrayList<>(
+                List.of(engines.engine().config().shopId()));
+        args.addAll(filters.args());
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + USER_FROM + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT u.user_id, u.username, u.active,"
+                    + " u.created_at, u.employee_id,"
+                    + " (u.password_hash IS NOT NULL AND u.password_hash <> '')"
+                    + " AS has_password,"
+                    + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
+                    + " COALESCE(e.last_name, ''))) AS employee_name"
+                    + USER_FROM + predicate + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?",
+                    SystemService::mapUserRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
     }
 
     /** Create a user for the served shop (BCrypt-hashed password). */
