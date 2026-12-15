@@ -350,6 +350,96 @@ class EngineWorkOrderTest {
         });
     }
 
+    @Test
+    void reopenWildcardWoNumberDoesNotTouchOtherWosEntries() {
+        // WO numbers are free-form user input, so a number may contain
+        // LIKE metacharacters. reopen() matched close entries with
+        // source_reference LIKE '<woNumber>:close%' — an unescaped '_'
+        // in 'WD_' matched WDX's ':close2' entry and reversed it, voiding
+        // another WO's GL while its invoice stayed issued.
+        long wdx = engine.workOrders().createWo("WDX", h.customerId(), null,
+                null, null, false, "diag", null);
+        engine.workOrders().addLabor(wdx, "l", d("1"), d("100"), false, null,
+                null, false);
+        engine.workOrders().complete(wdx, true, "CREDIT", "13");
+        engine.workOrders().reopen(wdx, "first reopen");
+        Completion wdxClose2 = engine.workOrders().reclose(wdx, true,
+                "CREDIT", "13", 2);
+
+        long wild = engine.workOrders().createWo("WD_", h.customerId(), null,
+                null, null, false, "diag", null);
+        engine.workOrders().addLabor(wild, "l", d("1"), d("10"), false, null,
+                null, false);
+        Completion wildClose = engine.workOrders().complete(wild, true,
+                "CREDIT", "13");
+
+        engine.workOrders().reopen(wild, "wildcard reopen");
+
+        engine.runTx(c -> {
+            Long foreign = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM journal_entries"
+                    + " WHERE reverses_journal_entry_id = ?",
+                    rs -> rs.getLong(1), wdxClose2.journalEntryId());
+            assertEquals(0L, foreign,
+                    "reopening 'WD_' must not reverse WO 'WDX' close entries");
+            String wdxStatus = EngineDb.querySingle(c,
+                    "SELECT status FROM work_orders WHERE work_order_id = ?",
+                    rs -> rs.getString(1), wdx);
+            assertEquals("invoiced", wdxStatus);
+            // the reopened WO's own close entry IS reversed
+            Long own = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM journal_entries"
+                    + " WHERE reverses_journal_entry_id = ?",
+                    rs -> rs.getLong(1), wildClose.journalEntryId());
+            assertEquals(1L, own);
+            String wildStatus = EngineDb.querySingle(c,
+                    "SELECT status FROM work_orders WHERE work_order_id = ?",
+                    rs -> rs.getString(1), wild);
+            assertEquals("open", wildStatus);
+        });
+    }
+
+    @Test
+    void reopenAfterRecloseSucceedsAndReversesOnlyOutstandingEntries() {
+        // close-1 entries stay status 'posted' after being reversed
+        // (originals are immutable), so a second reopen re-selected them
+        // and reverse() raised Duplicate — the whole reopen rolled back
+        // and a WO could never be reopened after a reclose.
+        long wo = engine.workOrders().createWo("WO-RE2", h.customerId(), null,
+                null, null, false, "diag", null);
+        engine.workOrders().addLabor(wo, "l", d("1"), d("100"), false, null,
+                null, false);
+        Completion first = engine.workOrders().complete(wo, true, "CREDIT",
+                "13");
+        engine.workOrders().reopen(wo, "changed mind");
+        Completion second = engine.workOrders().reclose(wo, true, "CREDIT",
+                "13", 2);
+
+        engine.workOrders().reopen(wo, "changed mind again");
+
+        engine.runTx(c -> {
+            Long rev1 = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM journal_entries"
+                    + " WHERE reverses_journal_entry_id = ?",
+                    rs -> rs.getLong(1), first.journalEntryId());
+            Long rev2 = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM journal_entries"
+                    + " WHERE reverses_journal_entry_id = ?",
+                    rs -> rs.getLong(1), second.journalEntryId());
+            assertEquals(1L, rev1, "close-1 stays reversed exactly once");
+            assertEquals(1L, rev2, "close-2 is reversed by the second reopen");
+            String status = EngineDb.querySingle(c,
+                    "SELECT status FROM work_orders WHERE work_order_id = ?",
+                    rs -> rs.getString(1), wo);
+            assertEquals("open", status);
+            Long issued = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM invoices WHERE work_order_id = ?"
+                    + " AND status = 'issued'",
+                    rs -> rs.getLong(1), wo);
+            assertEquals(0L, issued, "both invoices are void");
+        });
+    }
+
     // ---- delete open WO (corrected vs legacy) -------------------------------
 
     @Test

@@ -729,14 +729,29 @@ public final class WorkOrderService {
                         "UPDATE invoices SET status = 'void' WHERE invoice_id = ?",
                         invoiceId);
             }
-            // reverse every posted close entry for this WO
+            // Reverse every posted, not-yet-reversed close entry for this
+            // WO: close-1 uses the bare WO number, close-2..N use
+            // "<woNumber>:closeN". Two corrections (bug-hunt-r2):
+            // - WO numbers are free-form text and may contain SQL LIKE
+            //   wildcards; escape them (ESCAPE '!', ListGrid precedent).
+            //   Unescaped, 'WD_' matched WDX's ':close2' reference and
+            //   reversed another WO's GL while its invoice stayed issued.
+            // - Reversed originals stay status 'posted' (immutability), so
+            //   skip entries that already have a reversal: a reopen after a
+            //   reclose otherwise re-selected close-1, reverse() raised
+            //   Duplicate and the whole reopen rolled back.
+            String closeLike = woNumber.replace("!", "!!")
+                    .replace("%", "!%").replace("_", "!_") + ":close%";
             var entries = EngineDb.queryList(conn,
-                    "SELECT journal_entry_id FROM journal_entries"
-                    + " WHERE shop_id = ? AND source_kind = 'workorder_close'"
-                    + " AND (source_reference = ? OR source_reference LIKE ?)"
-                    + " AND status = 'posted'",
+                    "SELECT e.journal_entry_id FROM journal_entries e"
+                    + " WHERE e.shop_id = ? AND e.source_kind = 'workorder_close'"
+                    + " AND (e.source_reference = ?"
+                    + " OR e.source_reference LIKE ? ESCAPE '!')"
+                    + " AND e.status = 'posted'"
+                    + " AND NOT EXISTS (SELECT 1 FROM journal_entries r"
+                    + " WHERE r.reverses_journal_entry_id = e.journal_entry_id)",
                     (RowMapper<Long>) rs -> rs.getLong(1),
-                    shopId, woNumber, woNumber + ":close%");
+                    shopId, woNumber, closeLike);
             for (Long entryId : entries) {
                 poster.reverse(conn, entryId, LocalDate.now(),
                         "WO reopened: " + reason);
