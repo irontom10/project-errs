@@ -30,6 +30,13 @@ class VehicleCatalogGridTest {
 
     @Test
     void everyTabRendersTheSharedGrid() throws Exception {
+        // Row delete forms render per row: guarantee one fixture row
+        // per tab so a wiped dev database still exercises the shape.
+        String run = String.valueOf(System.nanoTime());
+        long make = catalog.addMake("Grid Make " + run);
+        catalog.addModel(make, "Grid Model " + run);
+        catalog.addEngine("Grid Engine " + run);
+        catalog.addTransmission("GT-" + run, "Grid Trans " + run);
         for (var t : Map.of(
                 "makes", "Search Make",
                 "models", "Search Model",
@@ -54,10 +61,13 @@ class VehicleCatalogGridTest {
 
     @Test
     void gridPredicateIsShopScopedAndShared() {
+        // A wiped dev database may hold no engines; the fixture keeps
+        // the predicate assertions independent of imported data.
+        catalog.addEngine("Grid Engine " + System.nanoTime());
         var all = catalog.engineGridPage(null, 1, 500, Map.of());
         assertEquals(catalog.engines().size(), all.total(),
                 "grid total matches the unpaginated engine list");
-        assertTrue(all.total() > 0, "dev data has engines");
+        assertTrue(all.total() > 0, "the engine fixture is listed");
         String description = (String) all.items().get(0).get("engine");
         String fragment = description.length() > 3
                 ? description.substring(0, 3) : description;

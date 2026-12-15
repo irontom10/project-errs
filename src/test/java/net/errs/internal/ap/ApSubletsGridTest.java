@@ -27,6 +27,10 @@ class ApSubletsGridTest {
     MockMvc mvc;
     @Autowired
     ApModuleService ap;
+    @Autowired
+    net.errs.internal.customer.CustomerService customers;
+    @Autowired
+    net.errs.engine.EngineHolder engines;
 
     @Test
     void apSubletsRenderTheSharedGrid() throws Exception {
@@ -45,8 +49,22 @@ class ApSubletsGridTest {
 
     @Test
     void columnFiltersAndQFeedTheSharedPredicate() {
+        // A wiped dev database may hold no sublet lines; the fixture
+        // guarantees the partition assertions have rows to work with
+        // instead of depending on an imported history population.
+        String run = String.valueOf(System.nanoTime());
+        long customerId = customers.create(Map.of(
+                "customerKind", "business",
+                "companyName", "Sublet Grid Test " + run));
+        long woId = engines.engine().workOrders().createWo(
+                "SUB-GRID-" + run, customerId, null, null, null,
+                false, null, java.time.LocalDateTime.now());
+        engines.engine().workOrders().addSublet(woId, null,
+                "Grid sublet " + run, new java.math.BigDecimal("100.00"),
+                new java.math.BigDecimal("60.00"), true);
+
         var any = ap.subletsGridPage(null, 1, 500, Map.of());
-        assertTrue(any.total() > 0, "dev data has sublet lines");
+        assertTrue(any.total() > 0, "the sublet fixture is listed");
         var taxable = ap.subletsGridPage(null, 1, 500,
                 Map.of("f_taxable", "Y"));
         var notTaxable = ap.subletsGridPage(null, 1, 500,

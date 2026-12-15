@@ -26,6 +26,8 @@ class LaborPricesGridTest {
     MockMvc mvc;
     @Autowired
     LaborService labor;
+    @Autowired
+    net.errs.internal.parts.PartService parts;
 
     @Test
     void pageRendersTheSharedGrid() throws Exception {
@@ -48,6 +50,9 @@ class LaborPricesGridTest {
 
     @Test
     void filtersRangesAndSortsApply() {
+        // A wiped dev database may hold no price levels; the setup is
+        // idempotent and only creates the missing A-D levels.
+        parts.setupPriceLevels();
         String run = String.valueOf(System.nanoTime());
         long codeId = labor.createCode(new LaborService.CodeRequest(
                 "GLP-" + run, "Grid Price " + run, null, null, true, true,
