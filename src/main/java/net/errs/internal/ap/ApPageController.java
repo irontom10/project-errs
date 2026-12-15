@@ -35,17 +35,22 @@ public class ApPageController {
     @GetMapping("/ap")
     public String bills(@RequestParam(required = false) String q,
                         @RequestParam(required = false) String status,
-                        @RequestParam(defaultValue = "0") int page,
+                        @RequestParam(defaultValue = "1") int page,
+                        @RequestParam(defaultValue = "25") int size,
+                        @RequestParam Map<String, String> form,
                         Model model) {
-        int size = 25;
-        String filter = status == null || status.isBlank()
-                ? "open" : status;
-        model.addAttribute("rows", ap.bills(q, filter, page, size));
+        var columns = ApModuleService.billColumns();
+        var result = ap.billsGridPage(q, status, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns,
+                        "billDate"));
+        model.addAttribute("form", form);
         model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("status", filter);
-        model.addAttribute("page", page);
-        long total = ap.count(q, filter);
-        model.addAttribute("pages", (total + size - 1) / size);
+        model.addAttribute("status",
+                status == null || status.isBlank() ? "open" : status);
         model.addAttribute("title", "AP Detail");
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
