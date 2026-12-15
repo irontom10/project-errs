@@ -19,14 +19,17 @@ import net.errs.internal.reports.ReportService;
 import net.errs.internal.reports.ap.ApPaymentsReport;
 import net.errs.internal.reports.ap.ApPurchaseOrderReport;
 import net.errs.internal.reports.ap.ApPurchasesDrReport;
+import net.errs.internal.reports.ap.BankAccountsReport;
 import net.errs.internal.reports.ap.DepositReport;
 import net.errs.internal.reports.gl.GlBalanceSheetReport;
+import net.errs.internal.reports.gl.GlChartOfAccountsReport;
 import net.errs.internal.reports.gl.GlGeneralJournalReport;
 import net.errs.internal.reports.gl.GlGeneralLedgerReport;
 import net.errs.internal.reports.gl.GlIncomeStatementReport;
 import net.errs.internal.reports.gl.GlTransactionDetailsReport;
 import net.errs.internal.reports.gl.GlTransactionSummaryReport;
 import net.errs.internal.reports.system.AppointmentReport;
+import net.errs.internal.reports.system.GlSourcesOfFundsReport;
 import net.errs.internal.reports.system.CashDrawReport;
 import net.errs.internal.reports.system.CheckPrintReport;
 import net.errs.internal.reports.system.CheckRegisterReport;
@@ -76,6 +79,9 @@ class EngineReportsGlApFixTest {
     private GlIncomeStatementReport glIncomeStatement;
     private GlTransactionDetailsReport glTxnDetails;
     private GlTransactionSummaryReport glTxnSummary;
+    private GlSourcesOfFundsReport glSources;
+    private GlChartOfAccountsReport glChart;
+    private BankAccountsReport bankAccounts;
 
     private long vendor2Id;
     private long employeeId;
@@ -110,6 +116,9 @@ class EngineReportsGlApFixTest {
         glIncomeStatement = new GlIncomeStatementReport(reports);
         glTxnDetails = new GlTransactionDetailsReport(reports);
         glTxnSummary = new GlTransactionSummaryReport(reports);
+        glSources = new GlSourcesOfFundsReport(reports);
+        glChart = new GlChartOfAccountsReport(reports);
+        bankAccounts = new BankAccountsReport(reports);
 
         vendor2Name = "TEST VENDOR2 " + suffix;
         LocalDate today = TestEnv.dbToday();
@@ -525,6 +534,80 @@ class EngineReportsGlApFixTest {
         assertThrows(ErrsException.Validation.class,
                 () -> run(cashDraw, Map.of("account", "abc")),
                 "malformed account filter must 400");
+    }
+
+    /**
+     * QA item 3: gl-sources-of-funds / gl-chart-of-accounts /
+     * bank-accounts previously kept DRAFT entry lines in their
+     * balances (LEFT JOIN chain filtered j.status on the entries
+     * join instead of excluding drafts), and sources-of-funds'
+     * count query ignored its balance != 0 row filter, so exports
+     * were rejected with "(2 of 5 records)".
+     */
+    @Test
+    void glListingsUsePostedBalancesAndMatchCounts() {
+        // TestEnv's seeded chart has no equity account: add one with
+        // a posted capital contribution (Dr CHECKING 500 / Cr EQUITY
+        // 500) plus a draft line on EQUITY that must not count.
+        long acctEquity;
+        try (Connection c = ds.getConnection()) {
+            acctEquity = TestEnv.insertReturnKey(c,
+                    "INSERT INTO ledger_accounts (shop_id, account_code,"
+                    + " name, account_type) VALUES (?, '3000',"
+                    + " 'OWNERS EQUITY', 'equity')", env.handles().shopId());
+            long jeId = TestEnv.insertReturnKey(c,
+                    "INSERT INTO journal_entries (shop_id, entry_number,"
+                    + " entry_date, description, status)"
+                    + " VALUES (?, ?, ?, 'Capital in', 'posted')",
+                    env.handles().shopId(), "TJE4-" + suffix,
+                    TestEnv.dbToday());
+            EngineDb.exec(c,
+                    "INSERT INTO journal_lines (journal_entry_id,"
+                    + " line_number, ledger_account_id, debit, credit)"
+                    + " VALUES (?, 1, ?, 500.00, 0.00)", jeId, acct1000);
+            EngineDb.exec(c,
+                    "INSERT INTO journal_lines (journal_entry_id,"
+                    + " line_number, ledger_account_id, debit, credit)"
+                    + " VALUES (?, 2, ?, 0.00, 500.00)", jeId, acctEquity);
+            long draftId = TestEnv.insertReturnKey(c,
+                    "INSERT INTO journal_entries (shop_id, entry_number,"
+                    + " entry_date, description, status)"
+                    + " VALUES (?, ?, ?, 'Draft capital', 'draft')",
+                    env.handles().shopId(), "TJE5-" + suffix,
+                    TestEnv.dbToday());
+            EngineDb.exec(c,
+                    "INSERT INTO journal_lines (journal_entry_id,"
+                    + " line_number, ledger_account_id, debit, credit)"
+                    + " VALUES (?, 1, ?, 777.00, 0.00)", draftId,
+                    acctEquity);
+        } catch (Exception e) {
+            throw new IllegalStateException("equity fixture", e);
+        }
+
+        // sources-of-funds: only the nonzero-balance equity account;
+        // the draft line never moves it; count == row set. Equity
+        // credit balances are negative under the report's
+        // debit-minus-credit convention (same as gl-balance-sheet).
+        var funds = run(glSources, Map.of());
+        rows(1, funds, "sources-of-funds");
+        assertEquals(1, funds.totalCount(),
+                "count matches the row set (no export rejection)");
+        num("-500.00", funds.rows().get(0).get("balance"),
+                "posted capital balance");
+
+        // chart-of-accounts: CHECKING = 50 - 20 + 500 = 530.00
+        // (draft 999 excluded); EQUITY = -500.00 (draft 777 excluded).
+        var chart = run(glChart, Map.of());
+        num("530.00", rowBy(chart.rows(), "accountCode", "1000")
+                .get("balance"), "checking posted balance");
+        num("-500.00", rowBy(chart.rows(), "accountCode", "3000")
+                .get("balance"), "equity posted balance");
+
+        // bank-accounts (asset accounts, code 10x): CHECKING = 530.00.
+        var banks = run(bankAccounts, Map.of());
+        rows(2, banks, "bank-accounts");
+        num("530.00", rowBy(banks.rows(), "accountCode", "1000")
+                .get("balance"), "bank posted balance");
     }
 
     @Test
