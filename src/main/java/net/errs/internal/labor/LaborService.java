@@ -187,6 +187,82 @@ public class LaborService {
         });
     }
 
+    /** Grid columns for the Labor Type Search list. The labor code id
+     *  stays the row key / tie breaker, never a column. */
+    public static List<ListGrid.Column> codeColumns() {
+        return List.of(
+                new ListGrid.Column("code", "Labor Type ID", "text",
+                        "lc.code"),
+                new ListGrid.Column("title", "Title", "text",
+                        "lc.title"),
+                new ListGrid.Column("description", "Description", "text",
+                        "COALESCE(lc.description, '')"),
+                new ListGrid.Column("track", "Track", "text",
+                        "CASE WHEN t.description IS NOT NULL"
+                        + " THEN CONCAT(t.description, ' [',"
+                        + " lc.track_id, ']')"
+                        + " ELSE COALESCE(lc.track_id, '') END"),
+                new ListGrid.Column("defaultHours", "Default Hours",
+                        "number", "lc.default_hours"),
+                new ListGrid.Column("taxable", "Taxable", "text",
+                        "CASE WHEN lc.taxable THEN 'Y' ELSE 'N' END"),
+                new ListGrid.Column("active", "Active", "text",
+                        "CASE WHEN lc.active THEN 'Y' ELSE 'N' END"));
+    }
+
+    /** Paged labor code list: COUNT and rows share ONE predicate
+     *  (legacy code/title search + track scope), sorting applies before
+     *  LIMIT and labor_code_id is the unique tie breaker. Null default
+     *  hours stay null. */
+    public ListGrid.Page<CodeRow> codePage(int page, int size,
+                                           Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = codeColumns();
+        var sort = ListGrid.sort(form, columns, "code");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "lc.labor_code_id");
+        String query = form.get("q") == null ? "" : form.get("q").trim();
+        String track = form.get("track") == null ? ""
+                : form.get("track").trim();
+        String predicate = " FROM labor_codes lc"
+                + " LEFT JOIN labor_track_types t"
+                + " ON t.track_id = lc.track_id AND t.shop_id = ?"
+                + " WHERE (? = '' OR lc.code = ?"
+                + " OR lc.code LIKE CONCAT(?, '%')"
+                + " OR lc.title LIKE CONCAT('%', ?, '%'))"
+                + " AND (? = '' OR lc.track_id = ?)"
+                + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        java.util.Collections.addAll(args, query, query, query, query);
+        args.add(track);
+        args.add(track);
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = net.errs.engine.EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<CodeRow> rows = net.errs.engine.EngineDb.queryList(conn,
+                    "SELECT lc.labor_code_id, lc.code, lc.title,"
+                    + " lc.description, lc.default_hours, lc.taxable,"
+                    + " lc.active, lc.track_id, t.description"
+                    + predicate + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?",
+                    rs -> new CodeRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getString(4),
+                            rs.getBigDecimal(5), rs.getBoolean(6),
+                            rs.getBoolean(7), rs.getString(8),
+                            rs.getString(9)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     public CodeRow code(long id) {
         return db.inTx(conn -> net.errs.engine.EngineDb.querySingle(conn,
                 "SELECT lc.labor_code_id, lc.code, lc.title, lc.description,"

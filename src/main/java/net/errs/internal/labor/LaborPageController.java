@@ -1,5 +1,6 @@
 package net.errs.internal.labor;
 
+import java.util.Map;
 import net.errs.common.nav.NavRegistry;
 import net.errs.common.web.HomeController;
 import net.errs.common.web.ShopContext;
@@ -32,21 +33,20 @@ public class LaborPageController {
     }
 
     @GetMapping("/labor")
-    public String codes(@RequestParam(required = false) String q,
-                        @RequestParam(required = false) String title,
-                        @RequestParam(required = false) String track,
-                        @RequestParam(defaultValue = "1") int page,
-                        @RequestParam(defaultValue = "50") int size,
-                        @RequestParam(required = false) Long wo,
+    public String codes(@RequestParam Map<String, String> form,
                         Model model) {
         shell(model);
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("titleQ", title == null ? "" : title);
-        model.addAttribute("track", track == null ? "" : track);
+        var columns = LaborService.codeColumns();
+        var result = labor.codePage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "code"));
+        model.addAttribute("form", form);
         model.addAttribute("tracks", labor.tracks());
-        model.addAttribute("wo", wo);
-        model.addAttribute("rows",
-                labor.codes(q, title, track, page, size));
+        model.addAttribute("wo", form.get("wo"));
         return "internal/pages/labor/codes";
     }
 
