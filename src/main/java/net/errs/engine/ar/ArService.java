@@ -227,6 +227,23 @@ public final class ArService {
         }
     }
 
+    /** Trusted SQL mirror of {@link #customerBalance(Connection, long)}
+     *  for the shared list grid (lists-r3 integrator pass; mirrors the
+     *  ApService.vendorBalanceSql precedent): issued+paid invoices minus
+     *  customer payments, shop-scoped, keyed on a customer SQL
+     *  expression so it sorts/filters over the whole list. Keep in step
+     *  with {@link #customerBalance(Connection, long)} — the grid tests
+     *  assert the two agree. */
+    public static String customerBalanceSql(String customerKey, long shopId) {
+        return "((SELECT COALESCE(SUM(i.total_amount), 0) FROM invoices i"
+                + " WHERE i.customer_id = " + customerKey
+                + " AND i.shop_id = " + shopId
+                + " AND i.status IN ('issued','paid'))"
+                + " - (SELECT COALESCE(SUM(cp.amount), 0)"
+                + " FROM customer_payments cp WHERE cp.customer_id = "
+                + customerKey + " AND cp.shop_id = " + shopId + "))";
+    }
+
     /** Explicit unsupported-operation guard (kb/08 O7: refunds unresolved). */
     public void refund(long customerId, BigDecimal amount, String reason) {
         throw new ErrsException.State(

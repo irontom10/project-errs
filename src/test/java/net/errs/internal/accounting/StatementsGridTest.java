@@ -15,9 +15,10 @@ import org.springframework.test.web.servlet.MockMvc;
 /** Customer statements ported to the shared ListGrid: the same
  *  customer predicate as the AR list (one shared count/row query),
  *  the legacy customer primary-key column replaced by the name
- *  column filter, and the engine-computed balance kept on the
- *  statement itself (no trusted SQL expression — LISTS-OFFICE.md
- *  BLOCKED). */
+ *  column filter, and the Balance column from the engine's trusted
+ *  SQL expression (ArService.customerBalanceSql — lists-r3
+ *  integrator pass closing LISTS-OFFICE.md BLOCKED #1); the statement
+ *  itself keeps the same engine-computed balance. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")

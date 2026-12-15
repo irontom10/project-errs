@@ -16,10 +16,11 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** AR list ported to the shared ListGrid: live-filter form, shared
  *  head/controls/pager fragments, legacy customer search fed into the
- *  shared count/row predicate. The engine-owned balance is not a grid
- *  column (no trusted SQL expression; see LISTS-OFFICE.md BLOCKED) —
- *  it stays on the per-customer AR detail page. The customer primary
- *  key is no longer a column or a search field; it stays in the row
+ *  shared count/row predicate. The Balance column is the engine's
+ *  trusted SQL expression (ArService.customerBalanceSql — lists-r3
+ *  integrator pass closing LISTS-OFFICE.md BLOCKED #1); the tests
+ *  assert it agrees with ArService.customerBalance. The customer
+ *  primary key is not a column or a search field; it stays in the row
  *  link and the sort tie breaker. */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -30,6 +31,8 @@ class ArGridTest {
     MockMvc mvc;
     @Autowired
     AccountingService accounting;
+    @Autowired
+    net.errs.engine.EngineHolder engines;
 
     @Test
     void arListRendersTheSharedGrid() throws Exception {
@@ -80,5 +83,29 @@ class ArGridTest {
                 .getResponse().getContentAsString();
         assertTrue(sorted.contains("value=\"name:asc\""),
                 "the sort button toggles to the opposite direction");
+    }
+
+    @Test
+    void balanceColumnAgreesWithTheEngineBalance() {
+        var page = accounting.customerGridPage(null, 1, 500, Map.of());
+        assertTrue(page.total() > 0, "dev data has customers");
+        int mismatches = engines.engine().readTx(conn -> {
+            var ar = engines.engine().ar();
+            int bad = 0;
+            for (var row : page.items()) {
+                long id = (Long) row.get("id");
+                java.math.BigDecimal engine = ar.customerBalance(conn, id);
+                java.math.BigDecimal grid =
+                        (java.math.BigDecimal) row.get("balance");
+                if (engine == null || grid == null
+                        || engine.compareTo(grid) != 0) {
+                    bad++;
+                }
+            }
+            return bad;
+        });
+        assertEquals(0, mismatches,
+                "grid Balance agrees with ArService.customerBalance "
+                + "for every customer on the page");
     }
 }

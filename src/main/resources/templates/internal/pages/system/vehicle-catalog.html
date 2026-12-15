@@ -1,133 +1,152 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Vehicle Catalog')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Vehicle Catalog')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vehicle Catalog')}"></div>
       <div class="a2k-toolbar">
-        <form method="get" action="/system/vehicle-catalog"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label" for="q">Find:</label>
-          <input class="a2k-input" id="q" name="q" style="width:160px"
-                 th:value="${q}"/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
-        </form>
+        <!-- legacy Edit Drop Down Lists: four parallel reference
+             catalogs (frmMakeList, frmVehicleAddModelToList,
+             frmVehicleEngSub, frmVehicleTransSub) under one shared q.
+             Tabbed on the shared grid (lists-r3): each tab is a grid
+             page with its own live form; tab switches keep q. -->
+        <span class="a2k-label">Vehicle dropdown catalogs — pick a
+          list below; the search box filters the open list.</span>
       </div>
 
-      <div class="a2k-maroon-band a2k-h1" style="margin:0;">Makes</div>
-      <div style="padding:8px;">
-        <form method="post" th:action="@{/system/vehicle-catalog/makes}"
-              style="display:flex; gap:4px; align-items:center;">
-          <input class="a2k-input" style="width:200px" name="name"
-                 placeholder="make"/>
-          <button class="a2k-toolbtn" type="submit">Add</button>
-        </form>
+      <div class="a2k-tabbar" role="tablist" aria-label="Vehicle catalogs">
+        <a class="a2k-tab" th:classappend="${tab == 'makes'} ? ' open'"
+           role="tab" th:attr="aria-selected=${tab == 'makes'}"
+           th:href="@{/system/vehicle-catalog(tab='makes',q=${q})}">Makes</a>
+        <a class="a2k-tab" th:classappend="${tab == 'models'} ? ' open'"
+           role="tab" th:attr="aria-selected=${tab == 'models'}"
+           th:href="@{/system/vehicle-catalog(tab='models',q=${q})}">Models</a>
+        <a class="a2k-tab" th:classappend="${tab == 'engines'} ? ' open'"
+           role="tab" th:attr="aria-selected=${tab == 'engines'}"
+           th:href="@{/system/vehicle-catalog(tab='engines',q=${q})}">Engines</a>
+        <a class="a2k-tab" th:classappend="${tab == 'transmissions'} ? ' open'"
+           role="tab" th:attr="aria-selected=${tab == 'transmissions'}"
+           th:href="@{/system/vehicle-catalog(tab='transmissions',q=${q})}">Transmissions</a>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Make</th><th></th></tr></thead>
-          <tbody>
-            <tr th:each="r : ${makes}">
-              <td th:text="${r.name}">Acura</td>
-              <td>
-                <form method="post"
-                      th:action="@{/system/vehicle-catalog/makes/{id}/delete(id=${r.id})}">
-                  <button class="a2k-toolbtn" type="submit">Delete</button>
-                </form>
-              </td>
+
+      <form method="get" action="/system/vehicle-catalog" id="vc-form" data-live-list="true">
+        <input type="hidden" name="tab" th:value="${tab}"/>
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('vc-form',${pagination},${sort},@{/system/vehicle-catalog(tab=${tab},q=${q})})}"></div>
+        <div class="errs-list-controls">
+          <label>General search
+            <input class="a2k-input" name="q" th:value="${q}"
+                   placeholder="search the open list"/>
+          </label>
+        </div>
+      </form>
+
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="Vehicle catalog table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'vc-form',${form},true)}"></thead>
+          <tbody id="errs-list-body">
+            <th:block th:if="${tab == 'makes'}">
+              <tr th:each="r : ${rows}">
+                <td th:text="${r.make}">Acura</td>
+                <td>
+                  <form method="post"
+                        th:action="@{/system/vehicle-catalog/makes/{id}/delete(id=${r.id})}"
+                        style="display:inline;">
+                    <button class="a2k-toolbtn" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            </th:block>
+            <th:block th:if="${tab == 'models'}">
+              <tr th:each="r : ${rows}">
+                <td th:text="${r.makeName}">Acura</td>
+                <td th:text="${r.model}">TL</td>
+                <td>
+                  <form method="post"
+                        th:action="@{/system/vehicle-catalog/models/{id}/delete(id=${r.id})}"
+                        style="display:inline;">
+                    <button class="a2k-toolbtn" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            </th:block>
+            <th:block th:if="${tab == 'engines'}">
+              <tr th:each="r : ${rows}">
+                <td th:text="${r.engine}">4BT</td>
+                <td>
+                  <form method="post"
+                        th:action="@{/system/vehicle-catalog/engines/{id}/delete(id=${r.id})}"
+                        style="display:inline;">
+                    <button class="a2k-toolbtn" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            </th:block>
+            <th:block th:if="${tab == 'transmissions'}">
+              <tr th:each="r : ${rows}">
+                <td th:text="${r.code}">000000</td>
+                <td th:text="${r.description}">465 MUNCIE</td>
+                <td>
+                  <form method="post"
+                        th:action="@{/system/vehicle-catalog/transmissions/{id}/delete(id=${r.id})}"
+                        style="display:inline;">
+                    <button class="a2k-toolbtn" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            </th:block>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td th:colspan="${#lists.size(columns) + 1}" class="a2k-center">No entries match.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('vc-form',${pagination})}"></nav>
 
-      <div class="a2k-maroon-band a2k-h1" style="margin:0;">Models</div>
-      <div style="padding:8px;">
-        <form method="post" th:action="@{/system/vehicle-catalog/models}"
-              style="display:flex; gap:4px; align-items:center;">
-          <select class="a2k-select" style="width:160px" name="makeId">
-            <option value="">(no make)</option>
-            <option th:each="m : ${makes}" th:value="${m.id}"
-                    th:text="${m.name}">Acura</option>
-          </select>
-          <input class="a2k-input" style="width:200px" name="name"
-                 placeholder="model"/>
-          <button class="a2k-toolbtn" type="submit">Add</button>
-        </form>
-      </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Make</th><th>Model</th><th></th></tr></thead>
-          <tbody>
-            <tr th:each="r : ${models}">
-              <td th:text="${r.makeName}">Acura</td>
-              <td th:text="${r.name}">TL</td>
-              <td>
-                <form method="post"
-                      th:action="@{/system/vehicle-catalog/models/{id}/delete(id=${r.id})}">
-                  <button class="a2k-toolbtn" type="submit">Delete</button>
-                </form>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="a2k-maroon-band a2k-h1" style="margin:0;">Engines</div>
-      <div style="padding:8px;">
-        <form method="post" th:action="@{/system/vehicle-catalog/engines}"
-              style="display:flex; gap:4px; align-items:center;">
-          <input class="a2k-input" style="width:200px" name="description"
-                 placeholder="engine"/>
-          <button class="a2k-toolbtn" type="submit">Add</button>
-        </form>
-      </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Engine</th><th></th></tr></thead>
-          <tbody>
-            <tr th:each="r : ${engines}">
-              <td th:text="${r.description}">4BT</td>
-              <td>
-                <form method="post"
-                      th:action="@{/system/vehicle-catalog/engines/{id}/delete(id=${r.id})}">
-                  <button class="a2k-toolbtn" type="submit">Delete</button>
-                </form>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="a2k-maroon-band a2k-h1" style="margin:0;">Transmissions</div>
-      <div style="padding:8px;">
-        <form method="post" th:action="@{/system/vehicle-catalog/transmissions}"
-              style="display:flex; gap:4px; align-items:center;">
-          <input class="a2k-input" style="width:120px" name="code"
-                 placeholder="code"/>
-          <input class="a2k-input" style="width:200px" name="description"
-                 placeholder="description"/>
-          <button class="a2k-toolbtn" type="submit">Add</button>
-        </form>
-      </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Code</th><th>Description</th><th></th></tr></thead>
-          <tbody>
-            <tr th:each="r : ${transmissions}">
-              <td th:text="${r.code}">000000</td>
-              <td th:text="${r.description}">465 MUNCIE</td>
-              <td>
-                <form method="post"
-                      th:action="@{/system/vehicle-catalog/transmissions/{id}/delete(id=${r.id})}">
-                  <button class="a2k-toolbtn" type="submit">Delete</button>
-                </form>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="a2k-plain">
+        <div class="a2k-maroon-band"
+             th:text="${tab == 'makes' ? 'Add make'
+                     : (tab == 'models' ? 'Add model'
+                     : (tab == 'engines' ? 'Add engine' : 'Add transmission'))}">Add</div>
+        <div style="padding:8px;">
+          <form th:if="${tab == 'makes'}" method="post"
+                th:action="@{/system/vehicle-catalog/makes}"
+                style="display:flex; gap:4px; align-items:center;">
+            <input class="a2k-input" style="width:200px" name="name"
+                   placeholder="make"/>
+            <button class="a2k-toolbtn" type="submit">Add</button>
+          </form>
+          <form th:if="${tab == 'models'}" method="post"
+                th:action="@{/system/vehicle-catalog/models}"
+                style="display:flex; gap:4px; align-items:center;">
+            <select class="a2k-select" style="width:160px" name="makeId">
+              <option value="">(no make)</option>
+              <option th:each="m : ${makes}" th:value="${m.id}"
+                      th:text="${m.name}">Acura</option>
+            </select>
+            <input class="a2k-input" style="width:200px" name="name"
+                   placeholder="model"/>
+            <button class="a2k-toolbtn" type="submit">Add</button>
+          </form>
+          <form th:if="${tab == 'engines'}" method="post"
+                th:action="@{/system/vehicle-catalog/engines}"
+                style="display:flex; gap:4px; align-items:center;">
+            <input class="a2k-input" style="width:200px" name="description"
+                   placeholder="engine"/>
+            <button class="a2k-toolbtn" type="submit">Add</button>
+          </form>
+          <form th:if="${tab == 'transmissions'}" method="post"
+                th:action="@{/system/vehicle-catalog/transmissions}"
+                style="display:flex; gap:4px; align-items:center;">
+            <input class="a2k-input" style="width:120px" name="code"
+                   placeholder="code"/>
+            <input class="a2k-input" style="width:200px" name="description"
+                   placeholder="description"/>
+            <button class="a2k-toolbtn" type="submit">Add</button>
+          </form>
+        </div>
       </div>
     </div>
   </div>

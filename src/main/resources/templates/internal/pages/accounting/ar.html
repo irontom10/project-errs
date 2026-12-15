@@ -10,9 +10,10 @@
       <div class="a2k-toolbar">
         <!-- legacy frmARCustomerSearch: find the customer whose AR
              detail to open (name fragment; the primary key is no
-             longer a search field). Balances are engine-computed
-             (ArService.customerBalance) and stay on the per-customer
-             AR detail page. -->
+             longer a search field). The Balance column is the engine's
+             trusted SQL expression (ArService.customerBalanceSql), so
+             it sorts/filters over the whole list; the per-customer AR
+             detail page keeps the same engine-computed balance. -->
         <span class="a2k-label">Open a customer for the AR detail and
           the engine-computed balance.</span>
       </div>
@@ -35,6 +36,7 @@
               <td th:text="${r.name}">n</td>
               <td class="num" th:text="${r.creditLimit}">0</td>
               <td th:text="${r.taxExempt} ? 'Y' : 'N'">N</td>
+              <td class="num" th:text="${r.balance}">0</td>
               <td><a class="a2k-link"
                      th:href="@{/accounting/ar/{id}(id=${r.id})}">open</a></td>
             </tr>

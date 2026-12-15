@@ -66,7 +66,7 @@ public class AccountingPageController implements NavMenuContributor {
                      @RequestParam(defaultValue = "25") int size,
                      @RequestParam Map<String, String> form,
                      Model model) {
-        var columns = AccountingService.customerColumns();
+        var columns = accounting.customerColumns();
         var result = accounting.customerGridPage(q, page, size, form);
         model.addAttribute("rows", result.items());
         model.addAttribute("pagination", result);
@@ -171,7 +171,7 @@ public class AccountingPageController implements NavMenuContributor {
                              Model model) {
         // legacy had no search box; the name column filter and the
         // shared grid filters cover the lookup
-        var columns = AccountingService.customerColumns();
+        var columns = accounting.customerColumns();
         var result = accounting.customerGridPage(null, page, size, form);
         model.addAttribute("rows", result.items());
         model.addAttribute("pagination", result);

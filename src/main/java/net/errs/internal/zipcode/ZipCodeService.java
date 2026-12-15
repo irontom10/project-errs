@@ -2,7 +2,11 @@ package net.errs.internal.zipcode;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -47,6 +51,72 @@ public class ZipCodeService {
                         rs.getString(3), rs.getString(4),
                         rs.getString(5)),
                 shopId, like, like, like));
+    }
+
+    /** Shared list grid columns for the zip-code list. Business
+     *  identifiers only (no DB PK columns); the zip primary key stays
+     *  a routing value and the unique ORDER BY tie breaker. */
+    public static List<ListGrid.Column> gridColumns() {
+        return List.of(
+                new ListGrid.Column("zip", "Zip", "text", "z.zip_code"),
+                new ListGrid.Column("city", "City", "text", "z.city"),
+                new ListGrid.Column("state", "State", "text", "z.state"),
+                new ListGrid.Column("stateName", "State Name", "text",
+                        "z.state_name"));
+    }
+
+    private static Map<String, Object> mapZipRow(
+            java.sql.ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("zip", rs.getString(2));
+        m.put("city", rs.getString(3));
+        m.put("state", rs.getString(4));
+        m.put("stateName", rs.getString(5));
+        return m;
+    }
+
+    /** One page of shop zip codes for the grid. The legacy q search
+     *  (zip/city/state fragment) feeds ONE predicate shared by the
+     *  count and the row query; sorting applies before LIMIT with the
+     *  zip primary key as the unique tie breaker; the default sort
+     *  preserves the legacy zip_code ordering. Shop-scoped. */
+    public ListGrid.Page<Map<String, Object>> gridPage(
+            String q, int page, int size, Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = gridColumns();
+        var sort = ListGrid.sort(form, columns, "zip");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "z.zip_code_id");
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String predicate = " WHERE z.shop_id = ?"
+                + " AND (z.zip_code LIKE ? ESCAPE '!'"
+                + " OR z.city LIKE ? ESCAPE '!'"
+                + " OR z.state LIKE ? ESCAPE '!')"
+                + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        args.add(like);
+        args.add(like);
+        args.add(like);
+        args.addAll(filters.args());
+        String base = " FROM zip_codes z" + predicate;
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT z.zip_code_id, z.zip_code, z.city, z.state,"
+                    + " z.state_name" + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    ZipCodeService::mapZipRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
     }
 
     /** Legacy autofill lookup: exact zip -> city/state (404 if unknown). */

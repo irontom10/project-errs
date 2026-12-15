@@ -9,9 +9,10 @@
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Statements')}"></div>
       <div class="a2k-toolbar">
         <!-- legacy showed the customer primary key as a column; the
-             id stays in the statement link. Balances are
-             engine-computed (ArService.customerBalance) and stay on
-             the statement itself. -->
+             id stays in the statement link. The Balance column is the
+             engine's trusted SQL expression
+             (ArService.customerBalanceSql); the statement itself keeps
+             the same engine-computed balance. -->
         <span class="a2k-label">Pick a customer to print their
           statement.</span>
       </div>
@@ -28,6 +29,7 @@
               <td th:text="${r.name}">n</td>
               <td class="num" th:text="${r.creditLimit}">0</td>
               <td th:text="${r.taxExempt} ? 'Y' : 'N'">N</td>
+              <td class="num" th:text="${r.balance}">0</td>
               <td><a class="a2k-link"
                      th:href="@{/accounting/statement/{id}(id=${r.id})}">
                      print</a></td>

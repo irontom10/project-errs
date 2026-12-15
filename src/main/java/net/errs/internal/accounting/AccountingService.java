@@ -13,6 +13,7 @@ import net.errs.common.web.ListGrid;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import net.errs.engine.ar.ArService;
 import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Service;
 
@@ -378,12 +379,14 @@ public class AccountingService {
             + " ELSE '90+' END";
 
     /** Shared list grid columns for the AR customer list and the
-     *  customer statements page. The engine-owned balance
-     *  (ArService.customerBalance) has no trusted SQL expression, so
-     *  it is not a grid column — it stays on the per-customer detail
-     *  page (recorded under BLOCKED in LISTS-OFFICE.md). Primary keys
-     *  stay routing values only. */
-    public static List<ListGrid.Column> customerColumns() {
+     *  customer statements page. The Balance column is the engine's
+     *  trusted SQL expression ({@link ArService#customerBalanceSql}),
+     *  so it sorts/filters over the whole list and agrees with
+     *  {@link ArService#customerBalance} (the grid tests assert the
+     *  agreement; lists-r3 integrator pass closes the office lane's
+     *  BLOCKED #1). Primary keys stay routing values only. */
+    public List<ListGrid.Column> customerColumns() {
+        long shopId = engines.engine().config().shopId();
         return List.of(
                 new ListGrid.Column("name", "Customer", "text",
                         "TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
@@ -392,7 +395,10 @@ public class AccountingService {
                 new ListGrid.Column("creditLimit", "Credit Limit", "number",
                         "c.credit_limit"),
                 new ListGrid.Column("taxExempt", "Tax exempt", "text",
-                        "CASE WHEN c.tax_exempt THEN 'Y' ELSE 'N' END"));
+                        "CASE WHEN c.tax_exempt THEN 'Y' ELSE 'N' END"),
+                new ListGrid.Column("balance", "Balance", "number",
+                        ArService.customerBalanceSql("c.customer_id",
+                                shopId)));
     }
 
     private static Map<String, Object> mapCustomerRow(
@@ -402,6 +408,7 @@ public class AccountingService {
         m.put("name", rs.getString(2).trim());
         m.put("creditLimit", rs.getBigDecimal(3));
         m.put("taxExempt", rs.getBoolean(4));
+        m.put("balance", rs.getBigDecimal(5));
         return m;
     }
 
@@ -411,7 +418,8 @@ public class AccountingService {
      *  column filters feed ONE predicate shared by the count and the
      *  row query; sorting applies before LIMIT with the customer id
      *  as the unique tie breaker. Customers are global (no shop_id
-     *  column), matching the customer maintenance list. Page is
+     *  column), matching the customer maintenance list; the Balance
+     *  column's subqueries carry the shop scope. Page is
      *  1-based. */
     public ListGrid.Page<Map<String, Object>> customerGridPage(
             String q, int page, int size, Map<String, String> form) {
@@ -429,6 +437,7 @@ public class AccountingService {
         List<Object> args = new ArrayList<>(List.of(like, like, like));
         args.addAll(filters.args());
         String base = " FROM customers c" + predicate;
+        long shopId = engines.engine().config().shopId();
         return engines.engine().readTx(conn -> {
             Long n = EngineDb.querySingle(conn,
                     "SELECT COUNT(*)" + base,
@@ -443,7 +452,9 @@ public class AccountingService {
                     + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
                     + " COALESCE(c.first_name, ''), ' ',"
                     + " COALESCE(c.last_name, ''))),"
-                    + " c.credit_limit, c.tax_exempt" + base
+                    + " c.credit_limit, c.tax_exempt,"
+                    + " " + ArService.customerBalanceSql("c.customer_id",
+                            shopId) + base
                     + " ORDER BY " + order + " LIMIT ? OFFSET ?",
                     AccountingService::mapCustomerRow, params.toArray());
             return new ListGrid.Page<>(rows, total, actual, limit);

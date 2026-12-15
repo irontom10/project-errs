@@ -3,7 +3,9 @@ package net.errs.internal.vehicle;
 import java.util.Map;
 import net.errs.common.nav.NavRegistry;
 import net.errs.common.web.HomeController;
+import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
+import net.errs.engine.ErrsException;
 import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -32,40 +34,50 @@ public class VehicleCatalogPageController {
         this.shop = shop;
     }
 
+    /** Tabbed catalog page (lists-r3): one grid per tab, shared q
+     *  search and per-column filters/sorts inside each tab's live
+     *  form. The tab parameter picks the served list; every tab keeps
+     *  its own page/size/form state in the same URL. The add-model
+     *  make dropdown still uses the unpaginated reference read. */
     @GetMapping("/system/vehicle-catalog")
-    public String index(@RequestParam(required = false) String q,
+    public String index(@RequestParam(defaultValue = "makes") String tab,
+                        @RequestParam(required = false) String q,
+                        @RequestParam(defaultValue = "1") int page,
+                        @RequestParam(defaultValue = "25") int size,
+                        @RequestParam Map<String, String> form,
                         Model model) {
         shell(model);
-        String like = q == null ? "" : q.trim().toLowerCase();
-        model.addAttribute("makes",
-                filter(catalog.makes(), like,
-                        VehicleCatalogService.MakeRow::name));
-        model.addAttribute("models",
-                filter(catalog.models(), like,
-                        r -> r.makeName() + " " + r.name()));
-        model.addAttribute("engines",
-                filter(catalog.engines(), like,
-                        VehicleCatalogService.EngineRow::description));
-        model.addAttribute("transmissions",
-                filter(catalog.transmissions(), like,
-                        r -> r.code() + " " + r.description()));
+        var columns = switch (tab) {
+            case "makes" -> VehicleCatalogService.makeColumns();
+            case "models" -> VehicleCatalogService.modelColumns();
+            case "engines" -> VehicleCatalogService.engineColumns();
+            case "transmissions"
+                    -> VehicleCatalogService.transmissionColumns();
+            default -> throw new ErrsException.Validation(
+                    "Unknown vehicle catalog tab: " + tab);
+        };
+        var result = switch (tab) {
+            case "makes" -> catalog.makeGridPage(q, page, size, form);
+            case "models" -> catalog.modelGridPage(q, page, size, form);
+            case "engines" -> catalog.engineGridPage(q, page, size, form);
+            default -> catalog.transmissionGridPage(q, page, size, form);
+        };
+        String fallback = switch (tab) {
+            case "models" -> "make";
+            case "engines" -> "engine";
+            case "transmissions" -> "description";
+            default -> "make";
+        };
+        model.addAttribute("tab", tab);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort", ListGrid.sort(form, columns, fallback));
+        model.addAttribute("form", form);
         model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("makes", catalog.makes());
         model.addAttribute("title", "Vehicle Catalog");
         return "internal/pages/system/vehicle-catalog";
-    }
-
-    private static <T> java.util.List<T> filter(java.util.List<T> rows,
-            String like, java.util.function.Function<T, String> text) {
-        if (like.isEmpty()) {
-            return rows;
-        }
-        java.util.List<T> out = new java.util.ArrayList<>();
-        for (T r : rows) {
-            if (text.apply(r).toLowerCase().contains(like)) {
-                out.add(r);
-            }
-        }
-        return out;
     }
 
     @PostMapping("/system/vehicle-catalog/makes")

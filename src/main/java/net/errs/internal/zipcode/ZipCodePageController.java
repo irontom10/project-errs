@@ -3,6 +3,7 @@ package net.errs.internal.zipcode;
 import java.util.Map;
 import net.errs.common.nav.NavRegistry;
 import net.errs.common.web.HomeController;
+import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -33,9 +34,19 @@ public class ZipCodePageController {
 
     @GetMapping("/system/zip-codes")
     public String index(@RequestParam(required = false) String q,
+                        @RequestParam(defaultValue = "1") int page,
+                        @RequestParam(defaultValue = "25") int size,
+                        @RequestParam Map<String, String> form,
                         Model model) {
         shell(model);
-        model.addAttribute("rows", zips.list(q));
+        var columns = ZipCodeService.gridColumns();
+        var result = zips.gridPage(q, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "zip"));
+        model.addAttribute("form", form);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("title", "Zip Codes");
         return "internal/pages/system/zipcodes";

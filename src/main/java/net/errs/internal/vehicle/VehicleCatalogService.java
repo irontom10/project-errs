@@ -2,9 +2,14 @@ package net.errs.internal.vehicle;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
+import net.errs.engine.EngineDb.RowMapper;
 import net.errs.engine.ErrsException;
 import org.springframework.stereotype.Service;
 
@@ -78,6 +83,142 @@ public class VehicleCatalogService {
                 rs -> new TransRow(rs.getLong(1), rs.getString(2),
                         rs.getString(3)),
                 shopId));
+    }
+
+    // ---- shared list grid (lists-r3 integrator pass) ----
+    //
+    // Four parallel reference lists under one tabbed page. Each tab's
+    // list is a grid page of its own: business identifiers only (no DB
+    // PK columns), ONE shared predicate for COUNT and rows, sort before
+    // LIMIT with the tab's PK as the unique tie breaker, shop scope.
+    // The unpaginated reads above stay for the API and for the
+    // add-model make dropdown.
+
+    public static List<ListGrid.Column> makeColumns() {
+        return List.of(
+                new ListGrid.Column("make", "Make", "text", "k.name"));
+    }
+
+    public static List<ListGrid.Column> modelColumns() {
+        return List.of(
+                new ListGrid.Column("make", "Make", "text",
+                        "COALESCE(k.name, '')"),
+                new ListGrid.Column("model", "Model", "text", "m.name"));
+    }
+
+    public static List<ListGrid.Column> engineColumns() {
+        return List.of(
+                new ListGrid.Column("engine", "Engine", "text",
+                        "e.description"));
+    }
+
+    public static List<ListGrid.Column> transmissionColumns() {
+        return List.of(
+                new ListGrid.Column("code", "Code", "text", "t.trans_code"),
+                new ListGrid.Column("description", "Description", "text",
+                        "t.description"));
+    }
+
+    /** One page of a catalog tab. {@code base} carries the FROM clause
+     *  and the shop-scoped predicate; {@code qSql} the shared legacy
+     *  q search (one LIKE placeholder per {@code qArgs}); {@code tie}
+     *  the unique PK tie breaker; {@code fallback} the legacy default
+     *  sort column. */
+    private ListGrid.Page<Map<String, Object>> gridPage(
+            List<ListGrid.Column> columns, String fallback, String tie,
+            String base, String qSql, int qArgs,
+            String select, RowMapper<Map<String, Object>> mapper,
+            String q, int page, int size, Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var sort = ListGrid.sort(form, columns, fallback);
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, tie);
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        // base carries FROM + the shop-scoped predicate (its own
+        // WHERE and placeholder), so no extra WHERE is injected here.
+        String predicate = " " + base + qSql + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        for (int i = 0; i < qArgs; i++) {
+            args.add(like);
+        }
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    select + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    mapper, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
+    public ListGrid.Page<Map<String, Object>> makeGridPage(
+            String q, int page, int size, Map<String, String> form) {
+        return gridPage(makeColumns(), "make", "k.make_id",
+                "FROM vehicle_makes k WHERE k.shop_id = ?",
+                " AND (k.name LIKE ? ESCAPE '!')", 1,
+                "SELECT k.make_id, k.name", rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("make", rs.getString(2));
+                    return m;
+                },
+                q, page, size, form);
+    }
+
+    public ListGrid.Page<Map<String, Object>> modelGridPage(
+            String q, int page, int size, Map<String, String> form) {
+        return gridPage(modelColumns(), "make", "m.model_id",
+                "FROM vehicle_models m LEFT JOIN vehicle_makes k"
+                + " ON k.make_id = m.make_id WHERE m.shop_id = ?",
+                " AND (COALESCE(k.name, '') LIKE ? ESCAPE '!'"
+                + " OR m.name LIKE ? ESCAPE '!')", 2,
+                "SELECT m.model_id, COALESCE(k.name, ''), m.name", rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("makeName", rs.getString(2));
+                    m.put("model", rs.getString(3));
+                    return m;
+                },
+                q, page, size, form);
+    }
+
+    public ListGrid.Page<Map<String, Object>> engineGridPage(
+            String q, int page, int size, Map<String, String> form) {
+        return gridPage(engineColumns(), "engine", "e.engine_id",
+                "FROM vehicle_engines e WHERE e.shop_id = ?",
+                " AND (e.description LIKE ? ESCAPE '!')", 1,
+                "SELECT e.engine_id, e.description", rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("engine", rs.getString(2));
+                    return m;
+                },
+                q, page, size, form);
+    }
+
+    public ListGrid.Page<Map<String, Object>> transmissionGridPage(
+            String q, int page, int size, Map<String, String> form) {
+        return gridPage(transmissionColumns(), "description", "t.trans_id",
+                "FROM vehicle_transmissions t WHERE t.shop_id = ?",
+                " AND (t.trans_code LIKE ? ESCAPE '!'"
+                + " OR t.description LIKE ? ESCAPE '!')", 2,
+                "SELECT t.trans_id, t.trans_code, t.description", rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("code", rs.getString(2));
+                    m.put("description", rs.getString(3));
+                    return m;
+                },
+                q, page, size, form);
     }
 
     public long addMake(String name) {

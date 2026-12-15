@@ -1,28 +1,35 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Zip Codes')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Zip Codes')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Zip Codes')}"></div>
       <div class="a2k-toolbar">
-        <form method="get" action="/system/zip-codes"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label" for="q">Find:</label>
-          <input class="a2k-input" id="q" name="q" style="width:140px"
-                 th:value="${q}"/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
-        </form>
+        <!-- legacy frmZipCodes autofill list: inline city/state edit +
+             delete per row, add form below. The shared grid keeps the
+             legacy q search (zip/city/state fragment) in the live form;
+             row mutation forms stay outside the grid form. -->
+        <span class="a2k-label">Zip autofill lookup — edit a city or
+          state inline, or add a new zip below.</span>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead>
-            <tr><th>Zip</th><th>City</th><th>State</th><th>State Name</th>
-                <th></th><th></th></tr>
-          </thead>
-          <tbody>
+
+      <form method="get" action="/system/zip-codes" id="zc-form" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('zc-form',${pagination},${sort},@{/system/zip-codes})}"></div>
+        <div class="errs-list-controls">
+          <label>General search
+            <input class="a2k-input" name="q" th:value="${q}"
+                   placeholder="zip, city or state fragment"/>
+          </label>
+        </div>
+      </form>
+
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="Zip codes table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'zc-form',${form},true)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
               <td th:text="${r.zip}">35217</td>
               <td><input class="a2k-input" style="width:160px" name="city"
@@ -34,20 +41,25 @@
                          th:value="${r.stateName}"/></td>
               <td>
                 <form th:id="'zf' + ${r.id}" method="post"
-                      th:action="@{/system/zip-codes/{id}(id=${r.id})}">
+                      th:action="@{/system/zip-codes/{id}(id=${r.id})}"
+                      style="display:inline;">
                   <button class="a2k-toolbtn" type="submit">Save</button>
                 </form>
-              </td>
-              <td>
                 <form method="post"
-                      th:action="@{/system/zip-codes/{id}/delete(id=${r.id})}">
+                      th:action="@{/system/zip-codes/{id}/delete(id=${r.id})}"
+                      style="display:inline;">
                   <button class="a2k-toolbtn" type="submit">Delete</button>
                 </form>
               </td>
             </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td th:colspan="${#lists.size(columns) + 1}" class="a2k-center">No zip codes match.</td>
+            </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('zc-form',${pagination})}"></nav>
+
       <div class="a2k-maroon-band a2k-h1" style="margin:0;">Add Zip Code</div>
       <div style="padding:8px;">
         <form method="post" th:action="@{/system/zip-codes}"
