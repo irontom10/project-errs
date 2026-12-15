@@ -442,14 +442,23 @@ public class CustomerService {
         String company = blank(f.get("companyName"));
         String last = blank(f.get("lastName"));
         String first = blank(f.get("firstName"));
-        if (company == null && last == null && first == null) {
-            throw new ErrsException.Validation(
-                    "customer needs a company name or a person name");
-        }
         String kind = f.getOrDefault("customerKind", "business");
         if (!kind.equals("person") && !kind.equals("business")) {
             throw new ErrsException.Validation(
                     "customer kind must be person or business");
+        }
+        // A business carries the company; an individual carries the
+        // person name. The forms hide the inapplicable fields per
+        // kind; this is the server-side half of that rule. Extra
+        // fields of the other kind are tolerated (legacy imported
+        // rows may carry both) and are never silently dropped.
+        if (kind.equals("business") && company == null) {
+            throw new ErrsException.Validation(
+                    "a business customer needs a company name");
+        }
+        if (kind.equals("person") && last == null && first == null) {
+            throw new ErrsException.Validation(
+                    "a person customer needs a first or last name");
         }
     }
 

@@ -98,7 +98,13 @@ public class ImportController {
     static final Set<String> SEED_TABLES = Set.of(
             "shops", "stock_locations", "ledger_accounts", "schema_migrations",
             "shop_users", "shop_user_permissions", "errs_audit_events",
-            "zip_codes", "shop_preferences");
+            "zip_codes", "shop_preferences",
+            // Test-infrastructure marker (DEPLOYMENT.md): proves the
+            // served database is the disposable local errs_db_2. Not
+            // business data — a wipe must keep the row, or the test
+            // harness fails closed and emptyShop() sees a "populated"
+            // shop forever after.
+            "errs_test_environment");
 
     /** The information_schema schema/catalog holding the served database.
      *  H2 namespaces by schema ('public'); MySQL/MariaDB namespaces by

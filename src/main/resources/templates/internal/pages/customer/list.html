@@ -54,16 +54,16 @@
         <form data-one-of="companyName firstName lastName" data-message="Enter a company, first name or last name."
               method="post" th:action="@{/customers}" class="a2k-fieldrow">
           <label class="a2k-label">Type</label>
-          <select class="a2k-select" name="customerKind">
+          <select class="a2k-select" name="customerKind" data-kind-select>
             <option value="business">Business</option>
             <option value="person">Person</option>
           </select>
-          <label class="a2k-label">Company</label>
-          <input class="a2k-input" name="companyName" maxlength="200"/>
-          <label class="a2k-label">First name</label>
-          <input class="a2k-input" name="firstName" maxlength="100"/>
-          <label class="a2k-label">Last name</label>
-          <input class="a2k-input" name="lastName" maxlength="100"/>
+          <label class="a2k-label" data-kind="business">Company</label>
+          <input class="a2k-input" data-kind="business" name="companyName" maxlength="200"/>
+          <label class="a2k-label" data-kind="person">First name</label>
+          <input class="a2k-input" data-kind="person" name="firstName" maxlength="100"/>
+          <label class="a2k-label" data-kind="person">Last name</label>
+          <input class="a2k-input" data-kind="person" name="lastName" maxlength="100"/>
           <label class="a2k-label">Customer since</label>
           <input class="a2k-input" type="date" name="customerSince"/>
           <label class="a2k-label">Credit limit</label>
