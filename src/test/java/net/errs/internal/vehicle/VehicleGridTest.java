@@ -61,6 +61,29 @@ class VehicleGridTest {
     }
 
     @Test
+    void titlesUseBusinessIdentifiersNotInternalKeys() throws Exception {
+        String run = String.valueOf(System.nanoTime());
+        long asset = asset(run, "GVU-" + run);
+        long cid = anyCustomer();
+        String detail = mvc.perform(get("/vehicles/" + asset))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(detail.contains("<title>Vehicle GVU-" + run + "</title>"),
+                "the vehicle title uses the unit number, not the PK");
+        assertTrue(!detail.contains("<title>Vehicle " + asset + "</title>"),
+                "the raw asset id must not leak into the title");
+        String scoped = mvc.perform(
+                get("/customers/{id}/vehicles", cid))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(scoped.contains("Vehicles of customer "),
+                "the per-customer title names the customer");
+        assertTrue(!scoped.contains("Vehicles of customer " + cid
+                + "</title>"),
+                "the raw customer id must not leak into the title");
+    }
+
+    @Test
     void pagesRenderTheSharedGrid() throws Exception {
         MvcResult res = mvc.perform(get("/vehicles"))
                 .andExpect(status().isOk()).andReturn();

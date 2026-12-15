@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Vehicles')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead(${title})}"></head>
 <body class="errs-adaptive errs-vehicle-maintenance">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>

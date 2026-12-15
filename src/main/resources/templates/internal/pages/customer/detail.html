@@ -164,7 +164,8 @@
           <label class="a2k-label">Region</label>
           <input class="a2k-input" name="region"/>
           <label class="a2k-label">Postal</label>
-          <input class="a2k-input" name="postal"/>
+          <input class="a2k-input" name="postal" data-zip-autocomplete
+                 data-zip-city="city" data-zip-region="region"/>
           <span></span>
           <button class="a2k-btn" type="submit">Add address</button>
         </form>
@@ -206,5 +207,6 @@
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
 <script th:src="@{/scripts/errs-entry.js}"></script>
+<script th:src="@{/scripts/errs-zip-autocomplete.js}"></script>
 </body>
 </html>

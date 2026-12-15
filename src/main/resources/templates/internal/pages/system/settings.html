@@ -28,7 +28,7 @@
             <label for="addressLine2">Address line 2</label><input class="a2k-input" id="addressLine2" name="addressLine2" type="text" th:value="${shop['address_line2']}"/>
             <label for="city">City</label><input class="a2k-input" id="city" name="city" type="text" th:value="${shop['city']}"/>
             <label for="region">State / province</label><input class="a2k-input" id="region" name="region" type="text" th:value="${shop['region']}"/>
-            <label for="postalCode">Zip / postal code</label><input class="a2k-input" id="postalCode" name="postalCode" type="text" th:value="${shop['postal_code']}"/>
+            <label for="postalCode">Zip / postal code</label><input class="a2k-input" id="postalCode" name="postalCode" type="text" data-zip-autocomplete data-zip-city="city" data-zip-region="region" th:value="${shop['postal_code']}"/>
             <label for="countryCode">Country code</label><input class="a2k-input" id="countryCode" name="countryCode" type="text" th:value="${shop['country_code']}" maxlength="2"/>
             <label for="phone">Phone number</label><input class="a2k-input" id="phone" name="phone" type="tel" th:value="${shop['phone']}"/>
             <label for="currencyCode">Currency code</label><input class="a2k-input" id="currencyCode" name="currencyCode" type="text" th:value="${shop['currency_code']}" maxlength="3"/>
@@ -73,5 +73,6 @@
   </main>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script th:src="@{/scripts/errs-zip-autocomplete.js}"></script>
 </body>
 </html>

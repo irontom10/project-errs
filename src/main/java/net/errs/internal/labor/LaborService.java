@@ -280,10 +280,26 @@ public class LaborService {
 
     public record CodeRequest(String code, String title, String description,
                               BigDecimal defaultHours, Boolean taxable,
-                              Boolean active) {}
+                              Boolean active, String trackId) {}
+
+    /** Track id -> null when unset; a set id must exist for the shop. */
+    private String trackOrNull(net.errs.engine.EngineDb db, String trackId) {
+        String id = trackId == null ? "" : trackId.trim();
+        if (id.isEmpty()) return null;
+        Long exists = db.inTx(conn -> net.errs.engine.EngineDb.querySingle(
+                conn, "SELECT COUNT(*) FROM labor_track_types"
+                + " WHERE shop_id = ? AND track_id = ?",
+                rs -> rs.getLong(1), shopId, id));
+        if (exists == null || exists == 0) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "unknown labor track type: " + id);
+        }
+        return id;
+    }
 
     public long createCode(CodeRequest req) {
         validateCode(req);
+        String track = trackOrNull(db, req.trackId());
         return db.inTx(conn -> {
             Long existing = net.errs.engine.EngineDb.querySingle(conn,
                     "SELECT labor_code_id FROM labor_codes WHERE code = ?",
@@ -295,12 +311,12 @@ public class LaborService {
             try {
                 return net.errs.engine.EngineDb.insertReturnKey(conn,
                         "INSERT INTO labor_codes (code, title, description,"
-                        + " default_hours, taxable, active)"
-                        + " VALUES (?, ?, ?, ?, ?, ?)",
+                        + " default_hours, taxable, active, track_id)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?)",
                         req.code().trim(), req.title().trim(),
                         req.description(), req.defaultHours(),
                         req.taxable() != null && req.taxable(),
-                        req.active() == null || req.active());
+                        req.active() == null || req.active(), track);
             } catch (java.sql.SQLException e) {
                 throw PartService.duplicateOrInvariant(
                         "labor code", req.code(), e);
@@ -310,17 +326,18 @@ public class LaborService {
 
     public void updateCode(long id, CodeRequest req) {
         validateCode(req);
+        String track = trackOrNull(db, req.trackId());
         db.inTx(conn -> {
             requireCode(conn, id);
             try {
                 net.errs.engine.EngineDb.exec(conn,
                         "UPDATE labor_codes SET code = ?, title = ?,"
                         + " description = ?, default_hours = ?, taxable = ?,"
-                        + " active = ? WHERE labor_code_id = ?",
+                        + " active = ?, track_id = ? WHERE labor_code_id = ?",
                         req.code().trim(), req.title().trim(),
                         req.description(), req.defaultHours(),
                         req.taxable() != null && req.taxable(),
-                        req.active() == null || req.active(), id);
+                        req.active() == null || req.active(), track, id);
             } catch (java.sql.SQLException e) {
                 throw PartService.duplicateOrInvariant(
                         "labor code", req.code(), e);

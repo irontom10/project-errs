@@ -1,6 +1,7 @@
 package net.errs.internal.labor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,10 +68,10 @@ class LaborCodesGridTest {
     void filtersRangesAndSortsApply() throws Exception {
         String run = String.valueOf(System.nanoTime());
         labor.createCode(new LaborService.CodeRequest("GLC-A" + run,
-                "Grid Code A" + run, null, null, true, true));
+                "Grid Code A" + run, null, null, true, true, null));
         labor.createCode(new LaborService.CodeRequest("GLC-B" + run,
                 "Grid Code B" + run, "grid fixture", new BigDecimal("1.5"),
-                false, true));
+                false, true, null));
         try {
             var filtered = labor.codePage(1, 500,
                     Map.of("f_code", run));
@@ -120,6 +121,55 @@ class LaborCodesGridTest {
                     Map.of("f_code", run, "order", "code:desc"));
             assertTrue(desc.items().get(0).code().endsWith("-B" + run),
                     "code:desc must sort the fixtures B before A");
+        } finally {
+            cleanup(run);
+        }
+    }
+
+    @Test
+    void trackAssignmentOnCreateAndUpdate() throws Exception {
+        String run = String.valueOf(System.nanoTime());
+        String track = labor.tracks().get(0).trackId();
+        long id = labor.createCode(new LaborService.CodeRequest(
+                "GLC-T" + run, "Grid Track " + run, null, null, true, true,
+                track));
+        try {
+            assertEquals(track, labor.code(id).trackId(),
+                    "a create with a track must persist the track id");
+
+            // The edit form preselects the stored track (legacy
+            // frmLaborUpdate cboLaborTrackTypes parity).
+            String html = mvc.perform(get("/labor/" + id))
+                    .andExpect(status().isOk()).andReturn()
+                    .getResponse().getContentAsString();
+            java.util.regex.Pattern preselected = java.util.regex.Pattern
+                    .compile("<option(?=[^>]*value=\""
+                            + java.util.regex.Pattern.quote(track)
+                            + "\")(?=[^>]*selected)");
+            assertTrue(preselected.matcher(html).find(),
+                    "the codeform must preselect the stored track");
+
+            // Update persists a changed track.
+            String second = labor.tracks().get(
+                    labor.tracks().size() - 1).trackId();
+            labor.updateCode(id, new LaborService.CodeRequest(
+                    "GLC-T" + run, "Grid Track " + run, null, null,
+                    true, true, second));
+            assertEquals(second, labor.code(id).trackId(),
+                    "an update must persist the changed track");
+
+            // Update clears the track when unset.
+            labor.updateCode(id, new LaborService.CodeRequest(
+                    "GLC-T" + run, "Grid Track " + run, null, null,
+                    true, true, null));
+            assertEquals(null, labor.code(id).trackId(),
+                    "an update without a track must clear it");
+
+            // Unknown track ids fail closed.
+            assertThrows(net.errs.engine.ErrsException.Validation.class,
+                    () -> labor.createCode(new LaborService.CodeRequest(
+                            "GLC-T" + run + "X", "Grid Track X", null, null,
+                            true, true, "no-such-track")));
         } finally {
             cleanup(run);
         }

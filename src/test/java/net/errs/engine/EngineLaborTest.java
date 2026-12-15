@@ -112,7 +112,8 @@ class EngineLaborTest {
             throw new IllegalStateException(e);
         }
         long codeId = labor.createCode(new LaborService.CodeRequest(
-                "LCP-" + random8(), "rate probe", null, null, false, true));
+                "LCP-" + random8(), "rate probe", null, null, false, true,
+                null));
         MockMvc mvc = api();
         String body = json.writeValueAsString(Map.of(
                 "laborCodeId", codeId, "levelCode", "A",

@@ -102,6 +102,9 @@ public class CustomerService {
 
     public static List<ListGrid.Column> listColumns() {
         return List.of(
+                new ListGrid.Column("kind","Type","text",
+                        "CASE c.customer_kind WHEN 'person'"
+                        + " THEN 'Person' ELSE 'Business' END"),
                 new ListGrid.Column("first","First Name","text","COALESCE(c.first_name,'')"),
                 new ListGrid.Column("last","Last Name","text","COALESCE(c.last_name,'')"),
                 new ListGrid.Column("company","Company","text","COALESCE(c.company_name,'')"),

@@ -34,10 +34,25 @@ final class AutosImport {
     );
 
     private final Connection c;
+    private final String customerNames;
     private final Map<String,Map<String,Long>> ids = new HashMap<>();
     private final Map<Long,Integer> lines = new HashMap<>();
 
-    AutosImport(Connection c) { this.c = c; }
+    /** Default: legacy CompanyName is the company name (current
+     *  behavior); 'person' treats a name without a contact as a
+     *  person. The choice is offered at import time and persisted
+     *  per shop (shop_preferences importCustomerNames). */
+    AutosImport(Connection c) { this(c, "company"); }
+
+    AutosImport(Connection c, String customerNames) {
+        this.c = c;
+        this.customerNames = customerNames == null ? "company" : customerNames;
+        if (!this.customerNames.equals("company")
+                && !this.customerNames.equals("person")) {
+            throw new IllegalArgumentException(
+                    "customer names must be company or person");
+        }
+    }
 
     void read(Database db) throws SQLException, IOException {
         if (db.getFileFormat() != Database.FileFormat.V2000 && db.getFileFormat() != Database.FileFormat.V2003)
@@ -102,7 +117,19 @@ final class AutosImport {
     private boolean project(String table,String key,Row r,Map<String,Object> f) {
         switch (table) {
             case "customers" -> {
-                f.put("customer_kind",Objects.toString(r.get("CompanyName"),"").isBlank()?"person":"business");
+                String company = Objects.toString(r.get("CompanyName"), "")
+                        .trim();
+                boolean contact = !Objects.toString(r.get("ContactFirstName"), "")
+                        .isBlank()
+                        || !Objects.toString(r.get("ContactLastName"), "")
+                                .isBlank();
+                // company: a name makes a business, a blank name is a
+                // person. person: only a name AND a contact make a
+                // business — a lone name is the person.
+                f.put("customer_kind",
+                        customerNames.equals("person")
+                                ? (!company.isBlank() && contact ? "business" : "person")
+                                : (company.isBlank() ? "person" : "business"));
                 f.put("customer_since",r.get("CustSince"));
                 f.put("customer_source",r.get("SourceID"));
                 f.put("tax_exempt",yes(r,"TaxExempt"));

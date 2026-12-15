@@ -89,6 +89,7 @@
           <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'cl-sort',${form},true)}"></thead>
           <tbody id="errs-list-body">
             <tr th:each="r : ${rows}" th:data-id="${r.id}">
+              <td th:text="${r.kind == 'person'} ? 'Person' : 'Business'"></td>
               <td th:text="${r.first}"></td>
               <td><a class="a2k-link" th:if="${!#strings.isEmpty(r.last)}" th:href="@{/customers/{id}(id=${r.id})}" th:text="${r.last}"></a></td>
               <td><a class="a2k-link" th:if="${!#strings.isEmpty(r.company)}" th:href="@{/customers/{id}(id=${r.id})}" th:text="${r.company}"></a></td>
@@ -108,7 +109,7 @@
               </td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="12" class="a2k-center">No customers match.</td>
+              <td colspan="13" class="a2k-center">No customers match.</td>
             </tr>
           </tbody>
         </table>

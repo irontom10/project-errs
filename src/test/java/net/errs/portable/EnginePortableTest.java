@@ -156,4 +156,45 @@ class EnginePortableTest {
             }
         }
     }
+
+    /** The CLI import keeps the default company reading: the fixture
+     *  customer "Alpha" has a name and no contact, so it is a business
+     *  and the choice persists per shop. */
+    @Test void customerNameChoiceDefaultsToCompany() throws Exception {
+        load();
+        try (var c=connect(); var s=c.createStatement()) {
+            try (var r=s.executeQuery(
+                    "SELECT customer_kind,(SELECT pref_value FROM shop_preferences"
+                    + " WHERE shop_id=1 AND pref_key='importCustomerNames')"
+                    + " FROM customers WHERE company_name='Alpha'")) {
+                assertTrue(r.next());
+                assertEquals("business",r.getString(1));
+                assertEquals("company",r.getString(2));
+            }
+        }
+    }
+
+    /** The person reading: a name without a contact person is a
+     *  person; the choice persists for audit. */
+    @Test void personNameChoiceTreatsLoneNamesAsPersons() throws Exception {
+        Path person=dir.resolve("person-shop");
+        try (var c=java.sql.DriverManager.getConnection(
+                PortableStore.url(person),"sa","")) {
+            PortableStore.initialize(c);
+            MigrationRunner.run(c,1);
+            AutosExchange.importSnapshot(c,source,"person");
+        }
+        try (var c=java.sql.DriverManager.getConnection(
+                PortableStore.url(person),"sa","");
+             var s=c.createStatement()) {
+            try (var r=s.executeQuery(
+                    "SELECT customer_kind,(SELECT pref_value FROM shop_preferences"
+                    + " WHERE shop_id=1 AND pref_key='importCustomerNames')"
+                    + " FROM customers WHERE company_name='Alpha'")) {
+                assertTrue(r.next());
+                assertEquals("person",r.getString(1));
+                assertEquals("person",r.getString(2));
+            }
+        }
+    }
 }

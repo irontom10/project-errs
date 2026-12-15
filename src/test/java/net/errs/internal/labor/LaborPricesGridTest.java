@@ -50,7 +50,8 @@ class LaborPricesGridTest {
     void filtersRangesAndSortsApply() {
         String run = String.valueOf(System.nanoTime());
         long codeId = labor.createCode(new LaborService.CodeRequest(
-                "GLP-" + run, "Grid Price " + run, null, null, true, true));
+                "GLP-" + run, "Grid Price " + run, null, null, true, true,
+                null));
         String level = labor.levels().get(0).code();
         labor.putPrice(codeId, level, new BigDecimal("12.50"));
 
