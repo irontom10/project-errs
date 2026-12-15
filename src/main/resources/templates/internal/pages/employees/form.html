@@ -8,7 +8,7 @@
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${title})}"></div>
       <div class="a2k-plain">
-        <form method="post" action="/employees" class="a2k-fieldrow">
+        <form method="post" th:action="@{/employees}" class="a2k-fieldrow">
           <input type="hidden" name="employeeId" th:value="${employeeId}"/>
           <label class="a2k-label">Employee code</label>
           <input class="a2k-input" name="code" th:value="${code}"/>

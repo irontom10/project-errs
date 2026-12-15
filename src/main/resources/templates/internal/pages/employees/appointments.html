@@ -59,7 +59,7 @@
       <div th:if="${customerId != null}">
         <div class="a2k-maroon-band">New Appointment</div>
         <div class="a2k-plain">
-          <form method="post" action="/appointments" class="a2k-fieldrow">
+          <form method="post" th:action="@{/appointments}" class="a2k-fieldrow">
             <input type="hidden" name="customerId" th:value="${customerId}"/>
             <label class="a2k-label">Vehicle</label>
             <select class="a2k-select" name="assetId">

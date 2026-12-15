@@ -43,7 +43,7 @@
       <div th:if="${customerId != null}">
         <div class="a2k-maroon-band">New Reminder</div>
         <div class="a2k-plain">
-          <form method="post" action="/reminders" class="a2k-fieldrow">
+          <form method="post" th:action="@{/reminders}" class="a2k-fieldrow">
             <input type="hidden" name="customerId" th:value="${customerId}"/>
             <label class="a2k-label">Reminder type</label>
             <select class="a2k-select" name="planId">

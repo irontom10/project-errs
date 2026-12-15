@@ -25,7 +25,7 @@
       </div>
       <!-- legacy frmAddLaborTrackType "Add Labor Track Type" dialog -->
       <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Add Labor Track Type</div>
-      <form method="post" action="/labor/tracks" class="a2k-fieldrow"
+      <form method="post" th:action="@{/labor/tracks}" class="a2k-fieldrow"
             style="padding:6px;">
         <span class="a2k-label">Track ID</span>
         <input class="a2k-input" name="trackId" required placeholder="track id"/>

@@ -7,7 +7,7 @@
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Group ' + ${group.groupId})}"></div>
-      <form method="post" action="/parts/groups">
+      <form method="post" th:action="@{/parts/groups}">
         <div style="padding:8px;">
           <label class="a2k-label">Group ID</label>
           <input class="a2k-input" name="groupId" style="width:120px"
