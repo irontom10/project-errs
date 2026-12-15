@@ -151,6 +151,65 @@ public class InventoryService {
         });
     }
 
+    /** Grid columns for the standing low-stock list: the inventory list
+     *  shapes minus the derived LOW flag (the standing predicate already
+     *  implies it). */
+    public static List<ListGrid.Column> lowColumns() {
+        return List.of(
+                new ListGrid.Column("partNumber","Part Number","text","p.part_number"),
+                new ListGrid.Column("description","Description","text","p.description"),
+                new ListGrid.Column("location","Location","text","sl.code"),
+                new ListGrid.Column("onHand","On Hand","number",STOCK_BALANCE),
+                new ListGrid.Column("minimum","Min Quantity","number","p.minimum_quantity"),
+                new ListGrid.Column("reorder","Reorder Quantity","number","p.reorder_quantity"));
+    }
+
+    /** Paged low-stock list: COUNT and rows share ONE predicate (stock
+     *  parts with a minimum, on hand below it), sorting applies before
+     *  LIMIT, part/location is the unique tie breaker. */
+    public ListGrid.Page<OnHandRow> lowPage(int page, int size,
+                                            Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = lowColumns();
+        var sort = ListGrid.sort(form, columns, "partNumber");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "p.part_id, sl.stock_location_id");
+        String predicate = " FROM parts p JOIN stock_locations sl"
+                + " ON sl.shop_id = ?"
+                + " WHERE p.stock_item = TRUE AND p.minimum_quantity"
+                + " IS NOT NULL AND " + STOCK_BALANCE
+                + " < p.minimum_quantity" + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn, "SELECT COUNT(*)" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<OnHandRow> rows = EngineDb.queryList(conn,
+                    "SELECT p.part_id, p.part_number, p.description,"
+                    + " p.stock_item, sl.stock_location_id, sl.code,"
+                    + STOCK_BALANCE + ", p.minimum_quantity,"
+                    + " p.reorder_quantity" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> {
+                        BigDecimal onHand = rs.getBigDecimal(7);
+                        BigDecimal min = rs.getBigDecimal(8);
+                        return new OnHandRow(rs.getLong(1), rs.getString(2),
+                                rs.getString(3), rs.getBoolean(4),
+                                rs.getLong(5), rs.getString(6), onHand, min,
+                                rs.getBigDecimal(9),
+                                min != null && onHand.compareTo(min) < 0);
+                    }, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     private static String queryFilter() {
         return " ? = '' OR p.part_number = ?"
                 + " OR p.part_number LIKE CONCAT(?, '%')"

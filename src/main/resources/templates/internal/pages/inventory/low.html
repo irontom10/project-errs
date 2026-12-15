@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Low Inventory List')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Low Inventory List')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -15,32 +15,33 @@
           Legacy close-time MinQuan prompt shown here as a standing list.
         </span>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead>
-            <tr><th>Part #</th><th>Part Description</th><th>Location</th>
-                <th>On Hand</th><th>Min Quan</th><th>Re-Order</th></tr>
-          </thead>
-          <tbody>
-            <tr th:each="r : ${rows}">
+      <form method="get" th:action="@{/inventory/low}" id="low-search"
+            data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('low-search',${pagination},${sort},@{/inventory/low})}"></div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Low inventory results">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'low-search',${form},false)}"></thead>
+          <tbody id="errs-list-body">
+            <tr th:each="r : ${rows}" th:data-id="${r.partId}">
               <td><a class="a2k-link" th:href="@{'/parts/' + ${r.partId}}"
                      th:text="${r.partNumber}">P#</a></td>
               <td th:text="${r.description}">desc</td>
               <td th:text="${r.locationCode}">loc</td>
-              <td class="num warn"
-                  th:text="${r.onHand}">0</td>
-              <td class="num"
-                  th:text="${r.minimumQuantity}">0</td>
+              <td class="num warn" th:text="${r.onHand}">0</td>
+              <td class="num" th:text="${r.minimumQuantity}">0</td>
               <td class="num"
                   th:text="${r.reorderQuantity == null ? '' :
                             r.reorderQuantity}">0</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="6">No stock parts below minimum quantity.</td>
+              <td colspan="6" class="a2k-center">No stock parts below minimum quantity.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('low-search',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

@@ -55,10 +55,28 @@ public class InventoryPageController {
     }
 
     @GetMapping("/inventory/low")
-    public String low(Model model) {
+    public String low(@RequestParam java.util.Map<String, String> form,
+                      Model model) {
         shell(model);
-        model.addAttribute("rows", inventory.lowStock());
+        var columns = InventoryService.lowColumns();
+        var result = inventory.lowPage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "partNumber"));
+        model.addAttribute("form", form);
         return "internal/pages/inventory/low";
+    }
+
+    private static int pageNumber(String value, int fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation("Invalid page or page size");
+        }
     }
 
     /** Legacy "Receive Ordered Inventory" (frmInventoryListOnOrder):
