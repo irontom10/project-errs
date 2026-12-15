@@ -47,7 +47,13 @@ public class ComCustomerReport implements ReportFamily {
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
+        // work_orders is shop-owned: woCount counts only this shop's
+        // work orders (customers is a global table, so the customer
+        // list itself spans shops by design). The count query carries
+        // the same placeholder — executeReport shares one arg list.
+        List<Object> args = List.of(
+                reports.engines().engine().config().shopId());
+
         String baseQuery = """
                 SELECT c.customer_id AS customerId,
                        COALESCE(c.company_name, '') AS companyName,
@@ -56,18 +62,24 @@ public class ComCustomerReport implements ReportFamily {
                        COUNT(w.work_order_id) AS woCount
                 FROM customers c
                 LEFT JOIN work_orders w ON w.customer_id = c.customer_id
+                    AND w.shop_id = ?
                 WHERE c.deleted_at IS NULL
                 GROUP BY c.customer_id
                 ORDER BY c.company_name, c.last_name
                 """;
         
         String countQuery = """
-                SELECT COUNT(*)
-                FROM customers c
-                WHERE c.deleted_at IS NULL
+                SELECT COUNT(*) FROM (
+                    SELECT c.customer_id
+                    FROM customers c
+                    LEFT JOIN work_orders w ON w.customer_id = c.customer_id
+                        AND w.shop_id = ?
+                    WHERE c.deleted_at IS NULL
+                    GROUP BY c.customer_id
+                ) t
                 """;
         
-        return reports.executeReport(baseQuery, countQuery, List.of(), 
+        return reports.executeReport(baseQuery, countQuery, args, 
                 params, columns());
     }
 
