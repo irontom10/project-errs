@@ -34,12 +34,25 @@ class PartSearchWildcardTest {
         }
     }
 
+    private void dropFixtures(String... numbers) throws Exception {
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement(
+                     "DELETE FROM parts WHERE part_number IN (?, ?, ?)")) {
+            ps.setString(1, numbers[0]);
+            ps.setString(2, numbers[1]);
+            ps.setString(3, numbers[2]);
+            ps.executeUpdate();
+        }
+    }
+
     @Test
     void wildcardCharactersMatchLiterally() throws Exception {
         String run = String.valueOf(System.nanoTime());
-        part("XW1-" + run, "oil 10%Y filter");
-        part("XW2-" + run, "oil 10YA filter");
-        part("XW3-" + run, "oil 10xY filter");
+        String n1 = "XW1-" + run, n2 = "XW2-" + run, n3 = "XW3-" + run;
+        try {
+            part(n1, "oil 10%Y filter");
+            part(n2, "oil 10YA filter");
+            part(n3, "oil 10xY filter");
 
         // The dev DB persists across runs: assert only this run's
         // fixtures, never the accumulated earlier ones.
@@ -62,5 +75,8 @@ class PartSearchWildcardTest {
                 .filter(r -> r.partNumber().endsWith(run)).toList();
         assertEquals(1, mineSearch.size(),
                 "the search form must match the literal term only");
+        } finally {
+            dropFixtures(n1, n2, n3);
+        }
     }
 }
