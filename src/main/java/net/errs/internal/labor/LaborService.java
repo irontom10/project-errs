@@ -282,6 +282,62 @@ public class LaborService {
 
     // ---- labor prices (per price level = legacy rate tier A-D) ----
 
+    /** Grid columns for the Labor Prices list. */
+    public static List<ListGrid.Column> priceColumns() {
+        return List.of(
+                new ListGrid.Column("code", "Labor Code", "text", "lc.code"),
+                new ListGrid.Column("title", "Title", "text", "lc.title"),
+                new ListGrid.Column("levelCode", "Price Level", "text",
+                        "pl.code"),
+                new ListGrid.Column("hourlyRate", "Hourly Rate", "number",
+                        "lp.hourly_rate"));
+    }
+
+    /** Paged price list: COUNT and rows share ONE predicate, sorting
+     *  applies before LIMIT, the (labor_code_id, price_level_id)
+     *  primary key is the unique tie breaker. */
+    public ListGrid.Page<PriceRow> pricePage(int page, int size,
+                                             Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = priceColumns();
+        var sort = ListGrid.sort(form, columns, "code");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "lp.labor_code_id, pl.price_level_id");
+        String query = form.get("q") == null ? "" : form.get("q").trim();
+        String predicate = " FROM labor_prices lp"
+                + " JOIN labor_codes lc ON lc.labor_code_id ="
+                + " lp.labor_code_id"
+                + " JOIN price_levels pl ON pl.price_level_id ="
+                + " lp.price_level_id"
+                + " WHERE pl.shop_id = ? AND (? = '' OR lc.code LIKE"
+                + " CONCAT(?, '%') OR lc.title LIKE CONCAT('%', ?, '%'))"
+                + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        java.util.Collections.addAll(args, query, query, query);
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = net.errs.engine.EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<PriceRow> rows = net.errs.engine.EngineDb.queryList(conn,
+                    "SELECT lp.labor_code_id, lc.code, lc.title,"
+                    + " pl.price_level_id, pl.code, lp.hourly_rate"
+                    + predicate + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> new PriceRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getLong(4), rs.getString(5),
+                            rs.getBigDecimal(6)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     public java.util.List<PriceRow> prices(String q, int page, int size) {
         return priceRows(q, page, size, false);
     }

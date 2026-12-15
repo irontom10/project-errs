@@ -1,48 +1,42 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Labor Prices')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Labor Prices')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Labor Prices')}"></div>
       <div class="a2k-toolbar">
-        <form method="get" action="/labor/prices"
-              style="display:flex; gap:4px; align-items:center;">
-          <input type="hidden" name="size" th:value="${size}"/>
-          <label class="a2k-label" for="q">Search:</label>
-          <input class="a2k-input" style="width:220px;" id="q" name="q"
-                 th:value="${q}"/>
-          <button class="a2k-toolbtn" type="submit">Find</button>
-        </form>
         <a class="a2k-toolbtn" href="/labor">Labor Types</a>
-        <span style="margin-left:auto;" th:text="${'Page ' + page}"></span>
-        <a class="a2k-toolbtn" th:if="${page > 1}"
-           th:href="@{/labor/prices(q=${q},size=${size},page=${page - 1})}">Previous</a>
-        <a class="a2k-toolbtn" th:if="${hasNext}"
-           th:href="@{/labor/prices(q=${q},size=${size},page=${page + 1})}">Next</a>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead>
-            <tr><th>Labor Code</th><th>Title</th><th>Price Level</th>
-                <th>Hourly Rate</th></tr>
-          </thead>
-          <tbody>
-            <tr th:each="r : ${rows}">
+      <form method="get" th:action="@{/labor/prices}" id="prices-search"
+            data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('prices-search',${pagination},${sort},@{/labor/prices})}"></div>
+        <div class="errs-list-controls">
+          <label>General search <input class="a2k-input" name="q"
+                                       th:value="${form['q']}"/></label>
+        </div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Labor price results">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'prices-search',${form},false)}"></thead>
+          <tbody id="errs-list-body">
+            <tr th:each="r : ${rows}" th:data-id="${r.laborCodeId}">
               <td th:text="${r.code}">code</td>
               <td th:text="${r.title}">title</td>
               <td th:text="${r.levelCode}">A</td>
-              <td class="num"
-                  th:text="${r.hourlyRate}">0</td>
+              <td class="num" th:text="${r.hourlyRate}">0</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="4">No matching labor prices.</td>
+              <td colspan="4" class="a2k-center">No matching labor prices.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('prices-search',${pagination})}"></nav>
+      <!-- legacy Set Rate dialog: a mutation form, outside the grid form -->
       <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Set Rate</div>
       <form method="post" th:action="@{/labor/prices}" class="a2k-fieldrow"
             style="padding:6px;">

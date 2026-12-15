@@ -131,19 +131,18 @@ public class LaborPageController {
     }
 
     @GetMapping("/labor/prices")
-    public String prices(@RequestParam(required = false) String q,
-                         @RequestParam(defaultValue = "1") int page,
-                         @RequestParam(defaultValue = "50") int size,
+    public String prices(@RequestParam java.util.Map<String, String> form,
                          Model model) {
         shell(model);
-        model.addAttribute("q", q == null ? "" : q);
-        int limit = Math.min(500, Math.max(1, size));
-        int current = Math.max(1, page);
-        var rows = labor.priceRows(q, current, limit, true);
-        model.addAttribute("rows", rows.subList(0, Math.min(limit, rows.size())));
-        model.addAttribute("page", current);
-        model.addAttribute("size", limit);
-        model.addAttribute("hasNext", rows.size() > limit);
+        var columns = LaborService.priceColumns();
+        var result = labor.pricePage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "code"));
+        model.addAttribute("form", form);
         model.addAttribute("levels", labor.levels());
         model.addAttribute("codes", labor.allCodes());
         return "internal/pages/labor/prices";
