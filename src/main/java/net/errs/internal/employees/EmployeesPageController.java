@@ -1,5 +1,6 @@
 package net.errs.internal.employees;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.errs.common.nav.NavItem;
@@ -113,20 +114,26 @@ public class EmployeesPageController implements NavMenuContributor {
     }
 
     @GetMapping("/appointments")
-    public String appointments(@RequestParam(required = false) String q,
-                               @RequestParam(required = false)
-                               Long employeeId,
-                               @RequestParam(required = false) String apDate,
-                               @RequestParam(required = false)
-                               Long customerId,
+    public String appointments(@RequestParam Map<String, String> form,
                                Model model) {
-        model.addAttribute("rows",
-                employees.listAppointments(q, employeeId, apDate, 200));
+        var columns = EmployeesService.appointmentColumns();
+        // The legacy schedule view opens newest-first.
+        var f = new LinkedHashMap<>(form);
+        f.putIfAbsent("order", "startsAt:desc");
+        var result = employees.appointmentPage(
+                pageNumber(f.get("page"), 1),
+                pageNumber(f.get("size"), 50), f);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(f, columns, "startsAt"));
+        model.addAttribute("form", f);
+        String q = f.get("q") == null ? "" : f.get("q");
         model.addAttribute("employees", employees.list("", 100));
         model.addAttribute("customers", employees.customerSearch(q, 50));
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("employeeId", employeeId);
-        model.addAttribute("apDate", apDate == null ? "" : apDate);
+        Long customerId = Boundary.idOrNull(f.get("customerId"),
+                "customerId");
         model.addAttribute("customerId", customerId);
         if (customerId != null) {
             model.addAttribute("vehicles", wo.vehiclesOf(customerId));

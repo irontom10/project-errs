@@ -492,6 +492,110 @@ public class EmployeesService {
                 like, like, like, like, limit));
     }
 
+    /** Grid row for the Appointments list. Null expected minutes stay
+     *  null (never silently zero); the appointment id is the row key
+     *  for the Edit/Cancel actions, never a column. */
+    public record AppointmentRow(long id, String startsAt,
+                                 Integer minutes, String status,
+                                 String notes, String customer,
+                                 String employee, String vehicle) {}
+
+    /** Grid columns for the Appointments list: customer/employee/vehicle
+     *  names, the start datetime, expected minutes and status. */
+    public static List<ListGrid.Column> appointmentColumns() {
+        return List.of(
+                new ListGrid.Column("customer", "Customer", "text",
+                        "TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                        + " COALESCE(c.first_name, ''), ' ',"
+                        + " COALESCE(c.last_name, '')))"),
+                new ListGrid.Column("employee", "Employee", "text",
+                        "TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
+                        + " COALESCE(e.last_name, '')))"),
+                new ListGrid.Column("vehicle", "Vehicle", "text",
+                        "TRIM(CONCAT(COALESCE(CONCAT('', v.model_year),"
+                        + " ''), ' ',"
+                        + " COALESCE(v.manufacturer, ''), ' ',"
+                        + " COALESCE(v.model, '')))"),
+                new ListGrid.Column("startsAt", "Starts", "date",
+                        "a.starts_at"),
+                new ListGrid.Column("minutes", "Min", "number",
+                        "a.expected_minutes"),
+                new ListGrid.Column("status", "Status", "text",
+                        "a.status"),
+                new ListGrid.Column("notes", "Notes", "text",
+                        "COALESCE(a.notes, '')"));
+    }
+
+    /** Paged appointment list: COUNT and rows share ONE predicate
+     *  (legacy frmAppEmpSch employee + appointment-date filters plus
+     *  the customer search), sorting applies before LIMIT and
+     *  appointment_id is the unique tie breaker. */
+    public ListGrid.Page<AppointmentRow> appointmentPage(int page,
+                                                         int size,
+                                                         Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = appointmentColumns();
+        var sort = ListGrid.sort(form, columns, "startsAt");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "a.appointment_id");
+        String q = form.get("q") == null ? "" : form.get("q").trim();
+        String employeeId = form.get("employeeId") == null ? ""
+                : form.get("employeeId").trim();
+        String apDate = form.get("apDate") == null ? ""
+                : form.get("apDate").trim();
+        String like = "%" + q + "%";
+        String predicate = " FROM appointments a"
+                + " JOIN customers c ON c.customer_id = a.customer_id"
+                + " LEFT JOIN employees e"
+                + " ON e.employee_id = a.assigned_employee_id"
+                + " LEFT JOIN assets v ON v.asset_id = a.asset_id"
+                + " WHERE a.shop_id = ?"
+                + " AND (? = '' OR a.assigned_employee_id = ?)"
+                + " AND (? = '' OR DATE(a.starts_at) = ?)"
+                + " AND (? = '' OR c.company_name LIKE ?"
+                + " OR c.first_name LIKE ? OR c.last_name LIKE ?)"
+                + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(engines.engine().config().shopId());
+        args.add(employeeId);
+        args.add(employeeId);
+        args.add(apDate);
+        args.add(apDate);
+        java.util.Collections.nCopies(4, like).forEach(args::add);
+        args.addAll(filters.args());
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn, "SELECT COUNT(*)"
+                    + predicate, rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<AppointmentRow> rows = EngineDb.queryList(conn,
+                    "SELECT a.appointment_id, a.starts_at,"
+                    + " a.expected_minutes, a.status,"
+                    + " COALESCE(a.notes, ''),"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ',"
+                    + " COALESCE(c.last_name, ''))) AS customer,"
+                    + " TRIM(CONCAT(COALESCE(e.first_name, ''), ' ',"
+                    + " COALESCE(e.last_name, ''))) AS employee,"
+                    + " TRIM(CONCAT(COALESCE(CONCAT('', v.model_year),"
+                    + " ''), ' ',"
+                    + " COALESCE(v.manufacturer, ''), ' ',"
+                    + " COALESCE(v.model, ''))) AS vehicle" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> new AppointmentRow(rs.getLong(1),
+                            rs.getString(2),
+                            rs.getObject(3, Integer.class),
+                            rs.getString(4), rs.getString(5),
+                            rs.getString(6), rs.getString(7),
+                            rs.getString(8)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     /** Customer picker source (same contract as the WO wizard). */
     public List<Map<String, Object>> customerSearch(String q, int limit) {
         String like = "%" + (q == null ? "" : q.trim()) + "%";

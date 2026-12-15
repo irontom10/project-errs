@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Appointments')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Appointments')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -9,25 +9,6 @@
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Appointments')}"></div>
 
       <div class="a2k-plain">
-        <form method="get" action="/appointments" class="a2k-fieldrow">
-          <label class="a2k-label">Find customer:</label>
-          <input class="a2k-input" style="width:220px" name="q"
-                 th:value="${q}"/>
-          <!-- legacy frmAppEmpSch schedule filters (Label2 Employee,
-               Label0 Appointment Date) -->
-          <label class="a2k-label">Employee:</label>
-          <select class="a2k-select" style="width:160px" name="employeeId">
-            <option value="">(all)</option>
-            <option th:each="e : ${employees}" th:value="${e.id}"
-                    th:text="${e.name}"
-                    th:selected="${employeeId != null
-                                  and employeeId == e.id}">emp</option>
-          </select>
-          <label class="a2k-label">Appointment Date:</label>
-          <input class="a2k-input" style="width:130px" name="apDate"
-                 type="date" th:value="${apDate}"/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
-        </form>
         <!-- legacy frmApptAddNewCust: customer create reachable from the
              appointment flow (delta: on the customers page, not inline) -->
         <a class="a2k-link" href="/customers">Add New Customer</a>
@@ -89,22 +70,45 @@
       </div>
 
       <div class="a2k-maroon-band">Appointments</div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>#</th><th>Customer</th><th>Employee</th>
-            <th>Vehicle</th><th>Starts</th><th>Min</th><th>Status</th>
-            <th>Notes</th><th></th></tr></thead>
-          <tbody>
+      <form method="get" th:action="@{/appointments}" id="appt-search"
+            data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('appt-search',${pagination},${sort},@{/appointments})}"></div>
+        <div class="errs-list-controls">
+          <label>Find customer <input class="a2k-input" name="q"
+                                      th:value="${form['q']}"/></label>
+        </div>
+        <details class="errs-list-advanced">
+          <summary>Legacy schedule filters (frmAppEmpSch)</summary>
+          <div class="errs-list-controls">
+            <label>Employee
+              <select class="a2k-select" name="employeeId">
+                <option value="">(all)</option>
+                <option th:each="e : ${employees}" th:value="${e.id}"
+                        th:text="${e.name}"
+                        th:selected="${form['employeeId'] != null
+                                      and form['employeeId'] == e.id}">emp</option>
+              </select></label>
+            <label>Appointment Date
+              <input class="a2k-input" name="apDate" type="date"
+                     th:value="${form['apDate']}"/></label>
+          </div>
+        </details>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Appointment results">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'appt-search',${form},true)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="a : ${rows}">
-              <td th:text="${a.id}">1</td>
               <td th:text="${a.customer}">cust</td>
               <td th:text="${a.employee}">emp</td>
               <td th:text="${a.vehicle}">veh</td>
               <td th:text="${a.startsAt}">when</td>
-              <td th:text="${a.minutes}">0</td>
+              <td class="num" th:text="${a.minutes}">0</td>
               <td th:text="${a.status}">status</td>
               <td th:text="${a.notes}">notes</td>
               <td>
+                <!-- row mutation forms stay outside the grid form -->
                 <a class="a2k-link" th:if="${a.status == 'scheduled'}"
                    th:href="@{/appointments/{id}/edit(id=${a.id})}">Edit</a>
                 <form th:if="${a.status == 'scheduled'}" method="post"
@@ -114,9 +118,13 @@
                 </form>
               </td>
             </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="8" class="a2k-center">No appointments.</td>
+            </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('appt-search',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
