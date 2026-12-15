@@ -359,6 +359,79 @@ public class AccountingService {
 
     // ---- shared list grid ------------------------------------------
 
+    /** Shared list grid columns for the AR customer list and the
+     *  customer statements page. The engine-owned balance
+     *  (ArService.customerBalance) has no trusted SQL expression, so
+     *  it is not a grid column — it stays on the per-customer detail
+     *  page (recorded under BLOCKED in LISTS-OFFICE.md). Primary keys
+     *  stay routing values only. */
+    public static List<ListGrid.Column> customerColumns() {
+        return List.of(
+                new ListGrid.Column("name", "Customer", "text",
+                        "TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                        + " COALESCE(c.first_name, ''), ' ',"
+                        + " COALESCE(c.last_name, '')))"),
+                new ListGrid.Column("creditLimit", "Credit Limit", "number",
+                        "c.credit_limit"),
+                new ListGrid.Column("taxExempt", "Tax exempt", "text",
+                        "CASE WHEN c.tax_exempt THEN 'Y' ELSE 'N' END"));
+    }
+
+    private static Map<String, Object> mapCustomerRow(
+            java.sql.ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("name", rs.getString(2).trim());
+        m.put("creditLimit", rs.getBigDecimal(3));
+        m.put("taxExempt", rs.getBoolean(4));
+        return m;
+    }
+
+    /** One page of customers for the AR list and statements pages.
+     *  q (legacy frmARCustomerSearch) searches company and name
+     *  parts — not the primary key (identifier rule); q and the
+     *  column filters feed ONE predicate shared by the count and the
+     *  row query; sorting applies before LIMIT with the customer id
+     *  as the unique tie breaker. Customers are global (no shop_id
+     *  column), matching the customer maintenance list. Page is
+     *  1-based. */
+    public ListGrid.Page<Map<String, Object>> customerGridPage(
+            String q, int page, int size, Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = customerColumns();
+        var sort = ListGrid.sort(form, columns, "name");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "c.customer_id");
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String predicate = " WHERE c.deleted_at IS NULL"
+                + " AND (COALESCE(c.company_name, '') LIKE ? ESCAPE '!'"
+                + " OR COALESCE(c.first_name, '') LIKE ? ESCAPE '!'"
+                + " OR COALESCE(c.last_name, '') LIKE ? ESCAPE '!')"
+                + filters.sql();
+        List<Object> args = new ArrayList<>(List.of(like, like, like));
+        args.addAll(filters.args());
+        String base = " FROM customers c" + predicate;
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT c.customer_id,"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ',"
+                    + " COALESCE(c.last_name, ''))),"
+                    + " c.credit_limit, c.tax_exempt" + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    AccountingService::mapCustomerRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     /** Shared list grid columns for the GL transactions page. Net is
      *  the entry's posted line sum (debit - credit); an entry without
      *  lines nets to zero, the domain's defined empty total. */

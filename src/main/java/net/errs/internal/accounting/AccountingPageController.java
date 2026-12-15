@@ -62,8 +62,18 @@ public class AccountingPageController implements NavMenuContributor {
 
     @GetMapping("/accounting/ar")
     public String ar(@RequestParam(required = false) String q,
+                     @RequestParam(defaultValue = "1") int page,
+                     @RequestParam(defaultValue = "25") int size,
+                     @RequestParam Map<String, String> form,
                      Model model) {
-        model.addAttribute("rows", accounting.arList(q));
+        var columns = AccountingService.customerColumns();
+        var result = accounting.customerGridPage(q, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "name"));
+        model.addAttribute("form", form);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("title", "AR Detail");
         return "internal/pages/accounting/ar";

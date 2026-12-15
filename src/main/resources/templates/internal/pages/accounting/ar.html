@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('AR Detail')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('AR Detail')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -9,33 +9,42 @@
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Accounts Receivable')}"></div>
       <div class="a2k-toolbar">
         <!-- legacy frmARCustomerSearch: find the customer whose AR
-             detail to open (id or name fragment) -->
-        <form method="get" th:action="@{/accounting/ar}"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label" for="arq">Customer search:</label>
-          <input class="a2k-input" style="width:220px" id="arq" name="q"
-                 th:value="${q}" placeholder="id or name fragment"/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
-        </form>
-        <span class="a2k-label">Balances are engine-computed (ArService.customerBalance).</span>
+             detail to open (name fragment; the primary key is no
+             longer a search field). Balances are engine-computed
+             (ArService.customerBalance) and stay on the per-customer
+             AR detail page. -->
+        <span class="a2k-label">Open a customer for the AR detail and
+          the engine-computed balance.</span>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Customer</th><th>Name</th><th>Credit limit</th>
-            <th>Balance</th><th>Detail</th></tr></thead>
-          <tbody>
+
+      <form method="get" action="/accounting/ar" id="ar-form" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('ar-form',${pagination},${sort},@{/accounting/ar})}"></div>
+        <div class="errs-list-controls">
+          <label>General search
+            <input class="a2k-input" name="q" th:value="${q}"
+                   placeholder="company or name fragment"/>
+          </label>
+        </div>
+      </form>
+
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="AR customers table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'ar-form',${form},true)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
-              <td class="num" th:text="${r.id}">1</td>
               <td th:text="${r.name}">n</td>
               <td class="num" th:text="${r.creditLimit}">0</td>
-              <td class="num" th:classappend="${r.balance.signum() > 0} ? ' warn' : ''"
-                  th:text="${r.balance}">0.00</td>
+              <td th:text="${r.taxExempt} ? 'Y' : 'N'">N</td>
               <td><a class="a2k-link"
                      th:href="@{/accounting/ar/{id}(id=${r.id})}">open</a></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td th:colspan="${#lists.size(columns) + 1}" class="a2k-center">No customers match.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('ar-form',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
