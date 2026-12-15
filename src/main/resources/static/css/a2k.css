@@ -61,6 +61,20 @@ html, body {
   padding: 7px 10px;
   border-bottom: 1px solid var(--a2k-chrome-dark);
   overflow-wrap: anywhere;
+  /* The Exit button is a sibling of the title span; a bare float let the
+     (taller) button overflow the line box and sit off-center. Flex keeps
+     title left / Exit right, vertically centered. */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.a2k-titlebar > span { min-width: 0; }
+
+.a2k-titlebar-exit {
+  float: none;
+  flex: 0 0 auto;
 }
 
 .a2k-menubar {

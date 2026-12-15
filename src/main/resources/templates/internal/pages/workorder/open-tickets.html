@@ -6,7 +6,7 @@
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <main style="padding:8px;"><div class="a2k-window">
     <header class="a2k-titlebar system-settings-heading"><h1 th:text="${title}">All Open Tickets</h1>
-      <button type="button" class="a2k-toolbtn a2k-titlebar-exit" style="float:right;" onclick="if (history.length > 1) { history.back(); } else { location.href = '/workorders/splash'; }">Exit</button></header>
+      <button type="button" class="a2k-toolbtn a2k-titlebar-exit" onclick="if (history.length > 1) { history.back(); } else { location.href = '/workorders/splash'; }">Exit</button></header>
     <div class="a2k-toolbar">
       <button class="a2k-toolbtn" type="button" id="ticket-edit" disabled
               th:text="${tab == 'estimates' ? 'Edit Estimate' : tab == 'counter' ? 'Edit Counter Sale' : 'Edit Work Order'}"></button>

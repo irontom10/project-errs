@@ -8,7 +8,7 @@
     <div class="a2k-window">
       <header class="a2k-titlebar system-settings-heading">
         <h1>Company Information</h1>
-        <button type="button" class="a2k-toolbtn a2k-titlebar-exit" style="float:right;" onclick="if (history.length > 1) { history.back(); } else { location.href = '/system'; }">Exit</button>
+        <button type="button" class="a2k-toolbtn a2k-titlebar-exit" onclick="if (history.length > 1) { history.back(); } else { location.href = '/system'; }">Exit</button>
       </header>
       <nav class="system-tabs" aria-label="Company settings sections">
         <a th:each="t : ${tabs}" th:href="@{/system/settings(tab=${t.key})}"
