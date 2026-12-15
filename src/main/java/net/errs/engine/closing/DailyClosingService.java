@@ -78,7 +78,8 @@ public final class DailyClosingService {
                     + " COALESCE(SUM(l.debit), 0), COALESCE(SUM(l.credit), 0)"
                     + " FROM journal_entries e JOIN journal_lines l"
                     + " ON l.journal_entry_id = e.journal_entry_id"
-                    + " WHERE e.shop_id = ? AND DATE(e.entry_date) = ?",
+                    + " WHERE e.shop_id = ? AND e.status = 'posted'"
+                    + " AND DATE(e.entry_date) = ?",
                     rs -> new Object[]{rs.getLong(1), rs.getBigDecimal(2),
                             rs.getBigDecimal(3)},
                     shopId, java.sql.Date.valueOf(date));
@@ -107,7 +108,8 @@ public final class DailyClosingService {
                     + " FROM journal_lines l"
                     + " JOIN journal_entries e ON e.journal_entry_id = l.journal_entry_id"
                     + " JOIN ledger_accounts a ON a.ledger_account_id = l.ledger_account_id"
-                    + " WHERE e.shop_id = ? AND e.entry_date BETWEEN ? AND ?"
+                    + " WHERE e.shop_id = ? AND e.status = 'posted'"
+                    + " AND e.entry_date BETWEEN ? AND ?"
                     + " GROUP BY a.ledger_account_id, a.account_code, a.name"
                     + " ORDER BY a.account_code",
                     (RowMapper<AccountTotal>) rs -> new AccountTotal(
