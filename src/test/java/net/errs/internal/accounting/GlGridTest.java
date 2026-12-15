@@ -71,6 +71,17 @@ class GlGridTest {
     }
 
     @Test
+    void invertedDateRangeIsRejectedAtTheEdge() throws Exception {
+        // QA-OFFICE F1: from > to is a validation error (matrix P9),
+        // not a silently empty page — the grid's own column date
+        // filters already reject the inverted case.
+        mvc.perform(get("/accounting/gl")
+                .param("from", "2026-12-15")
+                .param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void sortTogglesOverTheSharedPredicate() throws Exception {
         String sorted = mvc.perform(
                         get("/accounting/gl").param("order", "date:desc"))
