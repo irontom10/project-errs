@@ -46,19 +46,25 @@ public class BankAccountsReport implements ReportFamily {
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
         
-        // Bank accounts = accounts with type 'asset' and code starting with 10
+        // Bank accounts = accounts with type 'asset' and code starting with 10.
+        // Balances are posted-entry sums (the draft-entry exclusion every
+        // other GL family encodes): the previous LEFT JOIN chain joined
+        // journal_lines first and filtered j.status='posted' on the
+        // entries join, which kept DRAFT entry lines in the balance.
         String baseQuery = """
                 SELECT a.account_code AS accountCode,
                        a.name AS accountName,
-                       COALESCE(SUM(l.debit) - SUM(l.credit), 0) AS balance
+                       (SELECT COALESCE(SUM(l.debit) - SUM(l.credit), 0)
+                          FROM journal_lines l
+                          JOIN journal_entries j
+                            ON j.journal_entry_id = l.journal_entry_id
+                           AND j.shop_id = a.shop_id
+                         WHERE l.ledger_account_id = a.ledger_account_id
+                           AND j.status = 'posted') AS balance
                 FROM ledger_accounts a
-                LEFT JOIN journal_lines l ON l.ledger_account_id = a.ledger_account_id
-                LEFT JOIN journal_entries j ON j.journal_entry_id = l.journal_entry_id
-                    AND j.status = 'posted'
                 WHERE a.shop_id = ?
                   AND a.account_type = 'asset'
                   AND a.account_code LIKE '10%'
-                GROUP BY a.ledger_account_id
                 ORDER BY a.account_code
                 """;
         
