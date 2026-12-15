@@ -34,6 +34,16 @@ mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < kb/03-db-schema-raw.sql
 cd ~/git/autos2000
 python3 tools/import_history.py <path-to-snap20.mdb> --shop-name "HIST snap20"
 
+# 3b. HIST ledger repair (required after the HIST import)
+cd ~/git/project-errs
+mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/hist-ledger-repair-014.sql
+# The legacy ledger carries structurally unbalanced GL postings (lines
+# dropped at import by ck_journal_line_sides skips — "reported not
+# repaired", tools/import_history.py). ERRS requires Dr=Cr on every posted
+# entry; the repair demotes unbalanced posted entries to draft (reversible,
+# entries preserved as the legacy-defect census). Expected for snap20:
+# 167 entries demoted. See §8.
+
 # 4. Auth migrations (user permissions + account shop scoping)
 cd ~/git/project-errs
 mysql -h 127.0.0.1 -P 33080 -uerrs -perrs errs_db_2 < src/main/resources/db/auth-migration-001.sql
@@ -115,6 +125,15 @@ Override per environment with standard Spring env vars
 (`SPRING_DATASOURCE_URL`, `SPRING_PROFILES_ACTIVE`, `ERRS_SHOP_ID`, ...).
 The app serves exactly one shop per instance (`errs.shop-id`); multi-shop
 deployments run one instance per shop.
+
+JDBC connections pin the DB session timezone to the JVM wall clock
+(`connectionTimeZone=LOCAL&forceConnectionTimeZoneToSession=true` on the
+`dev`/`app` profiles' URLs), so DB clock functions (`NOW()`, `CURRENT_DATE`)
+agree with `LocalDate.now()`/`LocalDateTime.now()` — without it the UTC
+server clock disagrees with the JVM between 19:00 and midnight local time
+(daily closing, report date defaults). The host timezone is the single
+business-clock authority; set the host TZ (and `ERRS_DB_URL` params) to the
+shop's timezone in `server` deployments.
 
 ## 4. Profiles & security
 
@@ -256,7 +275,11 @@ instance against HIST is read-mostly and low-risk.
 - Purchase orders have no true `closed` status (maps to terminal `cancelled`);
   bill tax is always 0.
 - Refunds/credits explicitly out of scope (kb/08 O7).
-- 167 legacy-imbalanced journal entries were surfaced at import, not repaired.
+- 167 legacy-imbalanced journal entries were surfaced at import and are
+  demoted to `draft` by `db/hist-ledger-repair-014.sql` (step 3b; posted→draft
+  is reversible, lines preserved as the legacy-defect census). Re-run the
+  repair after any fresh HIST import; imported ledger data otherwise keeps
+  trial-balance detection tests red against dirty data.
 - Authentication is database-backed (`shop_users`, BCrypt, shop-scoped —
   DEPLOYMENT.md §4). Imported legacy technician accounts have no
   credentials until an administrator sets them via `/system/users`;
