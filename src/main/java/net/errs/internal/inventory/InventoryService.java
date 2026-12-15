@@ -426,6 +426,84 @@ public class InventoryService {
         });
     }
 
+    /** Grid columns for the Inventory History ledger. The movement id
+     *  stays the tie breaker and a row key, never a column. */
+    public static List<ListGrid.Column> historyColumns() {
+        return List.of(
+                new ListGrid.Column("occurredAt","Date","date","m.occurred_at"),
+                new ListGrid.Column("partNumber","Part #","text","p.part_number"),
+                new ListGrid.Column("description","Description","text","p.description"),
+                new ListGrid.Column("location","Location","text","sl.code"),
+                new ListGrid.Column("quantityChange","Qty Change","number","m.quantity_change"),
+                new ListGrid.Column("movementKind","Kind","text","m.movement_kind"),
+                new ListGrid.Column("unitCost","Unit Cost","number","m.unit_cost"),
+                new ListGrid.Column("reference","Reference","text","COALESCE(m.reference,'')"),
+                new ListGrid.Column("woNumber","WO #","text","COALESCE(wo.work_order_number,'')"),
+                new ListGrid.Column("vendorName","Vendor","text","COALESCE(v.name,'')"));
+    }
+
+    /** Paged movement ledger: COUNT and rows share ONE predicate,
+     *  sorting applies before LIMIT, movement_id is the unique tie
+     *  breaker. Null unit costs stay null (the domain defines no zero
+     *  for costless movements). */
+    public ListGrid.Page<MovementRow> historyPage(int page, int size,
+                                                  Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = historyColumns();
+        var sort = ListGrid.sort(form, columns, "occurredAt");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "m.movement_id");
+        String query = form.get("q") == null ? "" : form.get("q").trim();
+        String predicate = " FROM inventory_movements m"
+                + " JOIN parts p ON p.part_id = m.part_id"
+                + " JOIN stock_locations sl"
+                + " ON sl.stock_location_id = m.stock_location_id"
+                + " LEFT JOIN work_order_parts wop"
+                + " ON wop.work_order_part_id = m.work_order_part_id"
+                + " LEFT JOIN work_orders wo"
+                + " ON wo.work_order_id = wop.work_order_id"
+                + " LEFT JOIN purchase_order_lines pol"
+                + " ON pol.purchase_order_line_id ="
+                + " m.purchase_order_line_id"
+                + " LEFT JOIN purchase_orders po"
+                + " ON po.purchase_order_id = pol.purchase_order_id"
+                + " LEFT JOIN vendors v ON v.vendor_id = po.vendor_id"
+                + " WHERE sl.shop_id = ? AND ("
+                + " ? = '' OR p.part_number LIKE CONCAT(?, '%')"
+                + " OR m.reference LIKE CONCAT('%', ?, '%')"
+                + " OR p.description LIKE CONCAT('%', ?, '%'))"
+                + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        java.util.Collections.addAll(args, query, query, query, query);
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn, "SELECT COUNT(*)" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<MovementRow> rows = EngineDb.queryList(conn,
+                    "SELECT m.movement_id, p.part_id, m.occurred_at,"
+                    + " p.part_number, p.description, sl.code,"
+                    + " m.quantity_change,"
+                    + " m.movement_kind, m.unit_cost, m.reference,"
+                    + " wo.work_order_number, v.name" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> new MovementRow(rs.getLong(1), rs.getLong(2),
+                            String.valueOf(rs.getTimestamp(3)),
+                            rs.getString(4), rs.getString(5),
+                            rs.getString(6), rs.getBigDecimal(7),
+                            rs.getString(8), rs.getBigDecimal(9),
+                            rs.getString(10), rs.getString(11),
+                            rs.getString(12)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     /**
      * Stock count correction: one compensating 'adjustment' movement
      * through the engine InventoryService (NegativePolicy respected,

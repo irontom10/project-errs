@@ -89,13 +89,22 @@ public class InventoryPageController {
     }
 
     @GetMapping("/inventory/history")
-    public String history(@RequestParam(required = false) String q,
-                          @RequestParam(defaultValue = "1") int page,
-                          @RequestParam(defaultValue = "50") int size,
+    public String history(@RequestParam java.util.Map<String, String> form,
                           Model model) {
         shell(model);
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("page", inventory.movements(q, page, size));
+        var columns = InventoryService.historyColumns();
+        // Ledger pages open newest-first; an explicit sort wins.
+        var f = new java.util.LinkedHashMap<>(form);
+        f.putIfAbsent("order", "occurredAt:desc");
+        var result = inventory.historyPage(pageNumber(f.get("page"), 1),
+                pageNumber(f.get("size"), 50), f);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(f, columns, "occurredAt"));
+        model.addAttribute("form", f);
+        model.addAttribute("q", f.getOrDefault("q", ""));
         return "internal/pages/inventory/history";
     }
 
