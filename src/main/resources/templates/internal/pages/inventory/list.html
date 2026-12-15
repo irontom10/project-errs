@@ -4,7 +4,7 @@
 <body class="errs-adaptive"><div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <main style="padding:8px;"><div class="a2k-window">
-    <header class="a2k-titlebar system-settings-heading"><h1>Inventory List</h1><a class="a2k-toolbtn" th:href="@{/}">Exit</a></header>
+    <header class="a2k-titlebar system-settings-heading"><h1>Inventory List</h1><button type="button" class="a2k-toolbtn a2k-titlebar-exit" style="float:right;" onclick="if (history.length > 1) { history.back(); } else { location.href = '/'; }">Exit</button></header>
     <div class="a2k-toolbar">
       <a class="a2k-toolbtn" th:href="@{/inventory/low}">Low Inventory List</a>
       <a class="a2k-toolbtn" th:href="@{/inventory/on-order}">On Order</a>

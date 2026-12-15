@@ -3,7 +3,7 @@
 <head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Customer Pricing')}"></head>
 <body class="errs-adaptive"><div class="a2k-desktop">
 <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
-<main class="system-wrap"><div class="a2k-window"><h1 class="a2k-titlebar">Customer Pricing</h1>
+<main class="system-wrap"><div class="a2k-window"><h1 class="a2k-titlebar"><span>Customer Pricing</span><button type="button" class="a2k-toolbtn a2k-titlebar-exit" style="float:right;" onclick="if (history.length > 1) { history.back(); } else { location.href = '/customers'; }">Exit</button></h1>
 <div class="a2k-toolbar"><a class="a2k-toolbtn" th:href="@{/customers/{id}(id=${id})}">Customer Information</a><span th:text="${customerLabel}"></span></div>
 <div class="a2k-plain system-content"><p th:unless="${installed}" role="alert">Apply pricing migration 013 first.</p><p th:if="${param.saved != null}" role="status">Saved. Existing line prices remain unchanged.</p>
 <section th:if="${installed}">
