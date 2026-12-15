@@ -12,7 +12,7 @@ import net.errs.engine.ErrsException;
 import org.springframework.stereotype.Service;
 
 /**
- * Base reporting service: shared infrastructure for all 106 report families.
+ * Base reporting service: shared infrastructure for all 107 report families.
  * Provides parameter handling, monetary precision, pagination, shop isolation,
  * and output format support (HTML preview, print, PDF, CSV).
  */

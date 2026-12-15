@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Report REST API: JSON data for all 119 report families (263 legacy
+ * Report REST API: JSON data for all 107 report families (263 legacy
  * report names). Supports HTML preview, CSV export, PDF generation.
  */
 @RestController

@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Report pages controller: HTML preview, print views for all 106 report families.
+ * Report pages controller: HTML preview, print views for all 107 report families.
  * Each legacy report is independently accessible even when families share machinery.
  */
 @Controller
