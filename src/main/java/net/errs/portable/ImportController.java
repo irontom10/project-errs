@@ -54,8 +54,16 @@ public class ImportController {
 
     @PostMapping
     public synchronized String upload(HttpSession session, @AuthenticationPrincipal AuthUser owner,
-                                      @RequestParam("database") MultipartFile file, Model model) throws Exception {
+                                      @RequestParam("database") MultipartFile file,
+                                      @RequestParam(required = false) String customerNames,
+                                      Model model) throws Exception {
         check(session, owner);
+        if (customerNames == null) customerNames = "company";
+        if (!customerNames.equals("company") && !customerNames.equals("person")) {
+            model.addAttribute("problem",
+                    "Customer names must be company or person.");
+            return PAGE;
+        }
         if (file.isEmpty() || file.getOriginalFilename() == null
                 || !file.getOriginalFilename().toLowerCase(Locale.ROOT).endsWith(".mdb")) {
             model.addAttribute("problem", "Choose a nonempty .mdb file.");
@@ -69,7 +77,7 @@ public class ImportController {
                     model.addAttribute("problem", "This shop already contains records. Import requires an empty shop.");
                     return PAGE;
                 }
-                AutosExchange.importSnapshot(c, snapshot);
+                AutosExchange.importSnapshot(c, snapshot, customerNames);
             }
         } catch (Exception e) {
             model.addAttribute("problem", "Import failed. Check that this is a complete, closed Autos2000 data MDB. You can retry or skip.");

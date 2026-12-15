@@ -18,6 +18,19 @@
         <form th:action="@{/setup/import}" method="post" enctype="multipart/form-data">
           <label for="database">Autos2000 data file</label>
           <input id="database" name="database" type="file" accept=".mdb" required style="display:block;margin:8px 0"/>
+          <fieldset style="border:0;margin:8px 0;padding:0">
+            <legend><b>Customer names in this file are:</b></legend>
+            <label style="display:block;margin:4px 0">
+              <input type="radio" name="customerNames" value="company" checked/>
+              Company names — a name makes a business; a name with a contact
+              person keeps both.
+            </label>
+            <label style="display:block;margin:4px 0">
+              <input type="radio" name="customerNames" value="person"/>
+              Person names — a name alone is a person; only a name together
+              with a contact person makes a business.
+            </label>
+          </fieldset>
           <button class="a2k-btn" type="submit">Import database</button>
         </form>
         <form th:action="@{/setup/import/skip}" method="post" style="margin-top:10px">

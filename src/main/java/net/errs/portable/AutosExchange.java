@@ -52,11 +52,18 @@ public final class AutosExchange {
 
     /** The CLI and the owner setup page use the same all-or-nothing importer. */
     static void importSnapshot(Connection c, Path snapshot) throws Exception {
+        importSnapshot(c, snapshot, "company");
+    }
+
+    /** Same import with the customer name choice ('company' or
+     *  'person'); the choice persists per shop for audit. */
+    static void importSnapshot(Connection c, Path snapshot,
+                               String customerNames) throws Exception {
         if (!c.getAutoCommit()) throw new SQLException("A dedicated connection is required");
         c.setAutoCommit(false);
         try {
             try (var db=open(snapshot,true)) {
-                new AutosImport(c).read(db);
+                new AutosImport(c, customerNames).read(db);
             }
             try (var p=c.prepareStatement("INSERT INTO mdb_source VALUES(1,?,?)");
                  var in=Files.newInputStream(snapshot)) {
@@ -64,6 +71,8 @@ public final class AutosExchange {
                 p.setString(2,hash(snapshot));
                 p.executeUpdate();
             }
+            net.errs.internal.system.ShopPreferences.write(c, 1,
+                    java.util.Map.of("importCustomerNames", customerNames));
             for (var item : fingerprints(c).entrySet())
                 exec(c,"INSERT INTO mdb_baseline VALUES(?,?)",item.getKey(),item.getValue());
             c.commit();
