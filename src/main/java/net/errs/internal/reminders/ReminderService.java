@@ -2,7 +2,10 @@ package net.errs.internal.reminders;
 
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -97,18 +100,82 @@ public class ReminderService {
         });
     }
 
+    /** Trusted grid expressions (never built from HTTP input). */
+    private static final String CUSTOMER_EXPR =
+            "COALESCE(NULLIF(c.company_name, ''),"
+            + " CONCAT_WS(' ', c.first_name, c.last_name), '')";
+    private static final String VEHICLE_EXPR =
+            "CONCAT_WS(' ', a.model_year, a.manufacturer, a.model,"
+            + " a.unit_number)";
+
     private static final String ROW_SELECT =
             "SELECT mr.reminder_id, mr.maintenance_plan_id,"
-            + " mp.name, COALESCE(NULLIF(c.company_name, ''),"
-            + " CONCAT_WS(' ', c.first_name, c.last_name), ''),"
-            + " CONCAT_WS(' ', a.model_year, a.manufacturer, a.model,"
-            + " a.unit_number), mr.last_service_at, mr.next_due_on,"
+            + " mp.name, " + CUSTOMER_EXPR + ","
+            + " " + VEHICLE_EXPR + ", mr.last_service_at, mr.next_due_on,"
             + " mr.next_due_mileage, mr.status, mr.last_notified_at"
             + " FROM maintenance_reminders mr"
             + " JOIN maintenance_plans mp"
             + "  ON mp.maintenance_plan_id = mr.maintenance_plan_id"
             + " LEFT JOIN customers c ON c.customer_id = mr.customer_id"
             + " LEFT JOIN assets a ON a.asset_id = mr.asset_id ";
+
+    /** Shared list grid columns for the due-reminders list. The
+     *  primary key stays a tie breaker and routing value only. */
+    public static List<ListGrid.Column> reminderColumns() {
+        return List.of(
+                new ListGrid.Column("reminder", "Reminder", "text", "mp.name"),
+                new ListGrid.Column("customer", "Customer", "text", CUSTOMER_EXPR),
+                new ListGrid.Column("vehicle", "Vehicle", "text", VEHICLE_EXPR),
+                new ListGrid.Column("lastService", "Last Service", "date",
+                        "mr.last_service_at"),
+                new ListGrid.Column("due", "Due", "date", "mr.next_due_on"),
+                new ListGrid.Column("dueMileage", "Due Miles", "number",
+                        "mr.next_due_mileage"),
+                new ListGrid.Column("status", "Status", "text", "mr.status"));
+    }
+
+    /** One page of due reminders. The legacy status dropdown and the
+     *  shared column filters feed ONE predicate used by both the
+     *  count and the row query; sorting applies before LIMIT with
+     *  the reminder id as the unique tie breaker. */
+    public ListGrid.Page<ReminderRow> gridPage(String status, int page,
+                                               int size,
+                                               Map<String, String> form) {
+        String st = status == null ? "" : status.trim();
+        if (!List.of("", "active", "done").contains(st)) {
+            throw new ErrsException.Validation(
+                    "unknown reminder status: " + status);
+        }
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = reminderColumns();
+        var sort = ListGrid.sort(form, columns, "due");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "mr.reminder_id");
+        String predicate = " WHERE mr.shop_id = ?"
+                + " AND (? = '' OR mr.status = ?)" + filters.sql();
+        List<Object> args = new ArrayList<>(List.of(shopId, st, st));
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM maintenance_reminders mr"
+                    + " JOIN maintenance_plans mp"
+                    + "  ON mp.maintenance_plan_id = mr.maintenance_plan_id"
+                    + " LEFT JOIN customers c ON c.customer_id = mr.customer_id"
+                    + " LEFT JOIN assets a ON a.asset_id = mr.asset_id"
+                    + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    ROW_SELECT + predicate + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?",
+                    ReminderService::mapRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
 
     private static ReminderRow mapRow(java.sql.ResultSet rs)
             throws java.sql.SQLException {

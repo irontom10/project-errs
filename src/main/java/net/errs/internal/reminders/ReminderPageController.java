@@ -44,11 +44,21 @@ public class ReminderPageController {
     @GetMapping("/reminders")
     public String index(@RequestParam(required = false) String status,
                         @RequestParam(defaultValue = "1") int page,
+                        @RequestParam(defaultValue = "50") int size,
+                        @RequestParam Map<String, String> form,
                         Model model) {
         shell(model);
         model.addAttribute("plans", reminders.plans());
+        var columns = ReminderService.reminderColumns();
+        var result = reminders.gridPage(status, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "due"));
+        model.addAttribute("form", form);
         model.addAttribute("status", status == null ? "" : status);
-        model.addAttribute("rows", reminders.reminders(status, page, 50));
+        model.addAttribute("title", "Reminders");
         return "internal/pages/reminders/index";
     }
 
