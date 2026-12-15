@@ -5,6 +5,7 @@ import java.util.Map;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
+import net.errs.engine.ErrsException;
 import net.errs.internal.util.Boundary;
 import net.errs.internal.workorder.WorkOrderViewService;
 import org.springframework.stereotype.Controller;
@@ -36,12 +37,28 @@ public class EmployeesPageController implements NavMenuContributor {
     }
 
     @GetMapping("/employees")
-    public String list(@RequestParam(required = false) String q,
+    public String list(@RequestParam Map<String, String> form,
                        Model model) {
-        model.addAttribute("rows", employees.list(q, 200));
-        model.addAttribute("q", q == null ? "" : q);
+        var columns = EmployeesService.listColumns();
+        var result = employees.gridPage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "name"));
+        model.addAttribute("form", form);
         model.addAttribute("title", "Employees");
         return "internal/pages/employees/list";
+    }
+
+    private static int pageNumber(String value, int fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation("Invalid page or page size");
+        }
     }
 
     @GetMapping("/employees/new")

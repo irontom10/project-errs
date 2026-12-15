@@ -2,10 +2,12 @@ package net.errs.internal.employees;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -46,6 +48,77 @@ public class EmployeesService {
                     m.put("active", rs.getBoolean(7));
                     return m;
                 }, like, like, like, limit));
+    }
+
+    /** One Employee list grid row. The database key stays a navigation
+     *  value (links), never a column (docs: User-visible identifiers). */
+    public record EmployeeGridRow(long id, String code, String name,
+                                  String phone, String hireDate,
+                                  boolean active) {}
+
+    /** Grid columns for the Employee list: also the SQL whitelist used
+     *  for sorting and filters. */
+    public static List<ListGrid.Column> listColumns() {
+        return List.of(
+                new ListGrid.Column("code", "Code", "text",
+                        "COALESCE(e.employee_code, '')"),
+                new ListGrid.Column("name", "Name", "text",
+                        "TRIM(CONCAT(e.first_name, ' ', e.last_name))"),
+                new ListGrid.Column("phone", "Phone", "text",
+                        "COALESCE(e.phone, '')"),
+                new ListGrid.Column("hireDate", "Hire Date", "date",
+                        "e.hire_date"),
+                new ListGrid.Column("active", "Active", "text",
+                        "CASE WHEN e.active THEN 'Y' ELSE 'N' END"));
+    }
+
+    /** Paged employee list: COUNT and rows share ONE predicate, sorting
+     *  applies before LIMIT, employee_id is the unique tie breaker.
+     *  The status filter maps the legacy active-employee view; "all"
+     *  widens it, "inactive" narrows it. Nulls stay null (hire date is
+     *  optional) — never read as zero. */
+    public ListGrid.Page<EmployeeGridRow> gridPage(int page, int size,
+                                                   Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = listColumns();
+        var sort = ListGrid.sort(form, columns, "name");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "e.employee_id");
+        String status = form.get("status") == null ? "active"
+                : form.get("status").trim();
+        String scope = switch (status) {
+            case "all" -> "1 = 1";
+            case "inactive" -> "e.active = FALSE";
+            default -> "e.active = TRUE";
+        };
+        String like = "%" + (form.get("q") == null ? "" : form.get("q").trim()) + "%";
+        String predicate = " WHERE " + scope
+                + " AND (COALESCE(e.employee_code, '') LIKE ?"
+                + " OR TRIM(CONCAT(e.first_name, ' ', e.last_name)) LIKE ?"
+                + " OR COALESCE(e.phone, '') LIKE ?)" + filters.sql();
+        List<Object> args = new ArrayList<>(List.of(like, like, like));
+        args.addAll(filters.args());
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM employees e" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<EmployeeGridRow> rows = EngineDb.queryList(conn,
+                    "SELECT e.employee_id, COALESCE(e.employee_code, ''),"
+                    + " TRIM(CONCAT(e.first_name, ' ', e.last_name)),"
+                    + " COALESCE(e.phone, ''), COALESCE(CONCAT('', e.hire_date), ''),"
+                    + " e.active FROM employees e" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> new EmployeeGridRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getString(4), rs.getString(5),
+                            rs.getBoolean(6)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
     }
 
     /** Employee detail with time entries and appointments. */
