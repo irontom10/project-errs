@@ -162,8 +162,20 @@ public class AccountingPageController implements NavMenuContributor {
     }
 
     @GetMapping("/accounting/statements")
-    public String statements(Model model) {
-        model.addAttribute("rows", accounting.arList());
+    public String statements(@RequestParam(defaultValue = "1") int page,
+                             @RequestParam(defaultValue = "25") int size,
+                             @RequestParam Map<String, String> form,
+                             Model model) {
+        // legacy had no search box; the name column filter and the
+        // shared grid filters cover the lookup
+        var columns = AccountingService.customerColumns();
+        var result = accounting.customerGridPage(null, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "name"));
+        model.addAttribute("form", form);
         model.addAttribute("title", "Customer Statements");
         return "internal/pages/accounting/statements";
     }
