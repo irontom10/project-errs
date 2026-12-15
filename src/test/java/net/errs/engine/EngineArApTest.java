@@ -173,6 +173,30 @@ class EngineArApTest {
     }
 
     @Test
+    void negativeBillLineCostRejectedAtEntry() {
+        // Negative unit cost used to flow into a negative subtotal and
+        // hit JournalPoster.validateLines as Invariant 500; credit memos
+        // are unsupported (like refunds), so reject at entry.
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.ap().postBill(h.vendorId(), null, "VIN-NEG",
+                        LocalDate.now(), null,
+                        List.of(new BillLine(null, null, "svc", d("1"),
+                                d("-40.00")))));
+    }
+
+    @Test
+    void zeroTotalBillRejectedAtEntry() {
+        // Zero subtotal: the journal cannot carry zero lines (legacy
+        // defect class kb/08 §5.3), so validateLines would raise
+        // Invariant — reject at entry instead.
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.ap().postBill(h.vendorId(), null, "VIN-ZERO",
+                        LocalDate.now(), null,
+                        List.of(new BillLine(null, null, "svc", d("1"),
+                                BigDecimal.ZERO))));
+    }
+
+    @Test
     void sameBillTwiceInOnePaymentIsValidation() {
         // PK (vendor_payment_id, vendor_bill_id): same class as AR — a
         // duplicated bill in one payment's allocations surfaced as

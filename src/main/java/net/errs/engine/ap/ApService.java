@@ -85,10 +85,24 @@ public final class ApService {
                 if (l.quantity() == null || l.quantity().signum() <= 0) {
                     throw new ErrsException.Validation("bill line qty must be > 0");
                 }
+                if (l.unitCost() != null && l.unitCost().signum() < 0) {
+                    // A negative unit cost flows into a negative subtotal
+                    // and reaches JournalPoster.validateLines as Invariant
+                    // 500 — a caller error. Credit memos are unsupported
+                    // (like refunds), so reject at entry.
+                    throw new ErrsException.Validation(
+                            "bill line unit cost must be >= 0");
+                }
                 subtotal = subtotal.add(Money.product(l.quantity(),
                         Money.nz(l.unitCost())));
             }
             subtotal = Money.round2(subtotal);
+            if (subtotal.signum() <= 0) {
+                // Zero total: the journal cannot carry zero lines (legacy
+                // defect class kb/08 §5.3), so validateLines would raise
+                // Invariant — reject at entry instead.
+                throw new ErrsException.Validation("bill total must be > 0");
+            }
             long billId = EngineDb.insertReturnKey(conn,
                     "INSERT INTO vendor_bills (shop_id, vendor_id,"
                     + " purchase_order_id, vendor_invoice_number, bill_date,"
