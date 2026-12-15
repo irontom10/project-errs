@@ -83,8 +83,12 @@ public class ImportController {
 
     // No merging existing business data or accepting a second snapshot.
     static boolean emptyShop(Connection c) throws SQLException {
+        // zip_codes/shop_preferences hold startup-seeded reference and
+        // configuration data (MigrationRunner seed + import choice), not
+        // business records — they must not block the import.
         var seed = Set.of("shops", "stock_locations", "ledger_accounts", "schema_migrations",
-                "shop_users", "shop_user_permissions", "errs_audit_events");
+                "shop_users", "shop_user_permissions", "errs_audit_events",
+                "zip_codes", "shop_preferences");
         try (var s=c.createStatement(); var probe=c.createStatement();
              var tables=s.executeQuery("SELECT table_name FROM information_schema.tables "
                      + "WHERE table_schema='public' AND table_type='BASE TABLE'")) {

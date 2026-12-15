@@ -1,10 +1,13 @@
 package net.errs.portable;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.Set;
 import net.errs.engine.EngineDb;
 import org.h2.tools.RunScript;
 import org.slf4j.Logger;
@@ -33,11 +36,21 @@ import org.springframework.stereotype.Component;
  * <p>Version names '0012_company_preferences' and '0013_pricing' reuse
  * the ledger entries the integrator recorded when those migrations were
  * applied by hand to errs_db_2.</p>
+ *
+ * <p>After the schema migrations, the vendored US ZIP dataset
+ * (db/seed/us-zips.csv, GeoNames CC BY 4.0) is loaded once per database
+ * for the served shop (ledger 0015_us_zip_seed): INSERT IGNORE keeps
+ * legacy/shop zip rows on conflict. Offline-first autocomplete data;
+ * no network access at startup.</p>
  */
 @Component
 public class MigrationRunner implements InitializingBean {
 
     private static final Logger log = LoggerFactory.getLogger(MigrationRunner.class);
+
+    /** Vendored US ZIP seed (GeoNames CC BY 4.0) loaded once per shop. */
+    static final String ZIP_SEED_VERSION = "0015_us_zip_seed";
+    static final String ZIP_SEED_RESOURCE = "/db/seed/us-zips.csv";
 
     /** One numbered migration: ledger version, SQL resource and a probe
      *  that succeeds exactly when the migration's effect is present. */
@@ -106,6 +119,55 @@ public class MigrationRunner implements InitializingBean {
             record(c, m.version());
             log.info("migration {} applied", m.version());
         }
+        seedZips(c, shopId);
+    }
+
+    /** Load the vendored US ZIP dataset for one shop, once per database.
+     *  INSERT IGNORE (H2 MySQL mode + MariaDB) keeps rows that already
+     *  exist — legacy imports (tools/import_zipcodes.py) and shop edits
+     *  win over the seed. One transaction; the ledger row records it. */
+    static void seedZips(Connection c, long shopId)
+            throws SQLException, IOException {
+        if (recorded(c, ZIP_SEED_VERSION)) return;
+        boolean autoCommit = c.getAutoCommit();
+        c.setAutoCommit(false);
+        int rows = 0;
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                MigrationRunner.class.getResourceAsStream(ZIP_SEED_RESOURCE),
+                StandardCharsets.UTF_8));
+             var ps = c.prepareStatement("INSERT IGNORE INTO zip_codes"
+                     + " (shop_id, zip_code, city, state, state_name)"
+                     + " VALUES (?, ?, ?, ?, ?)")) {
+            Set<String> seen = new HashSet<>();
+            String line;
+            int batch = 0;
+            while ((line = in.readLine()) != null) {
+                if (line.isBlank() || line.charAt(0) == '#') continue;
+                String[] f = line.split(",", -1);
+                if (f.length != 4 || !seen.add(f[0])) continue;
+                ps.setLong(1, shopId);
+                ps.setString(2, clamp(f[0], 20));
+                ps.setString(3, clamp(f[1], 64));
+                ps.setString(4, clamp(f[2], 8));
+                ps.setString(5, clamp(f[3], 64));
+                ps.addBatch();
+                rows++;
+                if (++batch % 500 == 0) ps.executeBatch();
+            }
+            ps.executeBatch();
+            c.commit();
+        } catch (SQLException | IOException e) {
+            c.rollback();
+            throw e;
+        } finally {
+            c.setAutoCommit(autoCommit);
+        }
+        record(c, ZIP_SEED_VERSION);
+        log.info("zip seed: {} US zip rows loaded for shop {}", rows, shopId);
+    }
+
+    private static String clamp(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
     }
 
     private static boolean recorded(Connection c, String version)

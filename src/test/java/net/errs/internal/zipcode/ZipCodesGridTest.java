@@ -72,4 +72,44 @@ class ZipCodesGridTest {
         assertTrue(sorted.contains("value=\"zip:asc\""),
                 "the sort button toggles to the opposite direction");
     }
+
+    @Test
+    void usZipSeedLoadsTheMassiveDataset() {
+        var all = zips.gridPage(null, 1, 1, Map.of());
+        assertTrue(all.total() > 40000,
+                "vendored US seed loaded (got " + all.total() + " zips)");
+    }
+
+    @Test
+    void lookupSuggestsCityStateForASeededZip() throws Exception {
+        String json = mvc.perform(get("/api/v1/zip-codes/lookup/90210"))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(json.contains("\"city\":\"Beverly Hills\""), json);
+        assertTrue(json.contains("\"state\":\"CA\""), json);
+    }
+
+    @Test
+    void customerAddressFormWiresZipAutocomplete() throws Exception {
+        String html = mvc.perform(get("/customers/1"))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(html.contains("data-zip-autocomplete"),
+                "postal input opts into zip autofill");
+        assertTrue(html.contains("errs-zip-autocomplete"),
+                "the autofill script is linked");
+    }
+
+    @Test
+    void otherAddressSurfacesWireZipAutocomplete() throws Exception {
+        for (String url : new String[]{"/vendors/new", "/system/settings"}) {
+            String html = mvc.perform(get(url))
+                    .andExpect(status().isOk()).andReturn()
+                    .getResponse().getContentAsString();
+            assertTrue(html.contains("data-zip-autocomplete"),
+                    url + " postal input opts into zip autofill");
+            assertTrue(html.contains("errs-zip-autocomplete"),
+                    url + " links the autofill script");
+        }
+    }
 }

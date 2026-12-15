@@ -40,7 +40,8 @@
           <input class="a2k-input" name="region"
                  th:value="${vendor != null} ? ${vendor.region} : ''"/>
           <label class="a2k-label">Postal code</label>
-          <input class="a2k-input" name="postalCode"
+          <input class="a2k-input" name="postalCode" data-zip-autocomplete
+                 data-zip-city="city" data-zip-region="region"
                  th:value="${vendor != null} ? ${vendor.postalCode} : ''"/>
           <label class="a2k-label">Country</label>
           <input class="a2k-input" style="width:40px" name="countryCode"
@@ -60,5 +61,6 @@
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+<script th:src="@{/scripts/errs-zip-autocomplete.js}"></script>
 </body>
 </html>

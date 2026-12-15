@@ -117,4 +117,51 @@ class MigrationRunnerTest {
             assertTrue(table(b, "pricing_levels"));
         }
     }
+
+    @Test
+    void zipSeedLoadsTheUsDatasetOnce() throws Exception {
+        try (Connection c = freshShop()) {
+            MigrationRunner.run(c, 1);
+            long count = net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM zip_codes WHERE shop_id = 1",
+                    rs -> rs.getLong(1));
+            assertTrue(count > 40000, "seed row count " + count);
+            assertTrue(versions(c).contains(MigrationRunner.ZIP_SEED_VERSION));
+            // Known rows: civilian and military (empty state) entries.
+            var beverly = net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT city, state, state_name FROM zip_codes"
+                    + " WHERE shop_id = 1 AND zip_code = '90210'",
+                    rs -> rs.getString(1) + "/" + rs.getString(2));
+            assertEquals("Beverly Hills/CA", beverly);
+            var apo = net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT city FROM zip_codes"
+                    + " WHERE shop_id = 1 AND zip_code = '09001'",
+                    rs -> rs.getString(1));
+            assertEquals("APO AA", apo);
+            // Idempotent: a rerun neither duplicates nor re-seeds.
+            MigrationRunner.run(c, 1);
+            long after = net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM zip_codes WHERE shop_id = 1",
+                    rs -> rs.getLong(1));
+            assertEquals(count, after);
+        }
+    }
+
+    @Test
+    void zipSeedKeepsExistingShopRows() throws Exception {
+        try (Connection c = freshShop()) {
+            // 00501 exists in the dataset as Holtsville; a legacy/shop
+            // row must win (INSERT IGNORE on the unique shop+zip key).
+            net.errs.engine.EngineDb.exec(c,
+                    "INSERT INTO zip_codes (shop_id, zip_code, city, state,"
+                    + " state_name) VALUES (1, '00501', 'Legacy Zip', 'NY',"
+                    + " 'New York')");
+            MigrationRunner.run(c, 1);
+            String city = net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT city FROM zip_codes WHERE shop_id = 1"
+                    + " AND zip_code = '00501'",
+                    rs -> rs.getString(1));
+            assertEquals("Legacy Zip", city);
+        }
+    }
 }
