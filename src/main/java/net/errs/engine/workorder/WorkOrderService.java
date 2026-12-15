@@ -143,6 +143,13 @@ public final class WorkOrderService {
     public long addLabor(long woId, String description, BigDecimal hours,
                          BigDecimal rate, boolean taxable, Long laborCodeId,
                          Long employeeId, boolean warranty) {
+        if (description == null) {
+            // work_order_labor.description is NOT NULL: a missing
+            // description is a caller error (400), never a raw
+            // SQLException escaping as Invariant (500).
+            throw new ErrsException.Validation(
+                    "labor description required");
+        }
         if (hours == null || hours.signum() < 0) {
             throw new ErrsException.Validation(
                     "labor hours must be >= 0");
@@ -177,6 +184,12 @@ public final class WorkOrderService {
                         BigDecimal unitPrice, BigDecimal unitCost,
                         BigDecimal coreCharge, BigDecimal hazardousCharge,
                         BigDecimal fet, boolean taxable, boolean warranty) {
+        if (description == null) {
+            // work_order_parts.description is NOT NULL: reject at entry
+            // instead of letting the constraint surface as a 500.
+            throw new ErrsException.Validation(
+                    "part description required");
+        }
         if (quantity == null || quantity.signum() == 0) {
             throw new ErrsException.Validation("part quantity required, nonzero");
         }
@@ -215,6 +228,12 @@ public final class WorkOrderService {
     public long addSublet(long woId, Long vendorId, String description,
                           BigDecimal salePrice, BigDecimal cost,
                           boolean taxable) {
+        if (description == null) {
+            // work_order_sublets.description is NOT NULL: reject at
+            // entry instead of letting the constraint surface as 500.
+            throw new ErrsException.Validation(
+                    "sublet description required");
+        }
         return db.inTx(conn -> {
             requireEditable(lockWo(conn, woId));
             int lineNo = nextLineNo(conn, "work_order_sublets",
@@ -235,6 +254,12 @@ public final class WorkOrderService {
         if (!"fee".equals(kind) && !"discount".equals(kind)) {
             throw new ErrsException.Validation(
                     "charge kind must be fee or discount");
+        }
+        if (description == null) {
+            // work_order_charges.description is NOT NULL: reject at
+            // entry instead of letting the constraint surface as 500.
+            throw new ErrsException.Validation(
+                    "charge description required");
         }
         if (amount == null) {
             // Null would otherwise reach the NOT NULL amount column and
@@ -562,7 +587,7 @@ public final class WorkOrderService {
      */
     public void assignTechnician(long woId, Long employeeId) {
         db.inTx(conn -> {
-            lockWo(conn, woId);
+            requireEditable(lockWo(conn, woId));
             if (employeeId != null) {
                 Long n = EngineDb.querySingle(conn,
                         "SELECT COUNT(*) FROM employees"
@@ -609,59 +634,92 @@ public final class WorkOrderService {
      *  tax rates, labor discount, warranty, do-not-print) render
      *  disabled with a kb/13 delta tooltip. */
     public void updateWoEdit(long woId, Map<String, String> form) {
-        BigDecimal rate;
-        String v = form.get("salesTaxRate");
-        if (v == null || v.isBlank()) {
-            rate = BigDecimal.ZERO;
-        } else {
-            try {
-                rate = new BigDecimal(v.trim());
-            } catch (NumberFormatException e) {
-                throw new ErrsException.Validation(
-                        "sales tax rate must be a number: " + v);
-            }
-        }
-        if (rate.signum() < 0) {
-            throw new ErrsException.Validation(
-                    "sales tax rate must be >= 0");
-        }
-        if (rate.scale() > 6) {
-            // sales_tax_rate is DECIMAL(9,6): reject instead of letting
-            // the driver silently round.
-            throw new ErrsException.Validation(
-                    "sales tax rate supports at most 6 decimal places");
-        }
         // Parse everything before opening the transaction: bad form
         // input is a Validation (400), never a NumberFormatException /
         // IllegalArgumentException escaping as a 500.
-        Long odometerIn = blankLong(form.get("odometerIn"), "odometer in");
-        Long odometerOut = blankLong(form.get("odometerOut"), "odometer out");
-        java.sql.Date receivedAt = blankDate(form.get("receivedAt"),
-                "received date");
-        java.sql.Date requiredAt = blankDate(form.get("requiredAt"),
-                "required date");
-        java.sql.Date completedAt = blankDate(form.get("completedAt"),
-                "completed date");
+        //
+        // Field semantics: a key ABSENT from the form keeps its stored
+        // value (a partial submit must not silently NULL dates it never
+        // carried — bug-hunt fixture loss); a key present but blank
+        // clears the column, matching the edit dialog's empty inputs.
+        BigDecimal rate = null;
+        boolean rateSet = false;
+        String v = form.get("salesTaxRate");
+        if (v != null) {
+            rateSet = true;
+            if (v.isBlank()) {
+                rate = BigDecimal.ZERO;
+            } else {
+                try {
+                    rate = new BigDecimal(v.trim());
+                } catch (NumberFormatException e) {
+                    throw new ErrsException.Validation(
+                            "sales tax rate must be a number: " + v);
+                }
+            }
+            if (rate.signum() < 0) {
+                throw new ErrsException.Validation(
+                        "sales tax rate must be >= 0");
+            }
+            if (rate.scale() > 6) {
+                // sales_tax_rate is DECIMAL(9,6): reject instead of
+                // letting the driver silently round.
+                throw new ErrsException.Validation(
+                        "sales tax rate supports at most 6 decimal places");
+            }
+        }
+        Boolean taxExempt = form.containsKey("taxExempt")
+                ? Boolean.parseBoolean(form.get("taxExempt")) : null;
+        Long odometerIn = form.containsKey("odometerIn")
+                ? blankLong(form.get("odometerIn"), "odometer in") : null;
+        Long odometerOut = form.containsKey("odometerOut")
+                ? blankLong(form.get("odometerOut"), "odometer out") : null;
+        java.sql.Date receivedAt = form.containsKey("receivedAt")
+                ? blankDate(form.get("receivedAt"), "received date") : null;
+        java.sql.Date requiredAt = form.containsKey("requiredAt")
+                ? blankDate(form.get("requiredAt"), "required date") : null;
+        java.sql.Date completedAt = form.containsKey("completedAt")
+                ? blankDate(form.get("completedAt"), "completed date") : null;
+        String po = form.containsKey("poNumber")
+                ? (form.get("poNumber") == null
+                        || form.get("poNumber").isBlank()
+                    ? null : form.get("poNumber").trim())
+                : null;
+        boolean poSet = form.containsKey("poNumber");
+        var sets = new java.util.ArrayList<String>();
+        var args = new java.util.ArrayList<Object>();
+        if (rateSet) { sets.add("sales_tax_rate = ?"); args.add(rate); }
+        if (taxExempt != null) { sets.add("tax_exempt = ?"); args.add(taxExempt); }
+        if (form.containsKey("odometerIn")) {
+            sets.add("odometer_in = ?"); args.add(odometerIn);
+        }
+        if (form.containsKey("odometerOut")) {
+            sets.add("odometer_out = ?"); args.add(odometerOut);
+        }
+        if (form.containsKey("receivedAt")) {
+            sets.add("received_at = ?"); args.add(receivedAt);
+        }
+        if (form.containsKey("requiredAt")) {
+            sets.add("required_at = ?"); args.add(requiredAt);
+        }
+        if (form.containsKey("completedAt")) {
+            sets.add("completed_at = ?"); args.add(completedAt);
+        }
+        if (poSet) {
+            sets.add("purchase_order_reference = ?"); args.add(po);
+        }
+        if (sets.isEmpty()) {
+            return; // nothing submitted: no-op, not a full wipe
+        }
+        String sql = "UPDATE work_orders SET "
+                + String.join(", ", sets)
+                + " WHERE work_order_id = ? AND shop_id = ?";
+        var all = new java.util.ArrayList<Object>(args);
+        all.add(woId);
+        all.add(shopId);
         db.inTx(conn -> {
-            lockWo(conn, woId);
-            EngineDb.exec(conn,
-                    "UPDATE work_orders SET sales_tax_rate = ?,"
-                    + " tax_exempt = ?, odometer_in = ?, odometer_out = ?,"
-                    + " received_at = ?, required_at = ?, completed_at = ?,"
-                    + " purchase_order_reference = ?"
-                    + " WHERE work_order_id = ? AND shop_id = ?",
-                    rate,
-                    Boolean.parseBoolean(form.getOrDefault("taxExempt",
-                            "false")),
-                    odometerIn,
-                    odometerOut,
-                    receivedAt,
-                    requiredAt,
-                    completedAt,
-                    form.get("poNumber") == null
-                            || form.get("poNumber").isBlank()
-                            ? null : form.get("poNumber").trim(),
-                    woId, shopId);
+            requireEditable(lockWo(conn, woId));
+            EngineDb.exec(conn, sql, all.toArray());
             return null;
         });
     }
@@ -704,7 +762,7 @@ public final class WorkOrderService {
      *  owned by the same customer (asset_id). */
     public void changeVehicle(long woId, Long assetId) {
         db.inTx(conn -> {
-            lockWo(conn, woId);
+            requireEditable(lockWo(conn, woId));
             if (assetId != null) {
                 Integer owned = EngineDb.querySingle(conn,
                         "SELECT COUNT(*) FROM asset_customer_links l"
