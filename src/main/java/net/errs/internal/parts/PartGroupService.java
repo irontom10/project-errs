@@ -1,8 +1,11 @@
 package net.errs.internal.parts;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -72,6 +75,66 @@ public class PartGroupService {
                         rs.getBigDecimal(7), rs.getBigDecimal(8),
                         rs.getLong(9)),
                 shopId, like, like));
+    }
+
+    /** Grid columns for the Parts Groups list. group_id is the legacy
+     *  business key (user-visible, like a vendor code), not a surrogate
+     *  key; the shop-scoped (shop_id, group_id) primary key is the tie
+     *  breaker. */
+    public static List<ListGrid.Column> listColumns() {
+        return List.of(
+                new ListGrid.Column("groupId", "Group", "text", "g.group_id"),
+                new ListGrid.Column("description", "Description", "text",
+                        "g.description"),
+                new ListGrid.Column("markup", "Markup", "text",
+                        "CASE WHEN g.use_markup THEN 'yes' ELSE 'no' END"),
+                new ListGrid.Column("percent1", "%1", "number", "g.percent1"),
+                new ListGrid.Column("bPrice", "B", "number", "g.b_price"),
+                new ListGrid.Column("cPrice", "C", "number", "g.c_price"),
+                new ListGrid.Column("dPrice", "D", "number", "g.d_price"),
+                new ListGrid.Column("partCount", "Parts", "number",
+                        "(SELECT COUNT(*) FROM parts p"
+                        + " WHERE p.group_id = g.group_id)"));
+    }
+
+    /** Paged group list: COUNT and rows share ONE predicate, sorting
+     *  applies before LIMIT. */
+    public ListGrid.Page<GroupRow> gridPage(int page, int size,
+                                            Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = listColumns();
+        var sort = ListGrid.sort(form, columns, "description");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "g.group_id");
+        String like = "%" + (form.get("q") == null ? "" : form.get("q").trim()) + "%";
+        String predicate = " WHERE g.shop_id = ?"
+                + " AND (g.group_id LIKE ? OR g.description LIKE ?)"
+                + filters.sql();
+        List<Object> args = new ArrayList<>(List.of(shopId, like, like));
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM part_groups g" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<GroupRow> rows = EngineDb.queryList(conn,
+                    "SELECT g.group_id, g.description, g.update_flag,"
+                    + " g.use_markup, g.percent1, g.b_price, g.c_price,"
+                    + " g.d_price," + columns.get(7).sql()
+                    + " FROM part_groups g" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> new GroupRow(rs.getString(1), rs.getString(2),
+                            rs.getBoolean(3), rs.getBoolean(4),
+                            rs.getBigDecimal(5), rs.getBigDecimal(6),
+                            rs.getBigDecimal(7), rs.getBigDecimal(8),
+                            rs.getLong(9)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
     }
 
     public GroupDetail get(String groupId) {

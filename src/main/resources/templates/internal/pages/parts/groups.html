@@ -1,34 +1,30 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Parts Groups')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Parts Groups')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Parts Groups')}"></div>
       <div class="a2k-toolbar">
-        <form method="get" action="/parts/groups"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label" for="q">Find:</label>
-          <input class="a2k-input" id="q" name="q" style="width:200px"
-                 th:value="${q}"/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
-        </form>
         <a class="a2k-toolbtn" th:href="@{/parts}">Parts</a>
       </div>
       <div th:if="${error}" class="a2k-note" style="padding:6px;"
            th:text="${error}">error</div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead>
-            <tr>
-              <th>Group</th><th>Description</th><th>Markup</th>
-              <th>%1</th><th>B</th><th>C</th><th>D</th><th>Parts</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
+      <form method="get" th:action="@{/parts/groups}" id="groups-search"
+            data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('groups-search',${pagination},${sort},@{/parts/groups})}"></div>
+        <div class="errs-list-controls">
+          <label>General search <input class="a2k-input" name="q"
+                                       th:value="${form['q']}"/></label>
+        </div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Parts group results">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'groups-search',${form},true)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
               <td>
                 <a class="a2k-link"
@@ -36,13 +32,14 @@
                    th:text="${r.groupId}">4</a>
               </td>
               <td th:text="${r.description}">Electrical</td>
-              <td th:text="${r.useMarkup} ? 'yes' : 'no'">yes</td>
+              <td th:text="${r.useMarkup ? 'yes' : 'no'}">yes</td>
               <td class="num" th:text="${r.percent1}">1.25</td>
               <td class="num" th:text="${r.bPrice}">0.05</td>
               <td class="num" th:text="${r.cPrice}">0.1</td>
               <td class="num" th:text="${r.dPrice}">0.15</td>
               <td class="num" th:text="${r.partCount}">1312</td>
               <td>
+                <!-- row mutation forms stay outside the grid form -->
                 <form method="post"
                       th:action="@{/parts/groups/{id}/delete(id=${r.groupId})}"
                       onsubmit="return confirm('Delete this group?');">
@@ -51,11 +48,12 @@
               </td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="9">No groups.</td>
+              <td colspan="9" class="a2k-center">No groups.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('groups-search',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

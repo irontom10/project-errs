@@ -5,6 +5,7 @@ import java.util.Map;
 import net.errs.common.nav.NavRegistry;
 import net.errs.common.web.HomeController;
 import net.errs.common.web.ShopContext;
+import net.errs.engine.ErrsException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,11 +33,10 @@ public class PartGroupPageController {
     }
 
     @GetMapping("/parts/groups")
-    public String list(@RequestParam(required = false) String q,
+    public String list(@RequestParam Map<String, String> form,
                        Model model) {
         shell(model);
-        model.addAttribute("rows", groups.list(q));
-        model.addAttribute("q", q == null ? "" : q);
+        grid(model, form);
         model.addAttribute("title", "Parts Groups");
         return "internal/pages/parts/groups";
     }
@@ -47,14 +47,36 @@ public class PartGroupPageController {
         PartGroupService.GroupDetail g = groups.get(id);
         if (g == null) {
             model.addAttribute("error", "unknown group id " + id);
-            model.addAttribute("rows", groups.list(null));
-            model.addAttribute("q", "");
+            grid(model, Map.of());
             model.addAttribute("title", "Parts Groups");
             return "internal/pages/parts/groups";
         }
         model.addAttribute("group", g);
         model.addAttribute("title", "Group " + id);
         return "internal/pages/parts/group-form";
+    }
+
+    /** Shared grid model for the group list (live form, columns, sort,
+     *  pagination and retained filters). */
+    private void grid(Model model, Map<String, String> form) {
+        var columns = PartGroupService.listColumns();
+        var result = groups.gridPage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "description"));
+        model.addAttribute("form", form);
+    }
+
+    private static int pageNumber(String value, int fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation("Invalid page or page size");
+        }
     }
 
     @PostMapping("/parts/groups")
