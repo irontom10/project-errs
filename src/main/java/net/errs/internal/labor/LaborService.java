@@ -1,7 +1,10 @@
 package net.errs.internal.labor;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
 import net.errs.internal.parts.PartService;
 import net.errs.engine.Money;
@@ -75,6 +78,46 @@ public class LaborService {
                     "INSERT INTO labor_track_types (track_id, shop_id,"
                     + " description) VALUES (?, ?, ?)", id, shopId, desc);
             return null;
+        });
+    }
+
+    /** Grid columns for the Labor Track Types list. */
+    public static List<ListGrid.Column> trackColumns() {
+        return List.of(
+                new ListGrid.Column("trackId", "Track ID", "text",
+                        "t.track_id"),
+                new ListGrid.Column("description", "Description", "text",
+                        "t.description"));
+    }
+
+    /** Paged track list: COUNT and rows share ONE predicate, sorting
+     *  applies before LIMIT, track_id is the unique tie breaker. */
+    public ListGrid.Page<TrackRow> trackPage(int page, int size,
+                                             Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = trackColumns();
+        var sort = ListGrid.sort(form, columns, "description");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "t.track_id");
+        String predicate = " WHERE t.shop_id = ?" + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = net.errs.engine.EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM labor_track_types t" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<TrackRow> rows = net.errs.engine.EngineDb.queryList(conn,
+                    "SELECT t.track_id, t.description FROM labor_track_types t"
+                    + predicate + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> new TrackRow(rs.getString(1), rs.getString(2)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
         });
     }
 

@@ -69,11 +69,29 @@ public class LaborPageController {
     //      frmAddLaborTrackType "Add Labor Track Type") ----
 
     @GetMapping("/labor/tracks")
-    public String tracks(Model model) {
+    public String tracks(@RequestParam java.util.Map<String, String> form,
+                         Model model) {
         shell(model);
-        model.addAttribute("tracks", labor.tracks());
+        var columns = LaborService.trackColumns();
+        var result = labor.trackPage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "description"));
+        model.addAttribute("form", form);
         model.addAttribute("title", "Labor Track Types");
         return "internal/pages/labor/tracks";
+    }
+
+    private static int pageNumber(String value, int fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation("Invalid page or page size");
+        }
     }
 
     @PostMapping("/labor/tracks")

@@ -1,29 +1,34 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Labor Maintenance')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Labor Maintenance')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Labor Track Types')}"></div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead>
-            <tr><th>Track ID</th><th>Description</th></tr>
-          </thead>
-          <tbody>
-            <tr th:each="t : ${tracks}">
-              <td class="num" th:text="${t.trackId}">10</td>
+      <form method="get" th:action="@{/labor/tracks}"
+            id="tracks-search" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('tracks-search',${pagination},${sort},@{/labor/tracks})}"></div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Labor track types">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'tracks-search',${form},false)}"></thead>
+          <tbody id="errs-list-body">
+            <tr th:each="t : ${rows}">
+              <td th:text="${t.trackId}">10</td>
               <td th:text="${t.description}">SUPERVISORY</td>
             </tr>
-            <tr th:if="${#lists.isEmpty(tracks)}">
-              <td colspan="2">No track types.</td>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="2" class="a2k-center">No track types.</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <!-- legacy frmAddLaborTrackType "Add Labor Track Type" dialog -->
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('tracks-search',${pagination})}"></nav>
+      <!-- legacy frmAddLaborTrackType "Add Labor Track Type" dialog:
+           a mutation form, outside the grid form -->
       <div class="a2k-maroon-band a2k-h1" style="margin:8px 0 0 0;">Add Labor Track Type</div>
       <form method="post" th:action="@{/labor/tracks}" class="a2k-fieldrow"
             style="padding:6px;">
