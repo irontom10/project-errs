@@ -90,22 +90,42 @@ public class ImportController {
     }
 
     // No merging existing business data or accepting a second snapshot.
+
+    /** Tables the importer treats as non-business: startup-seeded reference
+     *  and configuration data (baseline seed + MigrationRunner seed +
+     *  import choice), not business records. They must not block the
+     *  import, and the data-utilities wipe keeps exactly this set. */
+    static final Set<String> SEED_TABLES = Set.of(
+            "shops", "stock_locations", "ledger_accounts", "schema_migrations",
+            "shop_users", "shop_user_permissions", "errs_audit_events",
+            "zip_codes", "shop_preferences");
+
+    /** The information_schema schema/catalog holding the served database.
+     *  H2 namespaces by schema ('public'); MySQL/MariaDB namespaces by
+     *  catalog (the database name, e.g. errs_db_2). A hardcoded 'public'
+     *  would silently see zero tables on MySQL and report a populated
+     *  shop as empty. */
+    static String currentSchema(Connection c) throws SQLException {
+        String product = c.getMetaData().getDatabaseProductName();
+        return product.startsWith("H2") ? c.getSchema() : c.getCatalog();
+    }
+
     static boolean emptyShop(Connection c) throws SQLException {
         // zip_codes/shop_preferences hold startup-seeded reference and
         // configuration data (MigrationRunner seed + import choice), not
         // business records — they must not block the import.
-        var seed = Set.of("shops", "stock_locations", "ledger_accounts", "schema_migrations",
-                "shop_users", "shop_user_permissions", "errs_audit_events",
-                "zip_codes", "shop_preferences");
-        try (var s=c.createStatement(); var probe=c.createStatement();
-             var tables=s.executeQuery("SELECT table_name FROM information_schema.tables "
-                     + "WHERE table_schema='public' AND table_type='BASE TABLE'")) {
-            while (tables.next()) {
-                String name=tables.getString(1);
-                if (seed.contains(name)) continue;
-                if (!name.matches("[a-z0-9_]+")) return false;
-                try (var rows=probe.executeQuery("SELECT 1 FROM "+name+" LIMIT 1")) {
-                    if (rows.next()) return false;
+        try (var p=c.prepareStatement("SELECT table_name FROM information_schema.tables "
+                     + "WHERE table_schema=? AND table_type='BASE TABLE'");
+             var probe=c.createStatement()) {
+            p.setString(1,currentSchema(c));
+            try (var tables=p.executeQuery()) {
+                while (tables.next()) {
+                    String name=tables.getString(1);
+                    if (SEED_TABLES.contains(name)) continue;
+                    if (!name.matches("[a-z0-9_]+")) return false;
+                    try (var rows=probe.executeQuery("SELECT 1 FROM "+name+" LIMIT 1")) {
+                        if (rows.next()) return false;
+                    }
                 }
             }
         }

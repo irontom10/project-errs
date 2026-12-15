@@ -59,11 +59,20 @@ public final class AutosExchange {
      *  'person'); the choice persists per shop for audit. */
     static void importSnapshot(Connection c, Path snapshot,
                                String customerNames) throws Exception {
+        importSnapshot(c, snapshot, customerNames, 1);
+    }
+
+    /** Same import for the served shop: business rows the importer stamps
+     *  with a shop id (work orders) and the persisted import choice land
+     *  under {@code shopId}, not the portable baseline shop 1. The app
+     *  profile serves shops other than 1 (errs.shop-id). */
+    static void importSnapshot(Connection c, Path snapshot,
+                               String customerNames, long shopId) throws Exception {
         if (!c.getAutoCommit()) throw new SQLException("A dedicated connection is required");
         c.setAutoCommit(false);
         try {
             try (var db=open(snapshot,true)) {
-                new AutosImport(c, customerNames).read(db);
+                new AutosImport(c, customerNames, shopId).read(db);
             }
             try (var p=c.prepareStatement("INSERT INTO mdb_source VALUES(1,?,?)");
                  var in=Files.newInputStream(snapshot)) {
@@ -71,7 +80,7 @@ public final class AutosExchange {
                 p.setString(2,hash(snapshot));
                 p.executeUpdate();
             }
-            net.errs.internal.system.ShopPreferences.write(c, 1,
+            net.errs.internal.system.ShopPreferences.write(c, shopId,
                     java.util.Map.of("importCustomerNames", customerNames));
             for (var item : fingerprints(c).entrySet())
                 exec(c,"INSERT INTO mdb_baseline VALUES(?,?)",item.getKey(),item.getValue());
@@ -99,35 +108,37 @@ public final class AutosExchange {
     // All business columns except the explicitly reversible ones must remain unchanged.
     private static Map<String,String> fingerprints(Connection c) throws Exception {
         Map<String,String> result=new TreeMap<>();
-        try (var stmt=c.createStatement();
-             var tables=stmt.executeQuery("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")) {
-            while (tables.next()) {
-                String table=tables.getString(1);
-                if (Set.of("errs_audit_events","shop_users","shop_user_permissions","mdb_source","mdb_baseline").contains(table)) continue;
-                if (!table.matches("[a-z0-9_]+")) throw new IOException("Unexpected table " + table);
-                Set<String> skip=new HashSet<>();
-                if (table.equals("shops")) skip.add("auth_initialized");
-                for (var m:AutosImport.TABLES) if (m.target().equals(table)) {
-                    skip.addAll(m.editable().keySet());
-                    skip.add("updated_at");
-                }
-                var digest=MessageDigest.getInstance("SHA-256");
-                try (var out=new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(),digest));
-                     var s=c.createStatement();
-                     var rows=s.executeQuery("SELECT * FROM " + table
-                             + (table.equals("schema_migrations") ? " WHERE version <> 'portable-auth-011'" : "")
-                             + " ORDER BY 1,2")) {
-                    var meta=rows.getMetaData();
-                    while (rows.next()) {
-                        for (int i=1;i<=meta.getColumnCount();i++) {
-                            if (skip.contains(meta.getColumnName(i))) continue;
-                            byte[] data=rows.getString(i)==null?null:rows.getString(i).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                            out.writeInt(data==null?-1:data.length);
-                            if (data!=null) out.write(data);
+        try (var p=c.prepareStatement("SELECT table_name FROM information_schema.tables WHERE table_schema=? AND table_type='BASE TABLE'")) {
+            p.setString(1,ImportController.currentSchema(c));
+            try (var tables=p.executeQuery()) {
+                while (tables.next()) {
+                    String table=tables.getString(1);
+                    if (Set.of("errs_audit_events","shop_users","shop_user_permissions","mdb_source","mdb_baseline").contains(table)) continue;
+                    if (!table.matches("[a-z0-9_]+")) throw new IOException("Unexpected table " + table);
+                    Set<String> skip=new HashSet<>();
+                    if (table.equals("shops")) skip.add("auth_initialized");
+                    for (var m:AutosImport.TABLES) if (m.target().equals(table)) {
+                        skip.addAll(m.editable().keySet());
+                        skip.add("updated_at");
+                    }
+                    var digest=MessageDigest.getInstance("SHA-256");
+                    try (var out=new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(),digest));
+                         var s=c.createStatement();
+                         var rows=s.executeQuery("SELECT * FROM " + table
+                                 + (table.equals("schema_migrations") ? " WHERE version <> 'portable-auth-011'" : "")
+                                 + " ORDER BY 1,2")) {
+                        var meta=rows.getMetaData();
+                        while (rows.next()) {
+                            for (int i=1;i<=meta.getColumnCount();i++) {
+                                if (skip.contains(meta.getColumnName(i))) continue;
+                                byte[] data=rows.getString(i)==null?null:rows.getString(i).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                                out.writeInt(data==null?-1:data.length);
+                                if (data!=null) out.write(data);
+                            }
                         }
                     }
+                    result.put(table,HexFormat.of().formatHex(digest.digest()));
                 }
-                result.put(table,HexFormat.of().formatHex(digest.digest()));
             }
         }
         return result;
