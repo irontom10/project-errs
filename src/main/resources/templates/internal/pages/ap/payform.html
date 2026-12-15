@@ -27,7 +27,10 @@
           <table class="a2k-grid">
             <thead>
               <tr>
-                <th>Apply</th><th>Bill ID</th><th>Invoice #</th>
+                <!-- invoice number identifies the bill; the primary
+                     key stays in the checkbox value and allocation
+                     field names (identifier rule) -->
+                <th>Apply</th><th>Invoice #</th>
                 <th>Bill date</th><th>Due date</th><th>Total</th>
                 <th>Paid</th><th>Balance</th><th>Apply amount</th>
               </tr>
@@ -37,7 +40,6 @@
                 <td class="a2k-center">
                   <input type="checkbox" name="apply" th:value="${b.id}" th:disabled="${b.balance le 0}"/>
                 </td>
-                <td class="num" th:text="${b.id}">1</td>
                 <td th:text="${b.invoiceNumber}">inv</td>
                 <td th:text="${b.billDate}">date</td>
                 <td th:text="${b.dueDate}">due</td>
@@ -50,7 +52,7 @@
                        th:value="${b.balance}"/></td>
               </tr>
               <tr th:if="${#lists.isEmpty(openBills)}">
-                <td colspan="9" class="a2k-center">
+                <td colspan="8" class="a2k-center">
                   This vendor has no open bills.</td>
               </tr>
             </tbody>
