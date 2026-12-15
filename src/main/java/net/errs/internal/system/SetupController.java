@@ -2,6 +2,7 @@ package net.errs.internal.system;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.ServletException;
+import net.errs.internal.util.Boundary;
 import net.errs.portable.ImportController;
 import java.util.Map;
 import org.springframework.stereotype.Controller;
@@ -77,8 +78,9 @@ public class SetupController {
             return "redirect:/setup?error=confirm";
         }
         system.bootstrap(form.get("username"), password,
-                form.get("employeeId") == null || form.get("employeeId").isBlank()
-                        ? null : Long.parseLong(form.get("employeeId")), form.get("shopName"));
+                Boundary.idOrNull(form.get("employeeId"),
+                        "employeeId"),
+                form.get("shopName"));
         if (Boolean.FALSE.equals(model.getAttribute("importedShop"))) {
             request.login(form.get("username").trim(), password);
             request.getSession().setAttribute(ImportController.PENDING, Boolean.TRUE);

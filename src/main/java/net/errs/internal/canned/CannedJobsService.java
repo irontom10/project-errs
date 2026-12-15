@@ -9,6 +9,7 @@ import javax.sql.DataSource;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Service;
 
 /** Canned jobs (labor/part templates) read-write views. */
@@ -143,9 +144,8 @@ public class CannedJobsService {
         if (name == null || name.isBlank()) {
             throw new ErrsException.Validation("name required");
         }
-        Long id = form.get("cannedJobId") == null
-                || form.get("cannedJobId").isBlank()
-                ? null : Long.parseLong(form.get("cannedJobId"));
+        Long id = Boundary.idOrNull(form.get("cannedJobId"),
+                "cannedJobId");
         try (Connection conn = ds.getConnection()) {
             if (id == null) {
                 return EngineDb.insertReturnKey(conn,
@@ -247,20 +247,13 @@ public class CannedJobsService {
                     + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     cannedJobId, (max == null ? 0 : max) + 1,
                     kind,
-                    form.get("partId") == null
-                            || form.get("partId").isBlank()
-                            ? null : Long.parseLong(
-                                    form.get("partId")),
-                    form.get("laborCodeId") == null
-                            || form.get("laborCodeId").isBlank()
-                            ? null : Long.parseLong(
-                                    form.get("laborCodeId")),
+                    Boundary.idOrNull(form.get("partId"), "partId"),
+                    Boundary.idOrNull(form.get("laborCodeId"),
+                            "laborCodeId"),
                     form.get("description"),
                     quantity,
-                    form.get("priceOverride") == null
-                            || form.get("priceOverride").isBlank()
-                            ? null : new java.math.BigDecimal(
-                                    form.get("priceOverride")));
+                    Boundary.moneyOrNull(form.get("priceOverride"),
+                            "priceOverride"));
         } catch (SQLException e) {
             if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
                 // uq_canned_job_line: a concurrent add won the

@@ -65,8 +65,14 @@ public class CustomerTargetingReport implements ReportFamily {
         }
 
         // Build HAVING conditions and args together so base and count
-        // queries always carry matching placeholder counts.
+        // queries always carry matching placeholder counts. The shared
+        // FROM carries the shop-scoped work_orders join first (the
+        // placeholder precedes any HAVING placeholder), so shopId is
+        // the first arg. work_orders is shop-owned: lastService is the
+        // customer's last service at this shop (customers is a global
+        // table; the campaign list itself spans shops by design).
         List<Object> args = new java.util.ArrayList<>();
+        args.add(reports.engines().engine().config().shopId());
         List<String> conds = new java.util.ArrayList<>();
         if (mode.equals("within")) {
             if (params.from() != null) {
@@ -95,6 +101,7 @@ public class CustomerTargetingReport implements ReportFamily {
 
         String from = "FROM customers c"
                 + " LEFT JOIN work_orders w ON w.customer_id = c.customer_id"
+                + " AND w.shop_id = ?"
                 + " WHERE c.deleted_at IS NULL"
                 + " GROUP BY c.customer_id";
 

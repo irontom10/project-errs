@@ -1,13 +1,17 @@
 package net.errs.internal.accounting;
 
-import java.time.LocalDate;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.errs.engine.EngineHolder;
+import net.errs.engine.ErrsException;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
 import net.errs.engine.ar.ArService;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -71,6 +75,12 @@ public class AccountingPageController implements NavMenuContributor {
         return "internal/pages/accounting/ar_detail";
     }
 
+    /** Legacy frmARPayMult: one payment allocated across multiple
+     *  invoices (repeated invoiceId/allocAmount form fields). The
+     *  reference is the engine's idempotency key, unique per
+     *  (shop, reference): a blank check number would collide with the
+     *  previous blank one (Duplicate), so require it at the boundary —
+     *  cash payments without a check number enter a receipt number. */
     @PostMapping("/accounting/ar/{customerId}/payment")
     public String postPayment(@PathVariable long customerId,
                               @RequestParam Map<String, String> form,
@@ -80,13 +90,18 @@ public class AccountingPageController implements NavMenuContributor {
                               @RequestParam(name = "allocAmount",
                                       required = false)
                                       List<String> allocAmounts) {
-        // legacy frmARPayMult: one payment allocated across multiple
-        // invoices (repeated invoiceId/allocAmount form fields)
-        if (form.get("amount") == null || form.get("amount").isBlank()) {
-            throw new net.errs.engine.ErrsException.Validation(
-                    "payment amount is required");
+        BigDecimal amount = Boundary.money(form.get("amount"), "amount");
+        String reference = Boundary.text(form.get("reference"));
+        if (reference == null) {
+            throw new ErrsException.Validation(
+                    "check number required (receipt reference, unique"
+                    + " per shop; cash payments need a receipt number)");
         }
-        List<ArService.Allocation> allocations = new java.util.ArrayList<>();
+        String method = Boundary.text(form.get("method"));
+        if (method == null) {
+            method = "CHECK";
+        }
+        List<ArService.Allocation> allocations = new ArrayList<>();
         if (invoiceIds != null) {
             for (int i = 0; i < invoiceIds.size(); i++) {
                 String inv = invoiceIds.get(i);
@@ -95,34 +110,28 @@ public class AccountingPageController implements NavMenuContributor {
                 // without an amount simply posts no allocation.
                 String amt = allocAmounts != null && i < allocAmounts.size()
                         ? allocAmounts.get(i) : "";
-                if (inv != null && !inv.isBlank() && amt != null
-                        && !amt.isBlank()) {
+                if (Boundary.text(inv) != null && Boundary.text(amt) != null) {
                     allocations.add(new ArService.Allocation(
-                            Long.parseLong(inv.trim()),
-                            new java.math.BigDecimal(amt.trim())));
+                            Boundary.id(inv, "invoiceId"),
+                            Boundary.money(amt, "allocAmount")));
                 }
             }
         }
-        java.time.LocalDateTime paidAt = java.time.LocalDateTime.now();
-        String datePaid = form.get("datePaid");
-        if (datePaid != null && !datePaid.isBlank()) {
-            paidAt = java.time.LocalDate.parse(datePaid.trim())
-                    .atStartOfDay();
+        LocalDateTime paidAt =
+                Boundary.dateTime(form.get("datePaid"), "datePaid");
+        if (paidAt == null) {
+            paidAt = LocalDateTime.now();
         }
-        engines.engine().ar().postPayment(customerId,
-                new java.math.BigDecimal(form.get("amount")),
-                form.getOrDefault("method", "CHECK"),
-                paidAt,
-                form.get("reference"), allocations);
+        engines.engine().ar().postPayment(customerId, amount, method,
+                paidAt, reference, allocations);
         return "redirect:/accounting/ar/" + customerId;
     }
 
     @PostMapping("/accounting/ar/{customerId}/refund")
     public String refund(@PathVariable long customerId,
                          @RequestParam Map<String, String> form) {
-        engines.engine().ar().refund(customerId,
-                new java.math.BigDecimal(form.get("amount")),
-                form.get("reason"));
+        BigDecimal amount = Boundary.money(form.get("amount"), "amount");
+        engines.engine().ar().refund(customerId, amount, form.get("reason"));
         return "redirect:/accounting/ar/" + customerId;
     }
 
@@ -198,7 +207,7 @@ public class AccountingPageController implements NavMenuContributor {
     public String closing(@RequestParam(required = false) String date,
                           Model model) {
         if (date != null && !date.isBlank()) {
-            accounting.closing(LocalDate.parse(date)).forEach(
+            accounting.closing(Boundary.date(date, "date")).forEach(
                 (k, v) -> model.addAttribute(k, v));
         }
         model.addAttribute("date", date == null ? "" : date);

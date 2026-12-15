@@ -2,6 +2,7 @@ package net.errs.internal.workorder;
 
 import java.util.Map;
 import net.errs.engine.EngineHolder;
+import net.errs.internal.util.Boundary;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,13 +47,10 @@ public class WorkOrderApiController {
     public Map<String, Object> create(@RequestBody Map<String, String> b) {
         long id = engines.engine().workOrders().createWo(
                 b.getOrDefault("woNumber", view.nextWoNumber()),
-                Long.parseLong(b.get("customerId")),
-                b.get("assetId") == null ? null
-                        : Long.valueOf(b.get("assetId")),
-                b.get("employeeId") == null ? null
-                        : Long.valueOf(b.get("employeeId")),
-                b.get("taxRate") == null ? null
-                        : new java.math.BigDecimal(b.get("taxRate")),
+                Boundary.id(b.get("customerId"), "customerId"),
+                Boundary.idOrNull(b.get("assetId"), "assetId"),
+                Boundary.idOrNull(b.get("employeeId"), "employeeId"),
+                Boundary.moneyOrNull(b.get("taxRate"), "taxRate"),
                 Boolean.parseBoolean(b.get("taxExempt")),
                 b.get("complaint"), null);
         return Map.of("workOrderId", id);
@@ -63,13 +61,12 @@ public class WorkOrderApiController {
                                      @RequestBody Map<String, String> b) {
         long line = engines.engine().workOrders().addLabor(id,
                 b.get("description"),
-                new java.math.BigDecimal(b.get("hours")),
-                new java.math.BigDecimal(b.get("rate")),
+                Boundary.money(b.get("hours"), "hours"),
+                Boundary.money(b.get("rate"), "rate"),
                 Boolean.parseBoolean(b.get("taxable")),
-                b.get("laborCodeId") == null ? null
-                        : Long.valueOf(b.get("laborCodeId")),
-                b.get("employeeId") == null ? null
-                        : Long.valueOf(b.get("employeeId")),
+                Boundary.idOrNull(b.get("laborCodeId"),
+                        "laborCodeId"),
+                Boundary.idOrNull(b.get("employeeId"), "employeeId"),
                 Boolean.parseBoolean(b.get("warranty")));
         return Map.of("lineId", line);
     }
@@ -78,14 +75,12 @@ public class WorkOrderApiController {
     public Map<String, Object> part(@PathVariable long id,
                                     @RequestBody Map<String, String> b) {
         long line = engines.engine().workOrders().addPart(id,
-                b.get("partId") == null ? null : Long.valueOf(b.get("partId")),
-                b.get("vendorId") == null ? null
-                        : Long.valueOf(b.get("vendorId")),
+                Boundary.idOrNull(b.get("partId"), "partId"),
+                Boundary.idOrNull(b.get("vendorId"), "vendorId"),
                 b.get("description"),
-                new java.math.BigDecimal(b.get("quantity")),
-                new java.math.BigDecimal(b.get("unitPrice")),
-                b.get("unitCost") == null ? null
-                        : new java.math.BigDecimal(b.get("unitCost")),
+                Boundary.money(b.get("quantity"), "quantity"),
+                Boundary.money(b.get("unitPrice"), "unitPrice"),
+                Boundary.moneyOrNull(b.get("unitCost"), "unitCost"),
                 null, null, null,
                 Boolean.parseBoolean(b.get("taxable")),
                 Boolean.parseBoolean(b.get("warranty")));
@@ -96,11 +91,10 @@ public class WorkOrderApiController {
     public Map<String, Object> sublet(@PathVariable long id,
                                       @RequestBody Map<String, String> b) {
         long line = engines.engine().workOrders().addSublet(id,
-                b.get("vendorId") == null ? null
-                        : Long.valueOf(b.get("vendorId")),
+                Boundary.idOrNull(b.get("vendorId"), "vendorId"),
                 b.get("description"),
-                new java.math.BigDecimal(b.get("salePrice")),
-                new java.math.BigDecimal(b.get("cost")),
+                Boundary.money(b.get("salePrice"), "salePrice"),
+                Boundary.money(b.get("cost"), "cost"),
                 Boolean.parseBoolean(b.get("taxable")));
         return Map.of("lineId", line);
     }

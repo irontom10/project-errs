@@ -12,6 +12,7 @@ import javax.sql.DataSource;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Service;
 
 /** Read-side accounting views (AR aging, GL, chart, trial balance,
@@ -313,10 +314,10 @@ public class AccountingService {
 
     /** Trial balance over a date range (engine-computed). */
     public List<Map<String, Object>> trialBalance(String from, String to) {
-        LocalDate f = from == null || from.isBlank()
-                ? LocalDate.of(1900, 1, 1) : LocalDate.parse(from);
-        LocalDate t = to == null || to.isBlank()
-                ? LocalDate.now() : LocalDate.parse(to);
+        LocalDate fd = Boundary.date(from, "from");
+        LocalDate td = Boundary.date(to, "to");
+        LocalDate f = fd == null ? LocalDate.of(1900, 1, 1) : fd;
+        LocalDate t = td == null ? LocalDate.now() : td;
         return engines.engine().readTx(conn -> {
             List<Map<String, Object>> out = new ArrayList<>();
             for (var tot : engines.engine().closing().trialBalance(f, t, false)) {

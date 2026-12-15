@@ -2,6 +2,7 @@ package net.errs.internal.vehicle;
 
 import java.util.List;
 import java.util.Map;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -76,7 +77,7 @@ public class VehiclePageController {
         long id = vehicles.create(form);
         String cid = form.get("customerId");
         if (cid != null && !cid.isBlank()) {
-            vehicles.addLink(id, Long.parseLong(cid.trim()), "owner",
+            vehicles.addLink(id, Boundary.id(cid, "customerId"), "owner",
                     form.get("linkFrom"), null);
         }
         return "redirect:/vehicles/" + id;
@@ -92,7 +93,8 @@ public class VehiclePageController {
     @PostMapping("/vehicles/{id}/links")
     public String addLink(@PathVariable long id,
                           @RequestParam Map<String, String> form) {
-        long customerId = Long.parseLong(form.get("customerId"));
+        long customerId = Boundary.id(form.get("customerId"),
+                "customerId");
         vehicles.addLink(id, customerId,
                 form.getOrDefault("kind", "owner"),
                 form.get("from"), form.get("until"));
@@ -104,7 +106,7 @@ public class VehiclePageController {
     public String transfer(@PathVariable long id,
                            @RequestParam Map<String, String> form) {
         vehicles.transfer(id,
-                Long.parseLong(form.get("customerId").trim()),
+                Boundary.id(form.get("customerId"), "customerId"),
                 form.get("from"));
         return "redirect:/vehicles/" + id;
     }

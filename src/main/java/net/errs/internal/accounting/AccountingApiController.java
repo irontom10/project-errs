@@ -1,9 +1,14 @@
 package net.errs.internal.accounting;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.errs.engine.EngineHolder;
+import net.errs.engine.ErrsException;
 import net.errs.engine.ar.ArService;
+import net.errs.internal.util.Boundary;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,40 +43,57 @@ public class AccountingApiController {
         return accounting.arDetail(customerId);
     }
 
+    /** Body: amount, method? (default CHECK), receivedAt? (date or
+     *  datetime; default now), reference (required — check number or
+     *  receipt number, unique per shop: the idempotency key),
+     *  allocations[{invoiceId, amount}] (sum must equal amount). */
     @PostMapping("/ar/{customerId}/payments")
     public Map<String, Object> postPayment(@PathVariable long customerId,
                                            @RequestBody Map<String, Object> b) {
-        List<net.errs.engine.ar.ArService.Allocation> allocations = new java.util.ArrayList<>();
+        String reference = Boundary.text(b.get("reference"));
+        if (reference == null) {
+            throw new ErrsException.Validation(
+                    "payment reference required (check number or receipt"
+                    + " number; unique per shop — idempotency key)");
+        }
+        BigDecimal amount = Boundary.money(b.get("amount"), "amount");
+        String method = Boundary.text(b.get("method"));
+        if (method == null) {
+            method = "CHECK";
+        }
+        LocalDateTime receivedAt =
+                Boundary.dateTime(b.get("receivedAt"), "receivedAt");
+        if (receivedAt == null) {
+            receivedAt = LocalDateTime.now();
+        }
+        List<ArService.Allocation> allocations = new ArrayList<>();
         Object alloc = b.get("allocations");
         if (alloc instanceof List<?> list) {
             for (Object o : list) {
-                if (o instanceof Map<?, ?> m) {
-                    allocations.add(new net.errs.engine.ar.ArService.Allocation(
-                            Long.valueOf(String.valueOf(m.get("invoiceId"))),
-                            new java.math.BigDecimal(
-                                    String.valueOf(m.get("amount")))));
+                if (!(o instanceof Map<?, ?> m)) {
+                    throw new ErrsException.Validation(
+                            "allocation must be an object");
                 }
+                allocations.add(new ArService.Allocation(
+                        Boundary.id(m.get("invoiceId"),
+                                "allocation invoiceId"),
+                        Boundary.money(m.get("amount"),
+                                "allocation amount")));
             }
+        } else if (alloc != null) {
+            throw new ErrsException.Validation(
+                    "allocations must be an array");
         }
-        engines.engine().ar().postPayment(customerId,
-                new java.math.BigDecimal(String.valueOf(b.get("amount"))),
-                String.valueOf(b.getOrDefault("method", "CHECK")),
-                b.get("receivedAt") == null
-                        ? java.time.LocalDateTime.now()
-                        : java.time.LocalDateTime.parse(
-                                String.valueOf(b.get("receivedAt"))),
-                b.get("reference") == null ? null
-                        : String.valueOf(b.get("reference")),
-                allocations);
+        engines.engine().ar().postPayment(customerId, amount, method,
+                receivedAt, reference, allocations);
         return Map.of("posted", customerId);
     }
 
     @PostMapping("/ar/{customerId}/refund")
     public Map<String, Object> refund(@PathVariable long customerId,
                                       @RequestBody Map<String, String> b) {
-        engines.engine().ar().refund(customerId,
-                new java.math.BigDecimal(b.get("amount")),
-                b.get("reason"));
+        BigDecimal amount = Boundary.money(b.get("amount"), "amount");
+        engines.engine().ar().refund(customerId, amount, b.get("reason"));
         return Map.of("refunded", customerId);
     }
 
@@ -107,7 +129,7 @@ public class AccountingApiController {
 
     @GetMapping("/closing")
     public Map<String, Object> closing(@RequestParam String date) {
-        return accounting.closing(java.time.LocalDate.parse(date));
+        return accounting.closing(Boundary.date(date, "date"));
     }
 
     @GetMapping("/statement/{customerId}")

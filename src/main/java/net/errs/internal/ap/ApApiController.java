@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.errs.engine.ErrsException;
+import net.errs.internal.util.Boundary;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -136,9 +137,7 @@ public class ApApiController {
         }
         var result = ap.pay(new ApModuleService.PaymentInput(
                 toId(body.get("vendorId"), "vendorId"),
-                body.get("amount") == null ? null
-                        : new BigDecimal(
-                                String.valueOf(body.get("amount"))),
+                Boundary.moneyOrNull(body.get("amount"), "amount"),
                 str(body.get("method")),
                 ap.dateTime(str(body.get("paidAt"))),
                 str(body.get("reference")),

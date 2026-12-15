@@ -1,6 +1,7 @@
 package net.errs.internal.canned;
 
 import java.util.Map;
+import net.errs.internal.util.Boundary;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -48,7 +49,7 @@ public class CannedJobsApiController {
     @PostMapping("/{id}/copy-to-wo")
     public Map<String, Object> copyToWo(@PathVariable long id,
                                         @RequestBody Map<String, String> b) {
-        canned.copyToWorkOrder(id, Long.parseLong(b.get("woId")));
+        canned.copyToWorkOrder(id, Boundary.id(b.get("woId"), "woId"));
         return Map.of("copied", id);
     }
 }

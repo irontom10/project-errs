@@ -48,7 +48,14 @@ public class CustomerDetailReport implements ReportFamily {
     @Override
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
-        
+        // work_orders/invoices are shop-owned: woCount and totalSpent
+        // cover only this shop's work orders (customers is a global
+        // table; invoices hang off work_orders, so scoping the WO join
+        // scopes the invoices too). The count query carries the same
+        // placeholder — executeReport shares one arg list.
+        List<Object> args = List.of(
+                reports.engines().engine().config().shopId());
+
         String baseQuery = """
                 SELECT c.customer_id AS customerId,
                        COALESCE(c.company_name, '') AS companyName,
@@ -58,6 +65,7 @@ public class CustomerDetailReport implements ReportFamily {
                        COALESCE(SUM(i.total_amount), 0) AS totalSpent
                 FROM customers c
                 LEFT JOIN work_orders w ON w.customer_id = c.customer_id
+                    AND w.shop_id = ?
                 LEFT JOIN invoices i ON i.work_order_id = w.work_order_id
                     AND i.status IN ('issued', 'paid')
                 WHERE c.deleted_at IS NULL
@@ -66,12 +74,17 @@ public class CustomerDetailReport implements ReportFamily {
                 """;
         
         String countQuery = """
-                SELECT COUNT(*)
-                FROM customers c
-                WHERE c.deleted_at IS NULL
+                SELECT COUNT(*) FROM (
+                    SELECT c.customer_id
+                    FROM customers c
+                    LEFT JOIN work_orders w ON w.customer_id = c.customer_id
+                        AND w.shop_id = ?
+                    WHERE c.deleted_at IS NULL
+                    GROUP BY c.customer_id
+                ) t
                 """;
         
-        return reports.executeReport(baseQuery, countQuery, List.of(), 
+        return reports.executeReport(baseQuery, countQuery, args, 
                 params, columns());
     }
 
