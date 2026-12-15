@@ -69,7 +69,13 @@ public final class ListGrid {
                     if (min != null && max != null && min.isAfter(max))
                         throw new ErrsException.Validation(c.label() + ": start exceeds end");
                     if (min != null) { sql.append(" AND ").append(c.sql()).append(" >= ?"); args.add(min.toString()); }
-                    if (max != null) { sql.append(" AND ").append(c.sql()).append(" < DATE_ADD(?, INTERVAL 1 DAY)"); args.add(max.toString()); }
+                    // Exclusive upper bound computed in Java: a plain
+                    // `col < ?` is the only spelling both stores accept
+                    // with a bound string parameter — DATE_ADD(?,
+                    // INTERVAL 1 DAY) and TIMESTAMPADD(DAY, 1, ?) both
+                    // break on the portable H2 store (QA-OFFICE F2).
+                    // Same semantics: ending day inclusive.
+                    if (max != null) { sql.append(" AND ").append(c.sql()).append(" < ?"); args.add(max.plusDays(1).toString()); }
                 }
             }
         }
