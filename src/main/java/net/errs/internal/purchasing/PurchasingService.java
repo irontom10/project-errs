@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsEngine;
@@ -134,6 +135,86 @@ public class PurchasingService {
             return n == null ? 0 : n;
         } catch (SQLException e) {
             throw new ErrsException.Invariant("PO count failed", e);
+        }
+    }
+
+    /** Grid columns for the Purchase Orders list. The PO id stays the
+     *  link target and tie breaker, never a column. */
+    public static List<ListGrid.Column> listColumns() {
+        return List.of(
+                new ListGrid.Column("number", "PO #", "text",
+                        "po.purchase_order_number"),
+                new ListGrid.Column("vendor", "Vendor", "text", "v.name"),
+                new ListGrid.Column("status", "Status", "text",
+                        "po.status"),
+                new ListGrid.Column("ordered", "Ordered", "date",
+                        "po.ordered_at"),
+                new ListGrid.Column("expected", "Expected", "date",
+                        "po.expected_at"),
+                new ListGrid.Column("total", "Total", "number",
+                        "(SELECT COALESCE(SUM(pol.quantity_ordered"
+                        + " * pol.unit_cost), 0)"
+                        + " FROM purchase_order_lines pol"
+                        + " WHERE pol.purchase_order_id"
+                        + " = po.purchase_order_id)"));
+    }
+
+    /** Paged PO list: COUNT and rows share ONE predicate (bucket scope
+     *  plus the general search), sorting applies before LIMIT and
+     *  purchase_order_id is the unique tie breaker. Display totals keep
+     *  the Money-rounded per-line math of the legacy list. */
+    public ListGrid.Page<PoRow> gridPage(String bucket, int page,
+                                         int size,
+                                         Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = listColumns();
+        var sort = ListGrid.sort(form, columns, "number");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "po.purchase_order_id");
+        String q = form.get("q") == null ? "" : form.get("q").trim();
+        String predicate = " FROM purchase_orders po"
+                + " JOIN vendors v ON v.vendor_id = po.vendor_id"
+                + " WHERE po.shop_id = ?" + statusFilter(bucket)
+                + " AND (po.purchase_order_number LIKE ? OR v.name"
+                + " LIKE ?)" + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(Long.parseLong(shopId()));
+        String like = "%" + q + "%";
+        args.add(like);
+        args.add(like);
+        args.addAll(filters.args());
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c, "SELECT COUNT(*)" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<PoRow> rows = EngineDb.queryList(c,
+                    "SELECT po.purchase_order_id, po.purchase_order_number,"
+                    + " po.vendor_id, v.name, po.status,"
+                    + " COALESCE(CONCAT('', po.ordered_at), ''),"
+                    + " COALESCE(CONCAT('', po.expected_at), ''),"
+                    + " COALESCE(po.notes, '')" + predicate
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> new PoRow(rs.getLong(1), rs.getString(2),
+                            rs.getLong(3), rs.getString(4), rs.getString(5),
+                            bucket(rs.getString(5)),
+                            fmtDate(rs.getString(6)),
+                            fmtDate(rs.getString(7)), rs.getString(8),
+                            null),
+                    params.toArray());
+            List<PoRow> out = new ArrayList<>();
+            for (PoRow r : rows) {
+                out.add(new PoRow(r.id(), r.number(), r.vendorId(),
+                        r.vendor(), r.status(), r.bucket(), r.ordered(),
+                        r.expected(), r.notes(), displayTotal(r.id())));
+            }
+            return new ListGrid.Page<>(out, total, actual, limit);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("PO grid failed", e);
         }
     }
 
