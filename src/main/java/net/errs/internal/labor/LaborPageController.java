@@ -58,10 +58,11 @@ public class LaborPageController {
                              @RequestParam(required = false)
                              String defaultHours,
                              @RequestParam(required = false) String taxable,
-                             @RequestParam(required = false) String active) {
+                             @RequestParam(required = false) String active,
+                             @RequestParam(required = false) String track) {
         labor.createCode(new LaborService.CodeRequest(code, title,
                 description, dec(defaultHours), taxable != null,
-                "on".equals(active)));
+                "on".equals(active), track));
         return "redirect:/labor";
     }
 
@@ -111,6 +112,7 @@ public class LaborPageController {
                     "unknown labor code id " + id);
         }
         model.addAttribute("code", code);
+        model.addAttribute("tracks", labor.tracks());
         return "internal/pages/labor/codeform";
     }
 
@@ -123,10 +125,11 @@ public class LaborPageController {
                              @RequestParam(required = false)
                              String defaultHours,
                              @RequestParam(required = false) String taxable,
-                             @RequestParam(required = false) String active) {
+                             @RequestParam(required = false) String active,
+                             @RequestParam(required = false) String track) {
         labor.updateCode(id, new LaborService.CodeRequest(code, title,
                 description, dec(defaultHours), taxable != null,
-                "on".equals(active)));
+                "on".equals(active), track));
         return "redirect:/labor";
     }
 

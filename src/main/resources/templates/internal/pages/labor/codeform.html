@@ -32,6 +32,15 @@
           <span class="a2k-label">Active</span>
           <span><input type="checkbox" name="active"
                        th:checked="${code.active}"/> active</span>
+          <span class="a2k-label">Tracking Type</span>
+          <span>
+            <select class="a2k-select" name="track">
+              <option value="">(none)</option>
+              <option th:each="t : ${tracks}" th:value="${t.trackId}"
+                      th:text="${t.description} + ' [' + ${t.trackId} + ']'"
+                      th:selected="${t.trackId == code.trackId}">(none)</option>
+            </select>
+          </span>
         </div>
         <div style="margin-top:10px; display:flex; gap:6px;">
           <button class="a2k-btn" type="submit">Save Changes</button>

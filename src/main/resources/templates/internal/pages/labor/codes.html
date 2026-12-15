@@ -127,6 +127,14 @@
         <span><input type="checkbox" name="taxable"/></span>
         <span class="a2k-label">Active</span>
         <span><input type="checkbox" name="active" checked/> active</span>
+        <span class="a2k-label">Tracking Type</span>
+        <span>
+          <select class="a2k-select" name="track">
+            <option value="">(none)</option>
+            <option th:each="t : ${tracks}" th:value="${t.trackId}"
+                    th:text="${t.description} + ' [' + ${t.trackId} + ']'">(none)</option>
+          </select>
+        </span>
         <span></span>
         <button class="a2k-toolbtn" type="submit">Add Labor Type</button>
         <span></span><span></span>
