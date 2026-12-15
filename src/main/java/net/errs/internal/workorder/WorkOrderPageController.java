@@ -156,10 +156,11 @@ public class WorkOrderPageController implements NavMenuContributor {
                 && !"true".equals(form.get("confirmMileage"))) {
             Long prev = engines.engine().readTx(conn -> EngineDb.querySingle(
                     conn, "SELECT MAX(odometer_out) FROM work_orders"
-                    + " WHERE asset_id = ? AND odometer_out IS NOT NULL",
+                    + " WHERE asset_id = ? AND shop_id = ?"
+                    + " AND odometer_out IS NOT NULL",
                     rs -> rs.getObject(1) == null
                             ? null : rs.getLong(1),
-                    assetId));
+                    assetId, engines.engine().config().shopId()));
             if (prev != null && odometerIn < prev) {
                 model.addAttribute("form", form);
                 model.addAttribute("prev", prev);
