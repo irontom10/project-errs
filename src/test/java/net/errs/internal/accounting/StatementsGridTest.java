@@ -58,9 +58,12 @@ class StatementsGridTest {
                 "a fragment of a listed name matches itself");
         assertTrue(filtered.total() <= all.total(),
                 "the filter restricts the shared predicate");
+        // The grid's LIKE runs on a case-insensitive collation, so the
+        // row check must match case-insensitively too (a case variant
+        // like "b8acc760" legitimately matches the "ACC" fragment).
         assertTrue(filtered.items().stream()
-                .allMatch(r -> ((String) r.get("name"))
-                        .contains(fragment)),
+                .allMatch(r -> ((String) r.get("name")).toLowerCase()
+                        .contains(fragment.toLowerCase())),
                 "every returned row carries the fragment");
     }
 
