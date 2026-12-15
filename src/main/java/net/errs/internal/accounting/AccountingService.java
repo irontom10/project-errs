@@ -589,6 +589,8 @@ public class AccountingService {
     public ListGrid.Page<Map<String, Object>> glGridPage(
             LocalDate from, LocalDate to, int page, int size,
             Map<String, String> form) {
+        if (from != null && to != null && from.isAfter(to))
+            throw new ErrsException.Validation("from: start exceeds end");
         int limit = ListGrid.size(size);
         List<ListGrid.Column> columns = glColumns();
         var sort = ListGrid.sort(form, columns, "date");
