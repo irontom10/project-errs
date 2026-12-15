@@ -8,7 +8,7 @@
     <div class="a2k-window">
       <header class="a2k-titlebar system-settings-heading">
         <h1>Data Utilities</h1>
-        <button type="button" class="a2k-toolbtn a2k-titlebar-exit" style="float:right;" onclick="if (history.length > 1) { history.back(); } else { location.href = '/system'; }">Exit</button>
+        <a class="a2k-toolbtn a2k-titlebar-exit" th:href="${exitHref != null ? exitHref : '/'}">Exit</a>
       </header>
       <nav class="system-tabs" aria-label="Data utility sections">
         <a th:each="t : ${tabs}" th:href="@{/system/data-utilities(tab=${t.key})}"

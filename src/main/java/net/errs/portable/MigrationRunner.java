@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Startup migration runner for the numbered additive migrations
- * (db/*-migration-003..013.sql). PortableStore bakes the ERRS DB 2.0
+ * (db/*-migration-003..016.sql). PortableStore bakes the ERRS DB 2.0
  * baseline (through app migration 010) and portable-auth (011) into the
  * H2 baseline script; MySQL deployments applied the same files by hand
  * (DEPLOYMENT.md) and the ledger only recorded 0001/0002. This runner
@@ -78,7 +78,10 @@ public class MigrationRunner implements InitializingBean {
             new Migration("0012_company_preferences", "/db/company-preferences-migration-012.sql",
                     "SELECT pref_key FROM shop_preferences LIMIT 1"),
             new Migration("0013_pricing", "/db/pricing-migration-013.sql",
-                    "SELECT level_code FROM pricing_levels LIMIT 1"));
+                    "SELECT level_code FROM pricing_levels LIMIT 1"),
+            new Migration("0016_import_support",
+                    "/db/import-support-migration-016.sql",
+                    "SELECT sha256 FROM mdb_source LIMIT 1"));
 
     private final javax.sql.DataSource dataSource;
     private final long shopId;
