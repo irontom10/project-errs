@@ -30,6 +30,11 @@ public final class AutosExchange {
             Files.copy(source,snapshot);
             try (Connection c=DriverManager.getConnection(PortableStore.url(dir),"sa","")) {
                 PortableStore.initialize(c);
+                // Numbered migrations before the baseline fingerprint is
+                // taken, so a CLI-imported shop exports without spurious
+                // schema_migrations drift (shop 1: the CLI always imports
+                // into the seeded shop of a fresh store).
+                MigrationRunner.run(c,1);
                 importSnapshot(c,snapshot);
             }
             Files.delete(snapshot);
