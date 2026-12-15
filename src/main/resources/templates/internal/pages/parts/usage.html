@@ -1,43 +1,41 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Parts Usage')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Parts Usage')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Parts Usage')}"></div>
       <div class="a2k-toolbar">
-        <form method="get" action="/parts/usage"
-              style="display:flex; gap:4px; align-items:center;">
-          <label class="a2k-label" for="make">Make:</label>
-          <select class="a2k-input" id="make" name="make"
-                  onchange="this.form.submit()">
-            <option value="">(select)</option>
-            <option th:each="m : ${makes}" th:value="${m}"
-                    th:text="${m}"
-                    th:selected="${m == make}">Chevrolet</option>
-          </select>
-          <label class="a2k-label" for="model">Model:</label>
-          <select class="a2k-input" id="model" name="model">
-            <option value="">(all)</option>
-            <option th:each="m : ${models}" th:value="${m}"
-                    th:text="${m}"
-                    th:selected="${m == model}">P-30</option>
-          </select>
-          <button class="a2k-toolbtn" type="submit">Show</button>
-        </form>
         <a class="a2k-toolbtn" th:href="@{/parts}">Parts</a>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead>
-            <tr>
-              <th>Part</th><th>Description</th><th>Early Year</th>
-              <th>Late Year</th><th>Comments</th>
-            </tr>
-          </thead>
-          <tbody>
+      <form method="get" th:action="@{/parts/usage}" id="usage-search"
+            data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('usage-search',${pagination},${sort},@{/parts/usage})}"></div>
+        <details class="errs-list-advanced">
+          <summary>Additional usage filters</summary>
+          <div class="errs-list-controls">
+            <label>Make
+              <select class="a2k-select" name="make">
+                <option value="">(select)</option>
+                <option th:each="m : ${makes}" th:value="${m}"
+                        th:text="${m}" th:selected="${m == make}">Chevrolet</option>
+              </select></label>
+            <label>Model
+              <select class="a2k-select" name="model">
+                <option value="">(all)</option>
+                <option th:each="m : ${models}" th:value="${m}"
+                        th:text="${m}" th:selected="${m == model}">P-30</option>
+              </select></label>
+          </div>
+        </details>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Parts usage results">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'usage-search',${form},false)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
               <td th:text="${r.partNumber}">0P6640</td>
               <td th:text="${r.partDescription}">desc</td>
@@ -46,11 +44,15 @@
               <td th:text="${r.comments}">comments</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="5">Select a make to list usage lines.</td>
+              <td colspan="5" class="a2k-center"
+                  th:text="${form['make'] == null or form['make'].isEmpty()}
+                           ? 'Select a make to list usage lines.'
+                           : 'No usage lines match.'">Select a make.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('usage-search',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
