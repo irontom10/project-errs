@@ -5,8 +5,10 @@ import net.errs.common.nav.NavRegistry;
 import net.errs.engine.ErrsException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.ModelAndView;
 
 /**
@@ -37,6 +39,24 @@ public class GlobalExceptionHandler {
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         return render(e, status, req);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public Object handleTypeMismatch(MethodArgumentTypeMismatchException e,
+                                     HttpServletRequest req) {
+        // Ordinary bad input (non-numeric path variable, bad enum value) is
+        // a client error: 400 with the standard shape, never a 500.
+        return render(new ErrsException.Validation(
+                "Invalid value for '" + e.getName() + "': " + e.getValue()),
+                HttpStatus.BAD_REQUEST, req);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public Object handleUnreadableBody(HttpMessageNotReadableException e,
+                                       HttpServletRequest req) {
+        // Malformed JSON/body: same treatment as other bad input.
+        return render(new ErrsException.Validation("Malformed request body"),
+                HttpStatus.BAD_REQUEST, req);
     }
 
     @ExceptionHandler(Exception.class)
