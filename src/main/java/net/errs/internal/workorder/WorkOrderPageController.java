@@ -1,6 +1,7 @@
 package net.errs.internal.workorder;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.errs.engine.EngineHolder;
@@ -93,23 +94,33 @@ public class WorkOrderPageController implements NavMenuContributor {
     }
 
     @GetMapping("/workorders/closed")
-    public String closed(@RequestParam(required = false) String q,
-                         @RequestParam(required = false) String from,
-                         @RequestParam(required = false) String to,
-                         @RequestParam(required = false) String paid,
-                         @RequestParam(defaultValue = "1") int page,
-                         @RequestParam(defaultValue = "50") int size,
+    public String closed(@RequestParam Map<String, String> form,
                          Model model) {
         model.addAttribute("mode", "closed");
-        var result = view.closedPage(q, from, to, paid, page, size);
+        var columns = view.closedColumns();
+        // The closed list opens newest-first (legacy id DESC order);
+        // an explicit sort wins.
+        var f = new LinkedHashMap<>(form);
+        f.putIfAbsent("order", "number:desc");
+        var result = view.closedGridPage(pageNumber(f.get("page"), 1),
+                pageNumber(f.get("size"), 50), f);
         model.addAttribute("rows", result.items());
         model.addAttribute("pagination", result);
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("from", from == null ? "" : from);
-        model.addAttribute("to", to == null ? "" : to);
-        model.addAttribute("paid", paid == null ? "" : paid);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(f, columns, "number"));
+        model.addAttribute("form", f);
         model.addAttribute("title", "Closed Workorders");
         return "internal/pages/workorder/list";
+    }
+
+    private static int pageNumber(String value, int fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation("Invalid page or page size");
+        }
     }
 
     @GetMapping("/workorders/new")

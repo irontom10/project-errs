@@ -3,6 +3,7 @@ package net.errs.internal.workorder;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -159,6 +160,181 @@ public class WorkOrderViewService {
         }
         return listPage(q, " AND w.status IN ('completed','invoiced','closed')",
                 bounds.toString() + payCond, dates.toArray(), page, size);
+    }
+
+    /** Grid columns for the Closed Workorders list. The work order id
+     *  stays the link target and tie breaker, never a column. The Total
+     *  column mirrors the engine money math (WoCalculator) in trusted
+     *  SQL so sorting and filtering agree with the displayed totals. */
+    public List<ListGrid.Column> closedColumns() {
+        String total = woTotal("w");
+        return List.of(
+                new ListGrid.Column("number", "WO #", "text",
+                        "w.work_order_number"),
+                new ListGrid.Column("customer", "Customer", "text",
+                        "TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                        + " COALESCE(c.first_name, ''), ' ',"
+                        + " COALESCE(c.last_name, '')))"),
+                new ListGrid.Column("company", "Company", "text",
+                        "COALESCE(c.company_name, '')"),
+                new ListGrid.Column("received", "Received", "date",
+                        "w.received_at"),
+                new ListGrid.Column("model", "Model", "text",
+                        "COALESCE(a.model, '')"),
+                new ListGrid.Column("status", "Status", "text",
+                        "w.status"),
+                new ListGrid.Column("vehicle", "Vehicle", "text",
+                        "COALESCE(a.unit_number, a.vin, '')"),
+                new ListGrid.Column("total", "Total", "number", total),
+                new ListGrid.Column("complaint", "Complaint", "text",
+                        "COALESCE(w.complaint, '')"));
+    }
+
+    /** Engine-faithful SQL grand total for work orders alias
+     *  {@code a}: per-line HALF-UP rounding, fees/discounts and the
+     *  configured tax policy, mirroring WoCalculator.compute. */
+    private String woTotal(String a) {
+        boolean onNet = engines.engine().config().taxPolicy()
+                == WoCalculator.TaxPolicy.ON_NET;
+        String labor = "(SELECT COALESCE(SUM(ROUND(COALESCE(wol.estimated_hours, 0)"
+                + " * COALESCE(wol.hourly_rate, 0), 2)), 0)"
+                + " FROM work_order_labor wol WHERE wol.work_order_id ="
+                + " " + a + ".work_order_id)";
+        String parts = "(SELECT COALESCE(SUM(ROUND(ROUND(COALESCE(wop.quantity, 0)"
+                + " * COALESCE(wop.unit_price, 0), 2)"
+                + " + COALESCE(wop.core_charge, 0)"
+                + " + COALESCE(wop.hazardous_charge, 0)"
+                + " + COALESCE(wop.federal_excise_tax, 0), 2)), 0)"
+                + " FROM work_order_parts wop WHERE wop.work_order_id ="
+                + " " + a + ".work_order_id)";
+        String sublet = "(SELECT COALESCE(SUM(ROUND(wos.sale_price, 2)), 0)"
+                + " FROM work_order_sublets wos WHERE wos.work_order_id ="
+                + " " + a + ".work_order_id)";
+        String fee = "(SELECT COALESCE(SUM(ROUND(woc.amount, 2)), 0)"
+                + " FROM work_order_charges woc WHERE"
+                + " woc.work_order_id = " + a + ".work_order_id AND"
+                + " woc.charge_kind <> 'discount')";
+        String discount = "(SELECT COALESCE(SUM(ROUND(woc.amount, 2)), 0)"
+                + " FROM work_order_charges woc WHERE"
+                + " woc.work_order_id = " + a + ".work_order_id AND"
+                + " woc.charge_kind = 'discount')";
+        String taxLabor = "(SELECT COALESCE(SUM(CASE WHEN wol.taxable THEN"
+                + " ROUND(COALESCE(wol.estimated_hours, 0)"
+                + " * COALESCE(wol.hourly_rate, 0), 2) ELSE 0 END), 0)"
+                + " FROM work_order_labor wol WHERE wol.work_order_id ="
+                + " " + a + ".work_order_id)";
+        String taxParts = "(SELECT COALESCE(SUM(CASE WHEN wop.taxable THEN"
+                + " ROUND(ROUND(COALESCE(wop.quantity, 0)"
+                + " * COALESCE(wop.unit_price, 0), 2)"
+                + " + COALESCE(wop.core_charge, 0)"
+                + " + COALESCE(wop.hazardous_charge, 0)"
+                + " + COALESCE(wop.federal_excise_tax, 0), 2)"
+                + " ELSE 0 END), 0)"
+                + " FROM work_order_parts wop WHERE wop.work_order_id ="
+                + " " + a + ".work_order_id)";
+        String taxSublet = "(SELECT COALESCE(SUM(CASE WHEN wos.taxable THEN"
+                + " ROUND(wos.sale_price, 2) ELSE 0 END), 0)"
+                + " FROM work_order_sublets wos WHERE wos.work_order_id ="
+                + " " + a + ".work_order_id)";
+        String taxFee = "(SELECT COALESCE(SUM(CASE WHEN woc.taxable THEN"
+                + " ROUND(woc.amount, 2) ELSE 0 END), 0)"
+                + " FROM work_order_charges woc WHERE"
+                + " woc.work_order_id = " + a + ".work_order_id AND"
+                + " woc.charge_kind <> 'discount')";
+        String grossTaxable = taxLabor + " + " + taxParts + " + "
+                + taxSublet + " + " + taxFee;
+        String base = onNet
+                ? "ROUND(GREATEST(" + grossTaxable + " - " + discount
+                        + ", 0), 2)"
+                : "ROUND(" + grossTaxable + ", 2)";
+        String rate = "CASE WHEN " + a + ".tax_exempt THEN 0 ELSE"
+                + " COALESCE(" + a + ".sales_tax_rate, 0) END";
+        return "ROUND(" + labor + " + " + parts + " + " + sublet + " + "
+                + fee + " - " + discount + " + ROUND(" + base + " * "
+                + rate + ", 2), 2)";
+    }
+
+    /** Paged closed-WO list: COUNT and rows share ONE predicate (status
+     *  set + legacy search + frmOCPaidList paid scope + date bounds +
+     *  column filters), sorting applies before LIMIT and
+     *  work_order_id DESC is the tie breaker. Displayed totals keep the
+     *  engine money math. */
+    public ListGrid.Page<WoRow> closedGridPage(int page, int size,
+                                               Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = closedColumns();
+        var sort = ListGrid.sort(form, columns, "number");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "w.work_order_id DESC");
+        String query = form.get("q") == null ? "" : form.get("q").trim();
+        String like = "%" + query + "%";
+        String paid = form.get("paid") == null ? ""
+                : form.get("paid").trim();
+        // frmOCPaidList / frmOCUnPaidList parity: filter closed WOs by
+        // the latest invoice's payment balance.
+        final String payCond;
+        boolean isPaid = "paid".equals(paid);
+        boolean isUnpaid = "unpaid".equals(paid);
+        if (isPaid || isUnpaid) {
+            payCond = " AND EXISTS (SELECT 1 FROM invoices i"
+                    + " WHERE i.work_order_id = w.work_order_id"
+                    + " AND i.invoice_id = (SELECT MAX(i2.invoice_id)"
+                    + " FROM invoices i2 WHERE i2.work_order_id ="
+                    + " w.work_order_id)"
+                    + " AND (SELECT COALESCE(SUM(a.amount), 0)"
+                    + " FROM customer_payment_allocations a"
+                    + " WHERE a.invoice_id = i.invoice_id) "
+                    + (isPaid ? ">=" : "<") + " i.total_amount)";
+        } else {
+            payCond = "";
+        }
+        String first = form.get("from") == null ? ""
+                : form.get("from").trim();
+        String last = form.get("to") == null ? "" : form.get("to").trim();
+        StringBuilder bounds = new StringBuilder();
+        List<java.time.LocalDate> dates = new ArrayList<>();
+        try {
+            if (!first.isEmpty()) {
+                bounds.append(" AND w.received_at >= ?");
+                dates.add(java.time.LocalDate.parse(first));
+            }
+            if (!last.isEmpty()) {
+                // An exclusive upper bound includes subsecond timestamps
+                // on the final day.
+                bounds.append(" AND w.received_at < ?");
+                dates.add(java.time.LocalDate.parse(last).plusDays(1));
+            }
+        } catch (java.time.DateTimeException e) {
+            throw new ErrsException.Validation("Dates must use YYYY-MM-DD");
+        }
+        String from = BASE.substring(BASE.indexOf(" FROM work_orders w"));
+        String select = BASE.substring(0,
+                BASE.indexOf(" FROM work_orders w"));
+        String predicate = from
+                + " AND w.status IN ('completed','invoiced','closed')"
+                + SEARCH + bounds + payCond + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(engines.engine().config().shopId());
+        args.add(query);
+        java.util.Collections.nCopies(6, like).forEach(args::add);
+        args.addAll(dates);
+        args.addAll(filters.args());
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn, "SELECT COUNT(*)"
+                    + predicate, rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<WoRow> rows = EngineDb.queryList(conn,
+                    select + predicate + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?",
+                    WorkOrderViewService::mapRow, params.toArray());
+            return new ListGrid.Page<>(withTotals(conn, rows), total,
+                    actual, limit);
+        });
     }
 
     private WoPage listPage(String q, String status, String extra,
