@@ -9,8 +9,9 @@
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Statement')}"></div>
       <div style="padding:14px; background:#fff; color:#000; font-size:12px;">
         <div style="text-align:center; font-size:16px; font-weight:bold;">
-          STATEMENT — customer <span th:text="${customerId}">1</span>
-          — <span th:text="${customerName}"></span></div>
+          <!-- customer name only; the primary key is not a heading
+               identifier (identifier rule) -->
+          STATEMENT — <span th:text="${customerName}"></span></div>
         <table style="width:100%; border-collapse:collapse; margin-top:10px;">
           <thead>
             <tr style="border-bottom:1px solid #000;">
