@@ -8,6 +8,11 @@ import org.springframework.stereotype.Component;
 /**
  * GL Chart of Accounts report: legacy rptGLChartofAccountsListingbyAccountType + variants.
  * Lists all accounts with balances.
+ *
+ * <p>Balances are posted-entry sums (the draft-entry exclusion every
+ * other GL family encodes): the previous LEFT JOIN chain joined
+ * journal_lines first and filtered {@code j.status='posted'} on the
+ * entries join, which kept DRAFT entry lines in the balance.
  */
 @Component
 public class GlChartOfAccountsReport implements ReportFamily {
@@ -53,13 +58,15 @@ public class GlChartOfAccountsReport implements ReportFamily {
                        a.name AS accountName,
                        a.account_type AS accountType,
                        a.active AS active,
-                       COALESCE(SUM(l.debit) - SUM(l.credit), 0) AS balance
+                       (SELECT COALESCE(SUM(l.debit) - SUM(l.credit), 0)
+                          FROM journal_lines l
+                          JOIN journal_entries j
+                            ON j.journal_entry_id = l.journal_entry_id
+                           AND j.shop_id = a.shop_id
+                         WHERE l.ledger_account_id = a.ledger_account_id
+                           AND j.status = 'posted') AS balance
                 FROM ledger_accounts a
-                LEFT JOIN journal_lines l ON l.ledger_account_id = a.ledger_account_id
-                LEFT JOIN journal_entries j ON j.journal_entry_id = l.journal_entry_id
-                    AND j.status = 'posted'
                 WHERE a.shop_id = ?
-                GROUP BY a.ledger_account_id
                 ORDER BY a.account_code
                 """;
         

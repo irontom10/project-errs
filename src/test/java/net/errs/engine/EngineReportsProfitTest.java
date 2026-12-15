@@ -313,6 +313,18 @@ class EngineReportsProfitTest {
                 .findFirst().orElseThrow();
     }
 
+    /** Fixture customer's company name. Report rows carry the business
+     *  name, not the raw customer id (ID-leak fix), so row lookups key
+     *  on the name resolved from the fixture. */
+    private String fixtureCustomerName() throws Exception {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.querySingle(c,
+                    "SELECT company_name FROM customers"
+                    + " WHERE customer_id = ?",
+                    rs -> rs.getString(1), env.handles().customerId());
+        }
+    }
+
     @Test
     void profitDetailAndScope() {
         var r = run(profitDetail, Map.of());
@@ -359,11 +371,11 @@ class EngineReportsProfitTest {
     }
 
     @Test
-    void profitCustomerListSegments() {
+    void profitCustomerListSegments() throws Exception {
         var all = run(profitCustList, Map.of());
         rows(3, all, "profit-cust-list all");
-        Map<String, Object> cust = rowBy(all.rows(), "customerId",
-                env.handles().customerId());
+        Map<String, Object> cust = rowBy(all.rows(), "customerName",
+                fixtureCustomerName());
         num("1", cust.get("woCount"), "wo count");
         num("155.00", cust.get("revenue"), "revenue");
         num("8.00", cust.get("cost"), "cost");
@@ -381,15 +393,15 @@ class EngineReportsProfitTest {
     }
 
     @Test
-    void labelsPostcardsFormatsAndSegments() {
+    void labelsPostcardsFormatsAndSegments() throws Exception {
         var r = run(labelsPostcards, Map.of());
         rows(3, r, "labels-postcards");
         assertEquals("4145", r.metadata().get("format"));
         assertEquals("label", r.metadata().get("layout"));
 
         // the WO-linked vehicle shows on the owning customer's row.
-        Map<String, Object> cust = rowBy(r.rows(), "customerId",
-                env.handles().customerId());
+        Map<String, Object> cust = rowBy(r.rows(), "customerName",
+                fixtureCustomerName());
         assertEquals("Test Make", cust.get("vehicleMake"));
         assertEquals(2020, ((Number) cust.get("vehicleYear")).intValue());
         assertEquals("1 Test Way", cust.get("addressLine1"));

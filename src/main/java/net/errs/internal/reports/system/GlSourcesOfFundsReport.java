@@ -8,6 +8,14 @@ import org.springframework.stereotype.Component;
 /**
  * GL Sources of Funds report: legacy rptGLSourcesofFunds.
  * Summary of equity and retained earnings sources.
+ *
+ * <p>Posted-entry balances only (the draft-entry exclusion every
+ * other GL family encodes): the previous LEFT JOIN chain joined
+ * journal_lines first and filtered {@code j.status='posted'} on the
+ * entries join, which kept DRAFT entry lines in the SUM. The count
+ * query also ignored the {@code balance != 0} row filter, so
+ * totalCount exceeded the row set and every export was rejected
+ * ("(2 of 5 records)"). Count now wraps the identical inner query.
  */
 @Component
 public class GlSourcesOfFundsReport implements ReportFamily {
@@ -46,26 +54,28 @@ public class GlSourcesOfFundsReport implements ReportFamily {
     public ReportService.ReportResult execute(
             ReportService.ReportParams params) {
         
-        String baseQuery = """
+        String inner = """
                 SELECT a.account_code AS accountCode,
                        a.name AS accountName,
-                       COALESCE(SUM(l.debit) - SUM(l.credit), 0) AS balance
-                FROM ledger_accounts a
-                LEFT JOIN journal_lines l ON l.ledger_account_id = a.ledger_account_id
-                LEFT JOIN journal_entries j ON j.journal_entry_id = l.journal_entry_id
-                    AND j.status = 'posted'
-                WHERE a.shop_id = ?
-                  AND a.account_type = 'equity'
-                GROUP BY a.ledger_account_id
-                HAVING balance != 0
-                ORDER BY a.account_code
+                       (SELECT COALESCE(SUM(l.debit) - SUM(l.credit), 0)
+                          FROM journal_lines l
+                          JOIN journal_entries j
+                            ON j.journal_entry_id = l.journal_entry_id
+                           AND j.shop_id = a.shop_id
+                         WHERE l.ledger_account_id = a.ledger_account_id
+                           AND j.status = 'posted') AS balance
+                  FROM ledger_accounts a
+                 WHERE a.shop_id = ?
+                   AND a.account_type = 'equity'
                 """;
         
-        String countQuery = """
-                SELECT COUNT(*)
-                FROM ledger_accounts a
-                WHERE a.shop_id = ? AND a.account_type = 'equity'
-                """;
+        // Count wraps the same inner query and the same non-zero
+        // balance filter, so totalCount always equals the row set.
+        String baseQuery = "SELECT * FROM (" + inner
+                + ") sources WHERE balance != 0"
+                + " ORDER BY accountCode";
+        String countQuery = "SELECT COUNT(*) FROM (" + inner
+                + ") sources WHERE balance != 0";
         
         List<Object> paramsList = List.of(reports.engines().engine().config().shopId());
         

@@ -51,6 +51,8 @@ class ReportShopScopingTest {
 
     private final List<Long> custIds = new ArrayList<>();
     private final List<Long> assetIds = new ArrayList<>();
+    private final java.util.Map<Long, String> custNames =
+            new java.util.HashMap<>();
 
     @AfterEach
     void cleanUp() throws Exception {
@@ -92,10 +94,11 @@ class ReportShopScopingTest {
      *  (only NULL-company customers sort before it), so report scans
      *  find it on the first pages. */
     private long businessCustomer(String tag) {
+        String name = "0R2-" + tag + "-" + System.nanoTime();
         long id = customers.create(Map.of(
-                "customerKind", "business",
-                "companyName", "0R2-" + tag + "-" + System.nanoTime()));
+                "customerKind", "business", "companyName", name));
         custIds.add(id);
+        custNames.put(id, name);
         return id;
     }
 
@@ -119,9 +122,13 @@ class ReportShopScopingTest {
     }
 
     /** Scan report pages for one customer's row; null when absent.
-     *  Pages cap at 6 x 1000 rows — far beyond the dev population. */
+     *  Pages cap at 6 x 1000 rows — far beyond the dev population.
+     *  Rows carry the business name, not the raw id (ID-leak fix), so
+     *  the scan matches the fixture's unique company name. */
     private JsonNode findRow(String reportId, long customerId,
             String... extra) throws Exception {
+        String name = custNames.get(customerId);
+        assertNotNull(name, "fixture company name recorded");
         for (int page = 0; page < 6; page++) {
             MockHttpServletRequestBuilder req =
                     get("/api/v1/reports/" + reportId)
@@ -135,7 +142,7 @@ class ReportShopScopingTest {
                     .getResponse().getContentAsString();
             JsonNode rows = mapper.readTree(json).get("rows");
             for (JsonNode row : rows) {
-                if (row.get("customerId").asLong() == customerId) {
+                if (name.equals(row.get("companyName").asText())) {
                     return row;
                 }
             }

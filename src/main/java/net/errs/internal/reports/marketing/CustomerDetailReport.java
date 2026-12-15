@@ -36,7 +36,6 @@ public class CustomerDetailReport implements ReportFamily {
     @Override
     public List<ReportService.Column> columns() {
         return List.of(
-                ReportService.Column.text("customerId", "ID"),
                 ReportService.Column.text("companyName", "Company"),
                 ReportService.Column.text("firstName", "First"),
                 ReportService.Column.text("lastName", "Last"),
@@ -57,8 +56,7 @@ public class CustomerDetailReport implements ReportFamily {
                 reports.engines().engine().config().shopId());
 
         String baseQuery = """
-                SELECT c.customer_id AS customerId,
-                       COALESCE(c.company_name, '') AS companyName,
+                SELECT COALESCE(c.company_name, '') AS companyName,
                        COALESCE(c.first_name, '') AS firstName,
                        COALESCE(c.last_name, '') AS lastName,
                        COUNT(DISTINCT w.work_order_id) AS woCount,

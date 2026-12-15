@@ -1,6 +1,8 @@
 package net.errs.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
@@ -281,6 +283,50 @@ class EngineReportsVehicleTest {
         // Malformed numeric filter is rejected (API maps to 400).
         assertThrows(ErrsException.Validation.class,
                 () -> run(history, Map.of("asset", "abc")));
+    }
+
+    /**
+     * QA item 2: legacy rptVehicleHistory is a per-vehicle document —
+     * Customer Information + Vehicle Information header blocks above
+     * the WO grid. The asset filter attaches them as print metadata;
+     * without the filter (multi-vehicle listing) there is no header.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void vehicleHistoryPrintHeaderForSingleVehicle() {
+        var r = history.execute(new ReportService.ReportParams(
+                null, null, Map.of("asset", String.valueOf(asset1Id)),
+                0, 100, "", "asc"));
+        rows(2, r, "history asset1 header");
+        List<Map<String, Object>> sections =
+                (List<Map<String, Object>>) r.metadata().get("vehicleHeader");
+        assertNotNull(sections, "vehicle header attached with asset filter");
+        assertEquals(List.of("Customer Information", "Vehicle Information"),
+                sections.stream().map(s -> s.get("title")).toList(),
+                "legacy ReportHeader/PageHeader order");
+
+        Map<String, String> customer =
+                (Map<String, String>) sections.get(0).get("fields");
+        assertEquals(envCustomerName, customer.get("Company"),
+                "owner company from the owner link");
+        assertFalse(customer.containsKey("Customer ID"),
+                "header never carries the raw customer id");
+
+        Map<String, String> vehicle =
+                (Map<String, String>) sections.get(1).get("fields");
+        assertEquals("TPLATE1-" + suffix, vehicle.get("License"),
+                "license plate");
+        assertEquals("2000 TESTMAKE-" + suffix + " TESTMODEL-" + suffix,
+                vehicle.get("Vehicle"), "legacy Year Make Model label");
+        assertEquals("TUNIT1-" + suffix, vehicle.get("Unit"),
+                "unit number");
+        assertEquals("2000-05-05", vehicle.get("Manufactured"),
+                "manufacture date");
+
+        // Multi-vehicle listing: no per-vehicle header.
+        assertFalse(run(history, Map.of()).metadata()
+                .containsKey("vehicleHeader"),
+                "no header without the asset filter");
     }
 
     @Test

@@ -58,7 +58,6 @@ public class ArDetailAgingReport implements ReportFamily {
     @Override
     public List<ReportService.Column> columns() {
         return List.of(
-                ReportService.Column.text("customerId", "Customer ID"),
                 ReportService.Column.text("customerName", "Customer"),
                 ReportService.Column.text("invoiceNumber", "Invoice"),
                 ReportService.Column.date("issuedOn", "Issued"),
@@ -126,8 +125,7 @@ public class ArDetailAgingReport implements ReportFamily {
         }
 
         String baseQuery = """
-                SELECT i.customer_id AS customerId,
-                       TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
+                SELECT TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
                        COALESCE(c.first_name, ''), ' ',
                        COALESCE(c.last_name, ''))) AS customerName,
                        i.invoice_number AS invoiceNumber,

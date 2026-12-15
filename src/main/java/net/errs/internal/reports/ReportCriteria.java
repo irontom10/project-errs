@@ -50,11 +50,11 @@ public final class ReportCriteria {
                     select("stockOnly", "Stock scope", "0",
                             choice("0", "All parts"), choice("1", "Stock only")));
             case "ar-aging-detail" -> List.of(
-                    number("customer", "Customer ID"),
+                    text("customer", "Customer ID / name"),
                     select("bucket", "Age bucket", "", choice("", "All buckets"),
                             choice("0-30", "0–30 days"), choice("31-60", "31–60 days"),
                             choice("61-90", "61–90 days"), choice("90+", "90+ days")));
-            case "ar-statements" -> List.of(number("customer", "Customer ID"));
+            case "ar-statements" -> List.of(text("customer", "Customer ID / name"));
             case "ap-payments" -> List.of(number("vendor", "Vendor ID"));
             case "gl-general-journal", "gl-balance-sheet", "gl-income-statement" ->
                     List.of(number("account", "Account ID"));

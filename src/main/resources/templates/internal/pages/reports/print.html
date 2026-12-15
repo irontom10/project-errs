@@ -13,6 +13,7 @@
 <button type="button" onclick="window.print()" th:disabled="${result.totalCount > #lists.size(result.rows)}">Print / Save PDF</button><button type="button" onclick="history.back()">Back</button></nav>
 <main th:each="copy : ${#numbers.sequence(1,copies)}" class="paper copy" th:classappend="${#lists.size(columns) > 6} ? 'wide' : ''">
 <div class="report-heading"><h1 th:text="${reportId == 'customer-list' ? 'Complete Customer List' : reportName}"></h1><b>Total: <span th:text="${result.totalCount}"></span></b></div>
+<th:block th:if="${reportId == 'vehicle-history' and result.metadata['vehicleHeader'] != null}"><div th:each="sec : ${result.metadata['vehicleHeader']}"><div class="doc-band" th:text="${sec['title']}"></div><div class="doc-info"><div class="doc-box" th:each="e : ${sec['fields']}"><b th:text="${e.key}"></b><span th:text="${e.value}"></span></div></div></div></th:block>
 <p th:unless="${#maps.isEmpty(params.filters)}" class="doc-note">Criteria: <span th:each="f, iter : ${params.filters}"><span th:text="${f.key + ': ' + f.value}"></span><span th:unless="${iter.last}"> · </span></span></p>
 <p th:if="${params.from != null or params.to != null}">From: <span th:text="${params.from}"></span> &nbsp; To: <span th:text="${params.to}"></span></p>
 <p class="doc-warning" th:if="${result.totalCount > #lists.size(result.rows)}">INCOMPLETE REPORT: <span th:text="${#lists.size(result.rows)}"></span> records rendered. Narrow your filters before printing.</p>
