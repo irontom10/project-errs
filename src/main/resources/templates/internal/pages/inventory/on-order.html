@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Inventory List On Order')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Inventory List On Order')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -38,16 +38,20 @@
         </a>
       </div>
 
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid" id="oo-grid">
-          <thead>
-            <tr>
-              <th>Part Number</th><th>Part Description</th><th>Bin</th>
-              <th>Received</th><th>On Order</th><th>On Hand</th>
-              <th>Cost</th><th>Retail</th>
-            </tr>
-          </thead>
-          <tbody>
+      <form method="get" th:action="@{/inventory/on-order}" id="oo-search"
+            data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('oo-search',${pagination},${sort},@{/inventory/on-order})}"></div>
+        <div class="errs-list-controls">
+          <label>General search <input class="a2k-input" name="q"
+                                       th:value="${form['q']}"
+                                       placeholder="part number or description"/></label>
+        </div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="On order results">
+        <table class="a2k-grid errs-list-grid" id="oo-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'oo-search',${form},false)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}" th:data-part="${r.partId}">
               <td><a class="a2k-link" th:href="@{'/parts/' + ${r.partId}}"
                      th:text="${r.partNumber}">P#</a></td>
@@ -75,11 +79,12 @@
                        'COMMA', 2, 'POINT')}">$0.00</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="8">No parts at the reorder point.</td>
+              <td colspan="8" class="a2k-center">No parts at the reorder point.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('oo-search',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
@@ -90,6 +95,8 @@
   var cell = document.querySelector('.a2k-statusbar .cell');
   if (cell) cell.textContent = 'Re-Order Quantity';
 
+  // row selection for the legacy Pat Detail button; the listener lives
+  // on the table so it survives live-list tbody swaps.
   var sel = null;
   var grid = document.getElementById('oo-grid');
   grid.addEventListener('click', function (ev) {

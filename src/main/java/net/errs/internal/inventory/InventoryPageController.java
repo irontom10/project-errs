@@ -82,9 +82,19 @@ public class InventoryPageController {
     /** Legacy "Receive Ordered Inventory" (frmInventoryListOnOrder):
      *  stock parts at/over the reorder point (kb/07 live-verified). */
     @GetMapping("/inventory/on-order")
-    public String onOrder(Model model) {
+    public String onOrder(@RequestParam java.util.Map<String, String> form,
+                          Model model) {
         shell(model);
-        model.addAttribute("rows", inventory.onOrder());
+        var columns = InventoryService.onOrderColumns();
+        var result = inventory.onOrderPage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns,
+                        "partNumber"));
+        model.addAttribute("form", form);
         return "internal/pages/inventory/on-order";
     }
 

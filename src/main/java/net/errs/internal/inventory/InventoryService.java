@@ -308,6 +308,118 @@ public class InventoryService {
         });
     }
 
+    /** Grid columns for the On-Order list (legacy frmInventoryListOnOrder).
+     *  The part and location ids stay row keys / tie breakers, never
+     *  columns. */
+    public static List<ListGrid.Column> onOrderColumns() {
+        return List.of(
+                new ListGrid.Column("partNumber", "Part Number", "text",
+                        "b.part_number"),
+                new ListGrid.Column("description", "Part Description",
+                        "text", "b.description"),
+                new ListGrid.Column("location", "Bin", "text",
+                        "b.location_code"),
+                new ListGrid.Column("received", "Received", "number",
+                        "b.received"),
+                new ListGrid.Column("onOrder", "On Order", "number",
+                        "b.reorder_quantity"),
+                new ListGrid.Column("onHand", "On Hand", "number",
+                        "b.on_hand"),
+                new ListGrid.Column("latestCost", "Cost", "number",
+                        "b.latest_cost"),
+                new ListGrid.Column("retailA", "Retail", "number",
+                        "b.retail_a"));
+    }
+
+    /** Paged on-order list: COUNT and rows share ONE derived-table
+     *  predicate, sorting applies before LIMIT, (part_id, location_id)
+     *  is the unique tie breaker. The standing predicate (stock items
+     *  at or over the reorder point) stays; null costs stay null. */
+    public ListGrid.Page<OnOrderRow> onOrderPage(int page, int size,
+                                                 Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = onOrderColumns();
+        var sort = ListGrid.sort(form, columns, "partNumber");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "b.part_id, b.location_id");
+        String query = form.get("q") == null ? "" : form.get("q").trim();
+        String base = "SELECT p.part_id, p.part_number, p.description,"
+                + " sl.code AS location_code,"
+                + " sl.stock_location_id AS location_id,"
+                + " p.reorder_quantity,"
+                + " (SELECT COALESCE(SUM(m.quantity_change), 0)"
+                + "  FROM inventory_movements m"
+                + "  JOIN purchase_order_lines pol"
+                + "  ON pol.purchase_order_line_id ="
+                + "  m.purchase_order_line_id"
+                + "  JOIN purchase_orders po"
+                + "  ON po.purchase_order_id ="
+                + "  pol.purchase_order_id"
+                + "  WHERE m.part_id = p.part_id AND po.shop_id = ?"
+                + "  AND po.status"
+                + "  IN ('draft','ordered','partial')) AS received,"
+                + " (SELECT COALESCE(SUM(m.quantity_change), 0)"
+                + "  FROM inventory_movements m WHERE m.part_id ="
+                + "  p.part_id AND m.stock_location_id ="
+                + "  sl.stock_location_id) AS on_hand,"
+                + " COALESCE((SELECT m2.unit_cost FROM inventory_movements"
+                + "  m2 WHERE m2.part_id = p.part_id AND"
+                + "  m2.stock_location_id = sl.stock_location_id"
+                + "  AND m2.unit_cost IS NOT NULL"
+                + "  ORDER BY m2.occurred_at DESC, m2.movement_id DESC"
+                + "  LIMIT 1),"
+                + "  (SELECT vp.last_unit_cost FROM vendor_parts vp"
+                + "   WHERE vp.part_id = p.part_id AND"
+                + "   vp.last_unit_cost IS NOT NULL"
+                + "   ORDER BY vp.updated_at DESC LIMIT 1))"
+                + " AS latest_cost,"
+                + " (SELECT pp.unit_price FROM part_prices pp"
+                + "  WHERE pp.part_id = p.part_id AND"
+                + "  pp.price_level_id = ?) AS retail_a"
+                + " FROM parts p JOIN stock_locations sl"
+                + " ON sl.shop_id = ?"
+                + " WHERE p.stock_item = TRUE AND p.reorder_quantity"
+                + " >= 1";
+        String predicate = " FROM (" + base + ") b WHERE 1 = 1"
+                + " AND (? = '' OR b.part_number LIKE CONCAT(?, '%')"
+                + " OR b.description LIKE CONCAT('%', ?, '%'))"
+                + filters.sql();
+        return db.inTx(conn -> {
+            Long levelA = EngineDb.querySingle(conn,
+                    "SELECT price_level_id FROM price_levels"
+                    + " WHERE shop_id = ? AND code = 'A'",
+                    rs -> rs.getLong(1), shopId);
+            List<Object> args = new ArrayList<>();
+            args.add(shopId);
+            args.add(levelA);
+            args.add(shopId);
+            java.util.Collections.addAll(args, query, query, query);
+            args.addAll(filters.args());
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + predicate,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<OnOrderRow> rows = EngineDb.queryList(conn,
+                    "SELECT b.part_id, b.part_number, b.description,"
+                    + " b.location_code, b.received, b.reorder_quantity,"
+                    + " b.on_hand, b.latest_cost, b.retail_a"
+                    + predicate + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?",
+                    rs -> new OnOrderRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getString(4),
+                            rs.getBigDecimal(5), rs.getBigDecimal(6),
+                            rs.getBigDecimal(7), rs.getBigDecimal(8),
+                            rs.getBigDecimal(9)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     /**
      * Read-only valuation: on hand x latest cost per part/location.
      * Latest cost = most recent movement with a cost, else the vendor
