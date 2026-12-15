@@ -143,6 +143,13 @@ public final class WorkOrderService {
     public long addLabor(long woId, String description, BigDecimal hours,
                          BigDecimal rate, boolean taxable, Long laborCodeId,
                          Long employeeId, boolean warranty) {
+        if (description == null) {
+            // work_order_labor.description is NOT NULL: a missing
+            // description is a caller error (400), never a raw
+            // SQLException escaping as Invariant (500).
+            throw new ErrsException.Validation(
+                    "labor description required");
+        }
         if (hours == null || hours.signum() < 0) {
             throw new ErrsException.Validation(
                     "labor hours must be >= 0");
@@ -177,6 +184,12 @@ public final class WorkOrderService {
                         BigDecimal unitPrice, BigDecimal unitCost,
                         BigDecimal coreCharge, BigDecimal hazardousCharge,
                         BigDecimal fet, boolean taxable, boolean warranty) {
+        if (description == null) {
+            // work_order_parts.description is NOT NULL: reject at entry
+            // instead of letting the constraint surface as a 500.
+            throw new ErrsException.Validation(
+                    "part description required");
+        }
         if (quantity == null || quantity.signum() == 0) {
             throw new ErrsException.Validation("part quantity required, nonzero");
         }
@@ -215,6 +228,12 @@ public final class WorkOrderService {
     public long addSublet(long woId, Long vendorId, String description,
                           BigDecimal salePrice, BigDecimal cost,
                           boolean taxable) {
+        if (description == null) {
+            // work_order_sublets.description is NOT NULL: reject at
+            // entry instead of letting the constraint surface as 500.
+            throw new ErrsException.Validation(
+                    "sublet description required");
+        }
         return db.inTx(conn -> {
             requireEditable(lockWo(conn, woId));
             int lineNo = nextLineNo(conn, "work_order_sublets",
@@ -235,6 +254,12 @@ public final class WorkOrderService {
         if (!"fee".equals(kind) && !"discount".equals(kind)) {
             throw new ErrsException.Validation(
                     "charge kind must be fee or discount");
+        }
+        if (description == null) {
+            // work_order_charges.description is NOT NULL: reject at
+            // entry instead of letting the constraint surface as 500.
+            throw new ErrsException.Validation(
+                    "charge description required");
         }
         if (amount == null) {
             // Null would otherwise reach the NOT NULL amount column and
