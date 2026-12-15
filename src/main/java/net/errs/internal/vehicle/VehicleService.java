@@ -3,10 +3,12 @@ package net.errs.internal.vehicle;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -44,6 +46,85 @@ public class VehicleService {
             + " COALESCE(transmission, ''), COALESCE(license_plate, ''),"
             + " COALESCE(license_region, ''), COALESCE(color, ''),"
             + " COALESCE(notes, '') FROM assets WHERE deleted_at IS NULL";
+
+    /** Grid columns for the Vehicle Search list. The asset key stays a
+     *  navigation value (links), never a column. */
+    public static List<ListGrid.Column> listColumns() {
+        return List.of(
+                new ListGrid.Column("unit", "Unit", "text",
+                        "COALESCE(a.unit_number, '')"),
+                new ListGrid.Column("vin", "VIN", "text",
+                        "COALESCE(a.vin, '')"),
+                new ListGrid.Column("make", "Make", "text",
+                        "COALESCE(a.manufacturer, '')"),
+                new ListGrid.Column("model", "Model", "text",
+                        "COALESCE(a.model, '')"),
+                new ListGrid.Column("year", "Year", "number",
+                        "a.model_year"),
+                new ListGrid.Column("plate", "Plate", "text",
+                        "COALESCE(a.license_plate, '')"));
+    }
+
+    /** Shared vehicle grid query: COUNT and rows use ONE predicate,
+     *  sorting applies before LIMIT, asset_id is the unique tie breaker.
+     *  A null customerId lists the whole (shared, unscoped) asset
+     *  population behind the general search; a customerId narrows to the
+     *  customer's current ownership links (valid or open-ended). */
+    public ListGrid.Page<VehicleRow> gridPage(Long customerId, int page,
+                                              int size,
+                                              Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = listColumns();
+        var sort = ListGrid.sort(form, columns, "unit");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "a.asset_id");
+        StringBuilder predicate = new StringBuilder(
+                " FROM assets a WHERE a.deleted_at IS NULL");
+        List<Object> args = new ArrayList<>();
+        if (customerId == null) {
+            String like = "%" + (form.get("q") == null ? ""
+                    : form.get("q").trim()) + "%";
+            predicate.append(" AND (COALESCE(a.vin, '') LIKE ?"
+                    + " OR COALESCE(a.unit_number, '') LIKE ?"
+                    + " OR COALESCE(a.manufacturer, '') LIKE ?"
+                    + " OR COALESCE(a.model, '') LIKE ?"
+                    + " OR COALESCE(a.serial_number, '') LIKE ?)");
+            java.util.Collections.addAll(args, like, like, like, like, like);
+        } else {
+            predicate.append(" AND EXISTS (SELECT 1 FROM asset_customer_links l"
+                    + " WHERE l.asset_id = a.asset_id AND l.customer_id = ?"
+                    + " AND (l.valid_until IS NULL OR l.valid_until >"
+                    + " CURRENT_DATE))");
+            args.add(customerId);
+        }
+        predicate.append(filters.sql());
+        args.addAll(filters.args());
+        String where = predicate.toString();
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c,
+                    "SELECT COUNT(*)" + where,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<VehicleRow> rows = EngineDb.queryList(c,
+                    "SELECT a.asset_id, a.asset_kind, COALESCE(a.unit_number, ''),"
+                    + " COALESCE(a.vin, ''), COALESCE(a.serial_number, ''),"
+                    + " COALESCE(a.manufacturer, ''), COALESCE(a.model, ''),"
+                    + " COALESCE(CONCAT('', a.model_year), ''),"
+                    + " COALESCE(a.engine, ''), COALESCE(a.transmission, ''),"
+                    + " COALESCE(a.license_plate, ''),"
+                    + " COALESCE(a.license_region, ''), COALESCE(a.color, ''),"
+                    + " COALESCE(a.notes, '')" + where
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    VehicleService::map, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("vehicle grid failed", e);
+        }
+    }
 
     public List<VehicleRow> search(String q, int page, int size) {
         String like = "%" + (q == null ? "" : q.trim()) + "%";

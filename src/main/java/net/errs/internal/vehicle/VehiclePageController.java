@@ -2,6 +2,7 @@ package net.errs.internal.vehicle;
 
 import java.util.List;
 import java.util.Map;
+import net.errs.engine.ErrsException;
 import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -26,38 +27,53 @@ public class VehiclePageController {
     }
 
     @GetMapping("/vehicles")
-    public String search(@RequestParam(required = false) String q,
-                         @RequestParam(defaultValue = "0") int page,
+    public String search(@RequestParam Map<String, String> form,
                          Model model) {
-        int size = 25;
-        long pages = Math.max(1L, (vehicles.count(q) + size - 1) / size);
-        page = (int) Math.max(0L, Math.min((long) page, pages - 1));
-        model.addAttribute("rows", vehicles.search(q, page, size));
-        model.addAttribute("pages", pages);
-        model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("page", page);
-        model.addAttribute("title", "Vehicle Search");
-        model.addAttribute("userId", "dev");
-        model.addAttribute("shopName", "ERRS");
+        shell(model, "Vehicle Search");
+        grid(model, null, form);
         return "internal/pages/vehicle/list";
     }
 
     @GetMapping("/customers/{cid}/vehicles")
     public String byCustomer(@PathVariable long cid,
-                             @RequestParam(defaultValue = "0") int page,
+                             @RequestParam Map<String, String> form,
                              Model model) {
-        int size = 25;
+        shell(model, "Vehicles of customer " + cid);
         model.addAttribute("customer", customers.get(cid));
-        long pages = Math.max(1L, (vehicles.countByCustomer(cid) + size - 1) / size);
-        page = (int) Math.max(0L, Math.min((long) page, pages - 1));
-        model.addAttribute("rows", vehicles.byCustomer(cid, page, size));
-        model.addAttribute("page", page);
-        model.addAttribute("pages", pages);
         model.addAttribute("cid", cid);
-        model.addAttribute("title", "Vehicles of customer " + cid);
+        grid(model, cid, form);
+        return "internal/pages/vehicle/list";
+    }
+
+    /** Shared grid model for both vehicle list modes (live form,
+     *  columns, sort, pagination and retained filters). */
+    private void grid(Model model, Long customerId,
+                      Map<String, String> form) {
+        var columns = VehicleService.listColumns();
+        var result = vehicles.gridPage(customerId,
+                pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "unit"));
+        model.addAttribute("form", form);
+    }
+
+    private static int pageNumber(String value, int fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation("Invalid page or page size");
+        }
+    }
+
+    private void shell(Model model, String title) {
+        model.addAttribute("title", title);
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
-        return "internal/pages/vehicle/list";
     }
 
     @GetMapping("/vehicles/{id}")

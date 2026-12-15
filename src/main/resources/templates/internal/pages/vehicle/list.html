@@ -8,16 +8,10 @@
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vehicle Search')}"></div>
       <div class="a2k-toolbar">
-        <form method="get" th:action="@{/vehicles}" class="errs-search-bar" th:if="${cid == null}">
-          <label class="a2k-label" for="vehicle-search">Find:</label>
-          <input id="vehicle-search" class="a2k-input" name="q"
-                 th:value="${q}" placeholder="VIN, unit, make, model ..."/>
-          <button class="a2k-toolbtn" type="submit">Search</button>
-        </form>
         <th:block th:if="${cid != null}">
           <a class="a2k-toolbtn" th:href="@{/customers/{id}(id=${cid})}">Customer detail</a>
           <a class="a2k-toolbtn" th:href="@{/vehicles}">All vehicles</a>
-          <span class="a2k-label">Customer # <span th:text="${cid}"></span></span>
+          <span class="a2k-label" th:text="${'Customer: ' + (customer.company.isBlank() ? customer.first + ' ' + customer.last : customer.company)}">Customer</span>
         </th:block>
         <button class="a2k-toolbtn" type="button"
                 onclick="document.getElementById('add-veh').classList.toggle('a2k-hidden')">
@@ -49,20 +43,26 @@
         </form>
       </div>
 
-      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
-        <table class="a2k-grid">
-          <thead>
-            <tr>
-              <th>ID</th><th>Unit</th><th>VIN</th><th>Make</th>
-              <th>Model</th><th>Year</th><th>Plate</th>
-            </tr>
-          </thead>
-          <tbody>
+      <!-- one GET form serves both list modes: the global search and the
+           per-customer list (the path carries the customer scope) -->
+      <form method="get"
+            th:action="${cid == null} ? @{/vehicles} : @{/customers/{id}/vehicles(id=${cid})}"
+            id="vehicle-search" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('vehicle-search',${pagination},${sort},${cid == null} ? @{/vehicles} : @{/customers/{id}/vehicles(id=${cid})})}"></div>
+        <div class="errs-list-controls" th:if="${cid == null}">
+          <label>General search <input class="a2k-input" name="q"
+                                       th:value="${form['q']}"
+                                       placeholder="VIN, unit, make, model ..."/></label>
+        </div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Vehicle results">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'vehicle-search',${form},false)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
-              <td class="num"><a class="a2k-link"
-                     th:href="@{/vehicles/{id}(id=${r.id})}"
-                     th:text="${r.id}">1</a></td>
-              <td><a class="a2k-link" th:href="@{/vehicles/{id}(id=${r.id})}" th:text="${#strings.isEmpty(r.unit) ? r.id : r.unit}">u</a></td>
+              <td><a class="a2k-link" th:href="@{/vehicles/{id}(id=${r.id})}"
+                     th:text="${#strings.isEmpty(r.unit) ? r.vin : r.unit}">u</a></td>
               <td th:text="${r.vin}">v</td>
               <td th:text="${r.make}">m</td>
               <td th:text="${r.model}">mo</td>
@@ -70,22 +70,12 @@
               <td th:text="${r.plate}">p</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="7" class="a2k-center">No vehicles match.</td>
+              <td colspan="6" class="a2k-center">No vehicles match.</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <nav class="errs-record-pager" aria-label="Vehicle pages">
-        <span th:text="'Page ' + (${page} + 1) + ' of ' + ${pages}">Page 1</span>
-        <th:block th:if="${cid == null}">
-          <a class="a2k-toolbtn" th:if="${page > 0}" th:href="@{/vehicles(q=${q},page=${page - 1})}">Previous</a>
-          <a class="a2k-toolbtn" th:if="${page + 1 < pages}" th:href="@{/vehicles(q=${q},page=${page + 1})}">Next</a>
-        </th:block>
-        <th:block th:if="${cid != null}">
-          <a class="a2k-toolbtn" th:if="${page > 0}" th:href="@{/customers/{id}/vehicles(id=${cid},page=${page - 1})}">Previous</a>
-          <a class="a2k-toolbtn" th:if="${page + 1 < pages}" th:href="@{/customers/{id}/vehicles(id=${cid},page=${page + 1})}">Next</a>
-        </th:block>
-      </nav>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('vehicle-search',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
