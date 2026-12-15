@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Employee Rates')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Employee Rates')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -11,15 +11,16 @@
         <a class="a2k-toolbtn" href="/labor">Labor Types</a>
         <a class="a2k-toolbtn" href="/labor/prices">Labor Prices</a>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead>
-            <tr><th>Employee</th><th>Code</th><th>Active</th>
-                <th>Labor Lines</th><th>Min Rate</th><th>Avg Rate</th>
-                <th>Max Rate</th></tr>
-          </thead>
-          <tbody>
-            <tr th:each="e : ${rows}">
+      <form method="get" th:action="@{/labor/employees}" id="rate-search"
+            data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('rate-search',${pagination},${sort},@{/labor/employees})}"></div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Employee rate results">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'rate-search',${form},false)}"></thead>
+          <tbody id="errs-list-body">
+            <tr th:each="e : ${rows}" th:data-id="${e.employeeId}">
               <td th:text="${e.firstName + ' ' + e.lastName}">name</td>
               <td th:text="${e.employeeCode ?: ''}">code</td>
               <td th:text="${e.active ? 'Y' : 'N'}">A</td>
@@ -35,11 +36,12 @@
                             #numbers.formatDecimal(e.maxRate, 1, 2)}">0</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="7">No employees.</td>
+              <td colspan="7" class="a2k-center">No employees.</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('rate-search',${pagination})}"></nav>
       <div class="a2k-note">Read-only overview: rates are snapshots on
         work_order_labor; the schema has no per-employee rate table and
         the engine exposes no employee-rate mutation (reported gap).

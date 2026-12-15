@@ -342,6 +342,84 @@ public class LaborService {
 
     // ---- employee rate overview (read-only) ----
 
+    /** Inner aggregate: one row per employee with shop-scoped rate
+     *  statistics (work_order_labor is unscoped; another shop's WO lines
+     *  for the same employee must not leak in). */
+    private static final String EMPLOYEE_STATS =
+            " SELECT e.employee_id, COALESCE(e.employee_code, '')"
+            + " AS employee_code, e.first_name, e.last_name, e.active,"
+            + " TRIM(CONCAT(e.first_name, ' ', e.last_name)) AS name,"
+            + " COUNT(wl.work_order_labor_id) AS labor_lines,"
+            + " MIN(wl.hourly_rate) AS min_rate, AVG(wl.hourly_rate)"
+            + " AS avg_rate, MAX(wl.hourly_rate) AS max_rate"
+            + " FROM employees e"
+            + " LEFT JOIN work_order_labor wl"
+            + " ON wl.employee_id = e.employee_id"
+            + " AND EXISTS (SELECT 1 FROM work_orders wo"
+            + " WHERE wo.work_order_id = wl.work_order_id"
+            + " AND wo.shop_id = ?)"
+            + " GROUP BY e.employee_id, e.employee_code, e.first_name,"
+            + " e.last_name, e.active,"
+            + " TRIM(CONCAT(e.first_name, ' ', e.last_name))";
+
+    /** Grid columns for the Employee Rate Overview. Expressions target
+     *  the derived stats table (alias t), never raw HTTP input. */
+    public static List<ListGrid.Column> employeeColumns() {
+        return List.of(
+                new ListGrid.Column("employee", "Employee", "text", "t.name"),
+                new ListGrid.Column("code", "Code", "text", "t.employee_code"),
+                new ListGrid.Column("active", "Active", "text",
+                        "CASE WHEN t.active THEN 'Y' ELSE 'N' END"),
+                new ListGrid.Column("laborLines", "Labor Lines", "number",
+                        "t.labor_lines"),
+                new ListGrid.Column("minRate", "Min Rate", "number",
+                        "t.min_rate"),
+                new ListGrid.Column("avgRate", "Avg Rate", "number",
+                        "t.avg_rate"),
+                new ListGrid.Column("maxRate", "Max Rate", "number",
+                        "t.max_rate"));
+    }
+
+    /** Paged rate overview: COUNT and rows share ONE predicate over the
+     *  same derived stats table, sorting applies before LIMIT,
+     *  employee_id is the unique tie breaker. Null rates stay null — the
+     *  domain defines no zero for employees without labor lines. */
+    public ListGrid.Page<EmployeeRow> employeePage(int page, int size,
+                                                   Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = employeeColumns();
+        var sort = ListGrid.sort(form, columns, "employee");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "t.employee_id");
+        String derived = " FROM (" + EMPLOYEE_STATS + ") t WHERE 1=1"
+                + filters.sql();
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        args.addAll(filters.args());
+        return db.inTx(conn -> {
+            Long n = net.errs.engine.EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + derived,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<EmployeeRow> rows = net.errs.engine.EngineDb.queryList(conn,
+                    "SELECT t.employee_id, t.employee_code, t.first_name,"
+                    + " t.last_name, t.active, t.labor_lines, t.min_rate,"
+                    + " t.avg_rate, t.max_rate" + derived
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    rs -> new EmployeeRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getString(4),
+                            rs.getBoolean(5), rs.getLong(6),
+                            rs.getBigDecimal(7), rs.getBigDecimal(8),
+                            rs.getBigDecimal(9)),
+                    params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
     public java.util.List<EmployeeRow> employees() {
         return db.inTx(conn -> net.errs.engine.EngineDb.queryList(conn,
                 " SELECT e.employee_id, e.employee_code, e.first_name,"

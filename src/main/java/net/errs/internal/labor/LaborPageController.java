@@ -158,9 +158,18 @@ public class LaborPageController {
     }
 
     @GetMapping("/labor/employees")
-    public String employees(Model model) {
+    public String employees(@RequestParam java.util.Map<String, String> form,
+                            Model model) {
         shell(model);
-        model.addAttribute("rows", labor.employees());
+        var columns = LaborService.employeeColumns();
+        var result = labor.employeePage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns, "employee"));
+        model.addAttribute("form", form);
         model.addAttribute("levels", labor.levels());
         return "internal/pages/labor/employees";
     }
