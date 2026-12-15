@@ -425,37 +425,80 @@ public class DataUtilityController {
             port = hostPort.substring(colon + 1);
         }
         Path out = backupsDir.resolve(database + "-" + stamp + ".sql");
-        ProcessBuilder pb = new ProcessBuilder(binary,
-                "--single-transaction", "-h", host, "-P", port,
-                "-u", jdbcUser, database);
-        // Password via environment: never on the command line.
-        pb.environment().put("MYSQL_PWD",
-                jdbcPassword == null ? "" : jdbcPassword);
-        pb.redirectOutput(out.toFile());
-        Path errFile = backupsDir.resolve(database + "-" + stamp + ".err");
-        pb.redirectError(errFile.toFile());
-        int rc;
-        try {
-            rc = pb.start().waitFor();
-        } catch (IOException e) {
+        // Credentials travel in a 0600 option file passed via
+        // --defaults-file: the password never appears on the command line
+        // (ps-visible), and --defaults-file isolates the dump from a
+        // stray ~/.my.cnf — which on some hosts points at unrelated
+        // servers and whose password otherwise overrides everything —
+        // and from the client's unreliable MYSQL_PWD handling. Values
+        // are UNQUOTED: MariaDB's option-file parser sends quoted
+        // passwords verbatim, quotes included (verified on 13.1.2).
+        if (!dumpSafeValue(jdbcUser) || !dumpSafeValue(jdbcPassword))
             throw new ErrsException.State(
-                    "mysqldump could not run; backup-first wipe refused.");
+                    "Database credentials contain characters that cannot"
+                    + " be represented for the dump backup; wipe refused.");
+        Path credFile = Files.createTempFile(backupsDir, "errs-dump-",
+                ".cnf");
+        try {
+            try {
+                Files.setPosixFilePermissions(credFile,
+                        java.nio.file.attribute.PosixFilePermissions
+                                .fromString("rw-------"));
+            } catch (UnsupportedOperationException | IOException ignored) {
+                // Windows: fall back to the temp directory's ACLs
+            }
+            Files.writeString(credFile,
+                    "[client]\nuser=" + jdbcUser + "\npassword="
+                            + (jdbcPassword == null ? "" : jdbcPassword)
+                            + "\n",
+                    StandardCharsets.UTF_8);
+            ProcessBuilder pb = new ProcessBuilder(binary,
+                    "--defaults-file=" + credFile,
+                    "--single-transaction", "-h", host, "-P", port,
+                    database);
+            pb.redirectOutput(out.toFile());
+            Path errFile = backupsDir.resolve(database + "-" + stamp
+                    + ".err");
+            pb.redirectError(errFile.toFile());
+            int rc;
+            try {
+                rc = pb.start().waitFor();
+            } catch (IOException e) {
+                throw new ErrsException.State(
+                        "mysqldump could not run; backup-first wipe refused.");
+            }
+            String err = Files.exists(errFile)
+                    ? Files.readString(errFile, StandardCharsets.UTF_8) : "";
+            Files.deleteIfExists(errFile);
+            if (rc != 0 || Files.size(out) == 0) {
+                Files.deleteIfExists(out);
+                throw new ErrsException.State("mysqldump failed (exit " + rc
+                        + "); backup-first wipe refused. "
+                        + err.substring(0, Math.min(err.length(), 300)));
+            }
+            return out.toAbsolutePath().toString();
+        } finally {
+            Files.deleteIfExists(credFile);
         }
-        String err = Files.exists(errFile)
-                ? Files.readString(errFile, StandardCharsets.UTF_8) : "";
-        Files.deleteIfExists(errFile);
-        if (rc != 0 || Files.size(out) == 0) {
-            Files.deleteIfExists(out);
-            throw new ErrsException.State("mysqldump failed (exit " + rc
-                    + "); backup-first wipe refused. "
-                    + err.substring(0, Math.min(err.length(), 300)));
-        }
-        return out.toAbsolutePath().toString();
+    }
+
+    /** Dump credentials must be representable as unquoted option-file
+     *  values: no comment characters (# ;), no control characters, no
+     *  leading/trailing whitespace (the parser trims those). */
+    private static boolean dumpSafeValue(String s) {
+        return s != null && s.matches("[^#;\\x00-\\x1F\\x7F]*")
+                && s.equals(s.strip());
     }
 
     private static String findMysqldump() {
-        for (String candidate : List.of("mysqldump", "/usr/sbin/mysqldump",
-                "/usr/bin/mysqldump", "/usr/local/bin/mysqldump")) {
+        // mariadb-dump first: distributions that alias mysqldump to it
+        // print a deprecation warning otherwise, and some ship only the
+        // mariadb- prefixed name.
+        for (String candidate : List.of("mariadb-dump", "mysqldump",
+                "/usr/sbin/mariadb-dump", "/usr/sbin/mysqldump",
+                "/usr/bin/mariadb-dump", "/usr/bin/mysqldump",
+                "/usr/local/bin/mariadb-dump",
+                "/usr/local/bin/mysqldump")) {
             Path path = Path.of(candidate);
             if (candidate.indexOf('/') >= 0
                     ? Files.isExecutable(path)
