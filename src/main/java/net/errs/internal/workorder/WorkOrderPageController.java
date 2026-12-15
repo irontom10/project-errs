@@ -204,6 +204,18 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "open".equals(status) || "in_progress".equals(status) || "waiting".equals(status);
     }
 
+    /** Editable-status gate BEFORE any side-effect-free-but-misleading
+     *  step (pricing lookups, time entries): a closed WO must answer
+     *  with the lock State (409), never a pricing Validation (400) or a
+     *  silent write. The engine re-checks inside the transaction. */
+    private void requireEditableWo(long id) {
+        String status = view.lineWindowStatus(id);
+        if (!linesEditable(status)) {
+            throw new ErrsException.State(
+                    "WO not editable in status " + status);
+        }
+    }
+
     @GetMapping("/workorders/{id}")
     public String detail(@PathVariable long id, Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
@@ -241,6 +253,7 @@ public class WorkOrderPageController implements NavMenuContributor {
     @PostMapping("/workorders/{id}/punch")
     public String punch(@PathVariable long id,
                         @RequestParam Map<String, String> form) {
+        requireEditableWo(id);
         employees.punch(
                 Boundary.id(form.get("employeeId"), "employeeId"),
                 form.getOrDefault("kind", "in"), id);
@@ -276,6 +289,7 @@ public class WorkOrderPageController implements NavMenuContributor {
     @PostMapping("/workorders/{id}/labor")
     public String addLabor(@PathVariable long id,
                            @RequestParam Map<String, String> form) {
+        requireEditableWo(id);
         var engine = engines.engine();
         engine.db().inTx(conn -> {
             Long code = blankId(form.get("laborCodeId"));
@@ -299,6 +313,7 @@ public class WorkOrderPageController implements NavMenuContributor {
     @PostMapping("/workorders/{id}/parts")
     public String addPart(@PathVariable long id,
                           @RequestParam Map<String, String> form) {
+        requireEditableWo(id);
         // The UI picker submits a part NUMBER; resolve it to the id
         // (uq_parts_number makes part_number globally unique) so stock
         // parts decrement correctly. Blank partId + unresolvable number
@@ -426,6 +441,24 @@ public class WorkOrderPageController implements NavMenuContributor {
         // legacy frmPayments input may carry "$1,234.56" decorations
         BigDecimal amount = Boundary.money(
                 payment1.replaceAll("[\\$,]", ""), "payment1");
+        // ArService.allocateOne raises Invariant (500) when an
+        // allocation exceeds the invoice balance — over-payment is a
+        // caller error, so reject it here with the balance context
+        // instead of letting the invariant escape.
+        java.math.BigDecimal balance =
+                (java.math.BigDecimal) inv.get("balance");
+        // ArService rounds the allocation to cents before the ceiling
+        // check; compare the same rounded value so the pre-check never
+        // rejects (or accepts) a sub-cent edge differently.
+        java.math.BigDecimal rounded = amount.setScale(2,
+                java.math.RoundingMode.HALF_UP);
+        if (balance != null && rounded.compareTo(balance) > 0) {
+            throw new ErrsException.Validation(
+                    "payment of " + rounded.toPlainString()
+                    + " exceeds remaining balance "
+                    + balance.toPlainString() + " of invoice "
+                    + inv.get("number"));
+        }
         engines.engine().ar().postPayment(customerId,
                 amount,
                 form.getOrDefault("payment1Method", "Check"),

@@ -143,7 +143,8 @@
         </a>
       </div>
       <div class="a2k-actions">
-        <form method="post" th:action="@{/workorders/{id}/assign(id=${id})}"
+        <form method="post" th:if="${linesEditable}"
+              th:action="@{/workorders/{id}/assign(id=${id})}"
               style="display:flex; gap:4px; align-items:center;">
           <label class="a2k-label">Assign technician:</label>
           <select class="a2k-select" style="width:150px" name="employeeId">
@@ -156,7 +157,8 @@
           <button class="a2k-toolbtn" type="submit">Assign</button>
         </form>
         <!-- legacy frmEmpClockInOutWO: WO-side punch clock -->
-        <form method="post" th:action="@{/workorders/{id}/punch(id=${id})}"
+        <form method="post" th:if="${linesEditable}"
+              th:action="@{/workorders/{id}/punch(id=${id})}"
               style="display:flex; gap:4px; align-items:center;">
           <label class="a2k-label">Clock:</label>
           <select class="a2k-select" style="width:150px"
@@ -255,7 +257,7 @@
             <div class="row4"><span class="k">Dry Axle</span><span></span>
               <span class="k">Air Cond</span><span></span></div>
             <!-- legacy frmWOChangeVehicle: re-point the WO vehicle -->
-            <form method="post"
+            <form method="post" th:if="${linesEditable}"
                   th:action="@{/workorders/{id}/vehicle(id=${id})}"
                   class="a2k-fieldrow wo-vehicle-form">
               <label class="a2k-label">Vehicle</label>
@@ -503,7 +505,10 @@
                vm/shots/tax1.png): schema-backed field subset -->
           <div class="a2k-panelbox">
             <span class="t">Edit Current Workorder</span>
-            <form method="post"
+            <span class="cap" th:unless="${linesEditable}"
+                  title="Closed work orders lock the header fields; only the complaint and recommendation notes stay editable">This work order is not editable in status
+              <span th:text="${status}">invoiced</span>.</span>
+            <form method="post" th:if="${linesEditable}"
                   th:action="@{/workorders/{id}/edit(id=${id})}"
                   class="a2k-fieldrow wo-edit-fields">
               <label class="a2k-label">Sales Tax Rate</label>
