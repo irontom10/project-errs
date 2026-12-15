@@ -54,7 +54,6 @@ public class CustomerListReport implements ReportFamily {
     @Override
     public List<ReportService.Column> columns() {
         return List.of(
-                ReportService.Column.text("customerId", "ID"),
                 ReportService.Column.text("companyName", "Company"),
                 ReportService.Column.text("firstName", "First"),
                 ReportService.Column.text("lastName", "Last"),
@@ -73,8 +72,7 @@ public class CustomerListReport implements ReportFamily {
 
         List<Object> args = new ArrayList<>();
         String baseQuery = """
-                SELECT c.customer_id AS customerId,
-                       COALESCE(c.company_name, '') AS companyName,
+                SELECT COALESCE(c.company_name, '') AS companyName,
                        COALESCE(c.first_name, '') AS firstName,
                        COALESCE(c.last_name, '') AS lastName,
                        COALESCE(cc.phone, '') AS phone,

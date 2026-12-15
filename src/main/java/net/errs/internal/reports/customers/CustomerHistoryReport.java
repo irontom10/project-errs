@@ -8,6 +8,12 @@ import org.springframework.stereotype.Component;
 /**
  * Customer History report: legacy rptCustHistory.
  * Customer service history with WOs and invoices.
+ *
+ * <p>Rows identify the customer by business name (company/first/last),
+ * never by the raw customer id (QA ID-leak fix; the legacy report and
+ * the shared list grid both key customer rows on the display name).
+ * The {@code customerId} filter accepts a numeric id or a name LIKE
+ * search, since the id is no longer visible on the report to copy.
  */
 @Component
 public class CustomerHistoryReport implements ReportFamily {
@@ -36,8 +42,7 @@ public class CustomerHistoryReport implements ReportFamily {
     @Override
     public List<ReportService.Column> columns() {
         return List.of(
-                ReportService.Column.text("customerId", "ID"),
-                ReportService.Column.text("companyName", "Company"),
+                ReportService.Column.text("customerName", "Customer"),
                 ReportService.Column.text("woNumber", "WO #"),
                 ReportService.Column.date("woDate", "WO Date"),
                 ReportService.Column.money("woTotal", "WO Total"),
@@ -55,16 +60,29 @@ public class CustomerHistoryReport implements ReportFamily {
                 + " JOIN work_orders w ON w.customer_id = c.customer_id"
                 + " WHERE c.deleted_at IS NULL AND w.deleted_at IS NULL"
                 + " AND w.shop_id = ?";
+        // customerId filter: numeric id or name LIKE search (the id is
+        // no longer displayed on the report to copy; same id-or-name
+        // pattern as the AR customer filters).
         Object customer = params.filters().get("customerId");
         if (customer != null && !customer.toString().isBlank()) {
+            String cv = customer.toString().trim();
+            Long id = null;
             try {
-                long id = Long.parseLong(customer.toString().trim());
-                if (id < 1) throw new NumberFormatException();
+                id = Long.parseLong(cv);
+            } catch (NumberFormatException ignored) {
+                // non-numeric: name search below
+            }
+            if (id != null) {
                 args.add(id);
                 where += " AND c.customer_id = ?";
-            } catch (NumberFormatException ex) {
-                throw new net.errs.engine.ErrsException.Validation(
-                        "customerId must be a positive numeric ID");
+            } else {
+                String like = "%" + cv + "%";
+                args.add(like);
+                args.add(like);
+                args.add(like);
+                where += " AND (COALESCE(c.company_name, '') LIKE ?"
+                        + " OR COALESCE(c.first_name, '') LIKE ?"
+                        + " OR COALESCE(c.last_name, '') LIKE ?)";
             }
         }
         if (params.from() != null) {
@@ -76,10 +94,12 @@ public class CustomerHistoryReport implements ReportFamily {
             args.add(params.to().plusDays(1));
         }
         // One history row per work order. A voided prior invoice must not
-        // duplicate the work order after a reclose.
+        // duplicate the work order after a reclose. Customer identity is
+        // the display name (company/first/last), never the raw id.
         String baseQuery = """
-                SELECT c.customer_id AS customerId,
-                       COALESCE(c.company_name, '') AS companyName,
+                SELECT TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
+                       COALESCE(c.first_name, ''), ' ',
+                       COALESCE(c.last_name, ''))) AS customerName,
                        w.work_order_number AS woNumber,
                        w.created_at AS woDate,
                        COALESCE((SELECT i.total_amount FROM invoices i

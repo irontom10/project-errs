@@ -53,7 +53,6 @@ public class ProfitCustListReport implements ReportFamily {
     @Override
     public List<ReportService.Column> columns() {
         return List.of(
-                ReportService.Column.text("customerId", "Customer ID"),
                 ReportService.Column.text("customerName", "Customer Name"),
                 ReportService.Column.text("customerKind", "Kind"),
                 ReportService.Column.number("woCount", "Work Orders"),
@@ -87,9 +86,8 @@ public class ProfitCustListReport implements ReportFamily {
             extra = " AND COALESCE(ll.laborRevenue, 0) > 0";
         }
 
-        String baseQuery = """
-                SELECT c.customer_id AS customerId,
-                """ + MktSql.customerNameExpr("c") + """
+        String baseQuery = "SELECT "
+                + MktSql.customerNameExpr("c") + """
                  AS customerName,
                 c.customer_kind AS customerKind,
                 w.woCount AS woCount,

@@ -36,7 +36,6 @@ public class ArCustomerRecapReport implements ReportFamily {
     @Override
     public List<ReportService.Column> columns() {
         return List.of(
-                ReportService.Column.text("customerId", "ID"),
                 ReportService.Column.text("customerName", "Customer"),
                 ReportService.Column.money("totalCharges", "Charges"),
                 ReportService.Column.money("totalPayments", "Payments"),
@@ -53,12 +52,11 @@ public class ArCustomerRecapReport implements ReportFamily {
         // Scalar subqueries (no invoice x payment fan-out); shop isolation
         // via invoices/customer_payments shop_id (customers is global).
         String baseQuery = """
-                SELECT t.customerId, t.customerName,
+                SELECT t.customerName,
                        t.totalCharges, t.totalPayments,
                        t.totalCharges - t.totalPayments AS balance
                 FROM (
-                    SELECT c.customer_id AS customerId,
-                           TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
+                    SELECT TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
                                COALESCE(c.first_name, ''), ' ',
                                COALESCE(c.last_name, ''))) AS customerName,
                            (SELECT COALESCE(SUM(i.total_amount), 0)
@@ -81,8 +79,7 @@ public class ArCustomerRecapReport implements ReportFamily {
         String countQuery = """
                 SELECT COUNT(*)
                 FROM (
-                    SELECT c.customer_id AS customerId,
-                           (SELECT COALESCE(SUM(i.total_amount), 0)
+                    SELECT (SELECT COALESCE(SUM(i.total_amount), 0)
                               FROM invoices i
                              WHERE i.customer_id = c.customer_id
                                AND i.shop_id = ?

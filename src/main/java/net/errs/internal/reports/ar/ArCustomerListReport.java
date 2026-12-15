@@ -36,7 +36,6 @@ public class ArCustomerListReport implements ReportFamily {
     @Override
     public List<ReportService.Column> columns() {
         return List.of(
-                ReportService.Column.text("customerId", "Customer ID"),
                 ReportService.Column.text("customerName", "Customer Name"),
                 ReportService.Column.money("totalCharges", "Total Charges"),
                 ReportService.Column.money("totalPayments", "Total Payments"),
@@ -55,12 +54,11 @@ public class ArCustomerListReport implements ReportFamily {
         // Derived table so balance is computed once; base/count queries
         // share the same 2-param list (framework convention).
         String baseQuery = """
-                SELECT t.customerId, t.customerName,
+                SELECT t.customerName,
                        t.totalCharges, t.totalPayments,
                        t.totalCharges - t.totalPayments AS balance
                 FROM (
-                    SELECT c.customer_id AS customerId,
-                           TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
+                    SELECT TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
                                COALESCE(c.first_name, ''), ' ',
                                COALESCE(c.last_name, ''))) AS customerName,
                            (SELECT COALESCE(SUM(i.total_amount), 0)
@@ -83,8 +81,7 @@ public class ArCustomerListReport implements ReportFamily {
         String countQuery = """
                 SELECT COUNT(*)
                 FROM (
-                    SELECT c.customer_id AS customerId,
-                           (SELECT COALESCE(SUM(i.total_amount), 0)
+                    SELECT (SELECT COALESCE(SUM(i.total_amount), 0)
                               FROM invoices i
                              WHERE i.customer_id = c.customer_id
                                AND i.shop_id = ?

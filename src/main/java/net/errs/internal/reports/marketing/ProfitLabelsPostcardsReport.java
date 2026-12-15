@@ -73,7 +73,6 @@ public class ProfitLabelsPostcardsReport implements ReportFamily {
     @Override
     public List<ReportService.Column> columns() {
         return List.of(
-                ReportService.Column.text("customerId", "Customer ID"),
                 ReportService.Column.text("customerName", "Customer Name"),
                 ReportService.Column.text("addressLine1", "Address 1"),
                 ReportService.Column.text("addressLine2", "Address 2"),
@@ -134,9 +133,8 @@ public class ProfitLabelsPostcardsReport implements ReportFamily {
                     + " OR COALESCE(c.last_name, '') LIKE ?)";
         }
 
-        String baseQuery = """
-                SELECT c.customer_id AS customerId,
-                """ + MktSql.customerNameExpr("c") + """
+        String baseQuery = "SELECT "
+                + MktSql.customerNameExpr("c") + """
                  AS customerName,
                 ca.address_line1 AS addressLine1,
                 ca.address_line2 AS addressLine2,

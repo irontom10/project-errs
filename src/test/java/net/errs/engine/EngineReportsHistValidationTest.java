@@ -102,28 +102,49 @@ class EngineReportsHistValidationTest {
                 "trial balance credit total vs SQL");
     }
 
-    /** AR customer list: top-balance customer matches SQL charges-payments. */
+    /** AR customer list: top-balance row matches SQL charges-payments.
+     *  The raw customer-id column is gone (ID-leak fix): resolve the
+     *  top customer independently with the same ordering and
+     *  cross-check the report row's displayed name and balance. */
     @Test
     void arCustomerListMatchesHistoricalBalances() throws Exception {
         JsonNode ar = api("/api/v1/reports/ar-customer-list");
         JsonNode rows = ar.get("rows");
         assertTrue(rows.size() > 0, "AR list has rows on HIST");
         JsonNode top = rows.get(0);
-        long customerId = top.get("customerId").asLong();
 
-        BigDecimal charges = sqlOne("""
-                SELECT COALESCE(SUM(total_amount), 0) FROM invoices
-                WHERE customer_id = ? AND shop_id = ?
-                  AND status IN ('issued', 'paid')
-                """, customerId, shopId());
-        BigDecimal payments = sqlOne("""
-                SELECT COALESCE(SUM(amount), 0) FROM customer_payments
-                WHERE customer_id = ? AND shop_id = ?
-                """, customerId, shopId());
-        BigDecimal expected = charges.subtract(payments);
-
-        assertEquals(0, expected.compareTo(top.get("balance").decimalValue()),
-                "top AR balance vs SQL for customer " + customerId);
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement("""
+                     SELECT c.customer_id,
+                            TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
+                                COALESCE(c.first_name, ''), ' ',
+                                COALESCE(c.last_name, ''))) AS customerName,
+                            (SELECT COALESCE(SUM(i.total_amount), 0)
+                               FROM invoices i
+                              WHERE i.customer_id = c.customer_id
+                                AND i.shop_id = ?
+                                AND i.status IN ('issued', 'paid'))
+                            - (SELECT COALESCE(SUM(cp.amount), 0)
+                                 FROM customer_payments cp
+                                WHERE cp.customer_id = c.customer_id
+                                  AND cp.shop_id = ?) AS balance
+                     FROM customers c
+                     WHERE c.deleted_at IS NULL
+                     ORDER BY balance DESC
+                     LIMIT 1""")) {
+            ps.setLong(1, shopId());
+            ps.setLong(2, shopId());
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next(), "SQL finds a top AR customer");
+                long customerId = rs.getLong(1);
+                assertEquals(top.get("customerName").asText(),
+                        rs.getString("customerName"),
+                        "top AR row customer name vs SQL");
+                assertEquals(0, rs.getBigDecimal("balance")
+                        .compareTo(top.get("balance").decimalValue()),
+                        "top AR balance vs SQL for customer " + customerId);
+            }
+        }
     }
 
     /** Inventory complete list: on-hand matches shop-scoped movement sums. */
