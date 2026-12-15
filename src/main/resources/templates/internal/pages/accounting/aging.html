@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('AR Aging')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('AR Aging')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -11,11 +11,17 @@
         <a class="a2k-toolbtn" th:href="@{/reports/view/ar-aging-detail}">Full Aging Detail</a>
         <a class="a2k-toolbtn" th:href="@{/reports/view/ar-aging-summary}">Aging Summary</a>
       </div>
-      <div class="a2k-gridwrap">
-        <table class="a2k-grid">
-          <thead><tr><th>Customer</th><th>Invoice</th><th>Issued</th>
-            <th>Total</th><th>Paid</th><th>Due</th><th>Bucket</th></tr></thead>
-          <tbody>
+
+      <!-- legacy aging was an unbounded printed report truncated at
+           500 rows; the shared pager bounds the view instead -->
+      <form method="get" action="/accounting/aging" id="aging-form" data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('aging-form',${pagination},${sort},@{/accounting/aging})}"></div>
+      </form>
+
+      <div class="a2k-gridwrap errs-list-scroll" style="padding:0;" tabindex="0" role="region" aria-label="AR aging table">
+        <table class="a2k-grid errs-list-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'aging-form',${form},false)}"></thead>
+          <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
               <td th:text="${r.customer}">c</td>
               <td class="num" th:text="${r.number}">1</td>
@@ -27,16 +33,12 @@
               <td th:text="${r.bucket}">0-30</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="7" class="a2k-center">No open charges.</td>
+              <td th:colspan="${#lists.size(columns)}" class="a2k-center">No open charges.</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div th:if="${truncated}" class="a2k-hint-onblack"
-           style="padding:4px 8px;">
-        Showing first 500 of <span th:text="${totalRows}">0</span> open
-        charges — full aging via the ar-aging reports.
-      </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('aging-form',${pagination})}"></nav>
     </div>
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>

@@ -148,15 +148,18 @@ public class AccountingPageController implements NavMenuContributor {
     }
 
     @GetMapping("/accounting/aging")
-    public String aging(Model model) {
-        List<Map<String, Object>> rows = accounting.aging();
-        int total = rows.size();
-        // legacy aging is a printed report; the ERRS view is bounded so
-        // the page stays renderable (full data via ar-aging reports)
-        if (total > 500) rows = rows.subList(0, 500);
-        model.addAttribute("rows", rows);
-        model.addAttribute("truncated", total > 500);
-        model.addAttribute("totalRows", total);
+    public String aging(@RequestParam(defaultValue = "1") int page,
+                        @RequestParam(defaultValue = "25") int size,
+                        @RequestParam Map<String, String> form,
+                        Model model) {
+        var columns = AccountingService.agingColumns();
+        var result = accounting.agingGridPage(page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "customer"));
+        model.addAttribute("form", form);
         model.addAttribute("title", "AR Aging");
         return "internal/pages/accounting/aging";
     }

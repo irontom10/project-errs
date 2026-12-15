@@ -359,6 +359,24 @@ public class AccountingService {
 
     // ---- shared list grid ------------------------------------------
 
+    /** Invoice-level allocations for the aging grid; the same module
+     *  derivation the AR detail invoice query uses (the engine keeps
+     *  the customer-level balance). */
+    private static final String ALLOCATED_AR =
+            "COALESCE((SELECT SUM(a.amount)"
+            + " FROM customer_payment_allocations a"
+            + " WHERE a.invoice_id = i.invoice_id), 0)";
+
+    /** SQL mirror of {@link #bucket(long)} boundaries (30/60/90 days);
+     *  a NULL issued date ages as zero days, matching daysBetween().
+     *  Keep both sides in step when the boundaries change. */
+    private static final String AGING_BUCKET =
+            "CASE WHEN i.issued_on IS NULL THEN '0-30'"
+            + " WHEN DATEDIFF(CURDATE(), i.issued_on) <= 30 THEN '0-30'"
+            + " WHEN DATEDIFF(CURDATE(), i.issued_on) <= 60 THEN '31-60'"
+            + " WHEN DATEDIFF(CURDATE(), i.issued_on) <= 90 THEN '61-90'"
+            + " ELSE '90+' END";
+
     /** Shared list grid columns for the AR customer list and the
      *  customer statements page. The engine-owned balance
      *  (ArService.customerBalance) has no trusted SQL expression, so
@@ -428,6 +446,89 @@ public class AccountingService {
                     + " c.credit_limit, c.tax_exempt" + base
                     + " ORDER BY " + order + " LIMIT ? OFFSET ?",
                     AccountingService::mapCustomerRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        });
+    }
+
+    /** Shared list grid columns for the AR aging page. Due and bucket
+     *  are SQL expressions over the same allocation derivation, so
+     *  they sort and filter over the whole list, not the loaded page. */
+    public static List<ListGrid.Column> agingColumns() {
+        return List.of(
+                new ListGrid.Column("customer", "Customer", "text",
+                        "TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                        + " COALESCE(c.first_name, ''), ' ',"
+                        + " COALESCE(c.last_name, '')))"),
+                new ListGrid.Column("number", "Invoice #", "text",
+                        "i.invoice_number"),
+                new ListGrid.Column("issued", "Issued", "date",
+                        "i.issued_on"),
+                new ListGrid.Column("total", "Total", "number",
+                        "i.total_amount"),
+                new ListGrid.Column("paid", "Paid", "number",
+                        ALLOCATED_AR),
+                new ListGrid.Column("due", "Due", "number",
+                        "i.total_amount - " + ALLOCATED_AR),
+                new ListGrid.Column("bucket", "Bucket", "text",
+                        AGING_BUCKET));
+    }
+
+    private static Map<String, Object> mapAgingRow(
+            java.sql.ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("custId", rs.getLong(1));
+        m.put("customer", rs.getString(2).trim());
+        m.put("invoiceId", rs.getLong(3));
+        m.put("number", rs.getString(4));
+        m.put("issued", rs.getString(5));
+        m.put("total", rs.getBigDecimal(6));
+        m.put("paid", rs.getBigDecimal(7));
+        m.put("due", rs.getBigDecimal(8));
+        m.put("bucket", rs.getString(9));
+        return m;
+    }
+
+    /** One page of open charges for the aging page. Shop-scoped on
+     *  the invoice (the legacy read was unscoped); the shared pager
+     *  replaces the legacy 500-row truncation hint. q-less: column
+     *  filters feed ONE predicate shared by count and rows; sorting
+     *  applies before LIMIT with the invoice id as the tie breaker.
+     *  Page is 1-based. */
+    public ListGrid.Page<Map<String, Object>> agingGridPage(
+            int page, int size, Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = agingColumns();
+        var sort = ListGrid.sort(form, columns, "customer");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "i.invoice_id");
+        List<Object> args = new ArrayList<>(List.of(
+                engines.engine().config().shopId()));
+        args.addAll(filters.args());
+        String base = " FROM invoices i JOIN customers c"
+                + " ON c.customer_id = i.customer_id"
+                + " WHERE i.shop_id = ? AND i.status = 'issued'"
+                + filters.sql();
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT i.customer_id,"
+                    + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
+                    + " COALESCE(c.first_name, ''), ' ',"
+                    + " COALESCE(c.last_name, ''))),"
+                    + " i.invoice_id, i.invoice_number,"
+                    + " COALESCE(CONCAT('', i.issued_on), ''),"
+                    + " i.total_amount, " + ALLOCATED_AR + ","
+                    + " i.total_amount - " + ALLOCATED_AR + ","
+                    + " " + AGING_BUCKET + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    AccountingService::mapAgingRow, params.toArray());
             return new ListGrid.Page<>(rows, total, actual, limit);
         });
     }
