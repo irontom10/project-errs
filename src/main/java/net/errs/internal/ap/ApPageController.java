@@ -132,14 +132,21 @@ public class ApPageController {
 
     @GetMapping("/ap/payments")
     public String payments(@RequestParam(required = false) String q,
-                           @RequestParam(defaultValue = "0") int page,
+                           @RequestParam(defaultValue = "1") int page,
+                           @RequestParam(defaultValue = "25") int size,
+                           @RequestParam Map<String, String> form,
                            Model model) {
-        int size = 25;
-        model.addAttribute("rows", ap.payments(q, page, size));
+        var columns = ApModuleService.paymentColumns();
+        var result = ap.paymentsGridPage(q, page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(
+                        ApModuleService.defaultSort(form, "paidAt:desc"),
+                        columns, "paidAt"));
+        model.addAttribute("form", form);
         model.addAttribute("q", q == null ? "" : q);
-        model.addAttribute("page", page);
-        long total = ap.countPayments(q);
-        model.addAttribute("pages", (total + size - 1) / size);
         model.addAttribute("title", "AP Payments");
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");

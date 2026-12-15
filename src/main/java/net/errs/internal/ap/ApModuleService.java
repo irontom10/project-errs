@@ -329,17 +329,8 @@ public class ApModuleService {
                     + " OR p.payment_method LIKE ?)"
                     + " ORDER BY p.paid_at DESC, p.vendor_payment_id DESC"
                     + " LIMIT ? OFFSET ?",
-                    rs -> {
-                        Map<String, Object> m = new LinkedHashMap<>();
-                        m.put("id", rs.getLong(1));
-                        m.put("vendorId", rs.getLong(2));
-                        m.put("vendor", rs.getString(3));
-                        m.put("amount", rs.getBigDecimal(4));
-                        m.put("paidAt", rs.getString(5));
-                        m.put("method", rs.getString(6));
-                        m.put("reference", rs.getString(7));
-                        return m;
-                    }, shopId(), like, like, like, size,
+                    ApModuleService::mapPaymentRow, shopId(),
+                    like, like, like, size,
                     (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("AP payment list failed", e);
@@ -359,6 +350,92 @@ public class ApModuleService {
             return n == null ? 0 : n;
         } catch (SQLException e) {
             throw new ErrsException.Invariant("AP payment count failed", e);
+        }
+    }
+
+    private static Map<String, Object> mapPaymentRow(
+            java.sql.ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("vendorId", rs.getLong(2));
+        m.put("vendor", rs.getString(3));
+        m.put("amount", rs.getBigDecimal(4));
+        m.put("paidAt", rs.getString(5));
+        m.put("method", rs.getString(6));
+        m.put("reference", rs.getString(7));
+        return m;
+    }
+
+    /** Shared list grid columns for the AP payment history. The
+     *  primary key stays a tie breaker only. */
+    public static List<ListGrid.Column> paymentColumns() {
+        return List.of(
+                new ListGrid.Column("vendor", "Vendor", "text", "v.name"),
+                new ListGrid.Column("paidAt", "Paid at", "date",
+                        "p.paid_at"),
+                new ListGrid.Column("method", "Method", "text",
+                        "p.payment_method"),
+                new ListGrid.Column("reference", "Reference", "text",
+                        "COALESCE(p.reference, '')"),
+                new ListGrid.Column("amount", "Amount", "number",
+                        "p.amount"));
+    }
+
+    /** Legacy lists default to a direction the plain ListGrid
+     *  fallback (always ascending) cannot express; seed the default
+     *  sort into the form when the request carries none. */
+    static Map<String, String> defaultSort(Map<String, String> form,
+                                           String value) {
+        if (form.containsKey("order") || form.containsKey("sort")) {
+            return form;
+        }
+        Map<String, String> seeded = new java.util.LinkedHashMap<>(form);
+        seeded.put("order", value);
+        return seeded;
+    }
+
+    /** One page of AP payments, newest first by default. The q search
+     *  and the column filters feed ONE predicate shared by the count
+     *  and the row query; sorting applies before LIMIT with the
+     *  payment id as the unique tie breaker. Page is 1-based. */
+    public ListGrid.Page<Map<String, Object>> paymentsGridPage(
+            String q, int page, int size, Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = paymentColumns();
+        var sort = ListGrid.sort(defaultSort(form, "paidAt:desc"),
+                columns, "paidAt");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "p.vendor_payment_id");
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String predicate = " WHERE p.shop_id = ?"
+                + " AND (COALESCE(v.name, '') LIKE ? ESCAPE '!'"
+                + " OR COALESCE(p.reference, '') LIKE ? ESCAPE '!'"
+                + " OR COALESCE(p.payment_method, '') LIKE ?"
+                + " ESCAPE '!')" + filters.sql();
+        List<Object> args = new ArrayList<>(List.of(shopId(),
+                like, like, like));
+        args.addAll(filters.args());
+        String base = " FROM vendor_payments p"
+                + " JOIN vendors v ON v.vendor_id = p.vendor_id"
+                + predicate;
+        try (Connection c = ds.getConnection()) {
+            Long n = EngineDb.querySingle(c, "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(c,
+                    "SELECT p.vendor_payment_id, p.vendor_id, v.name,"
+                    + " p.amount, p.paid_at, p.payment_method,"
+                    + " COALESCE(p.reference, '')" + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    ApModuleService::mapPaymentRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("AP payment grid failed", e);
         }
     }
 
