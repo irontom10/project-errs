@@ -10,6 +10,7 @@ import net.errs.engine.ErrsException;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.ar.ArService;
 import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
@@ -185,8 +186,18 @@ public class AccountingPageController implements NavMenuContributor {
     }
 
     @GetMapping("/accounting/chart")
-    public String chart(Model model) {
-        model.addAttribute("rows", accounting.chart());
+    public String chart(@RequestParam(defaultValue = "1") int page,
+                        @RequestParam(defaultValue = "25") int size,
+                        @RequestParam Map<String, String> form,
+                        Model model) {
+        var columns = AccountingService.chartColumns();
+        var result = accounting.chartGridPage(page, size, form);
+        model.addAttribute("rows", result.items());
+        model.addAttribute("pagination", result);
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                ListGrid.sort(form, columns, "code"));
+        model.addAttribute("form", form);
         model.addAttribute("title", "Chart of Accounts");
         return "internal/pages/accounting/chart";
     }

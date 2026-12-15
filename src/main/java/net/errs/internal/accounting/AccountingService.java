@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ListGrid;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -353,6 +354,76 @@ public class AccountingService {
             m.put("credits", summary.journalCredits());
             m.put("balanced", summary.balanced());
             return m;
+        });
+    }
+
+    // ---- shared list grid ------------------------------------------
+
+    /** Shared list grid columns for the chart of accounts. Balance is
+     *  the account's posted line sum (debit - credit); accounts
+     *  without posted lines balance to zero. */
+    public static List<ListGrid.Column> chartColumns() {
+        return List.of(
+                new ListGrid.Column("code", "Code", "text",
+                        "a.account_code"),
+                new ListGrid.Column("name", "Name", "text", "a.name"),
+                new ListGrid.Column("type", "Type", "text",
+                        "a.account_type"),
+                new ListGrid.Column("active", "Active", "text",
+                        "CASE WHEN a.active THEN 'Y' ELSE 'N' END"),
+                new ListGrid.Column("balance", "Balance", "number",
+                        "COALESCE((SELECT SUM(l.debit) - SUM(l.credit)"
+                        + " FROM journal_lines l WHERE l.ledger_account_id ="
+                        + " a.ledger_account_id), 0)"));
+    }
+
+    private static Map<String, Object> mapChartRow(
+            java.sql.ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("code", rs.getString(2));
+        m.put("name", rs.getString(3));
+        m.put("type", rs.getString(4));
+        m.put("active", rs.getBoolean(5));
+        m.put("balance", rs.getBigDecimal(6));
+        return m;
+    }
+
+    /** One page of the chart of accounts, shop-scoped. Column filters
+     *  feed ONE predicate shared by the count and the row query;
+     *  sorting applies before LIMIT with the account id as the tie
+     *  breaker. Page is 1-based. */
+    public ListGrid.Page<Map<String, Object>> chartGridPage(
+            int page, int size, Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        List<ListGrid.Column> columns = chartColumns();
+        var sort = ListGrid.sort(form, columns, "code");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "a.ledger_account_id");
+        List<Object> args = new ArrayList<>(List.of(
+                engines.engine().config().shopId()));
+        args.addAll(filters.args());
+        String base = " FROM ledger_accounts a WHERE a.shop_id = ?"
+                + filters.sql();
+        return engines.engine().readTx(conn -> {
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*)" + base,
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            var rows = EngineDb.queryList(conn,
+                    "SELECT a.ledger_account_id, a.account_code, a.name,"
+                    + " a.account_type, a.active,"
+                    + " COALESCE((SELECT SUM(l.debit) - SUM(l.credit)"
+                    + " FROM journal_lines l WHERE l.ledger_account_id ="
+                    + " a.ledger_account_id), 0)" + base
+                    + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                    AccountingService::mapChartRow, params.toArray());
+            return new ListGrid.Page<>(rows, total, actual, limit);
         });
     }
 }
