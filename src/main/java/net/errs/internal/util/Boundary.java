@@ -44,6 +44,12 @@ public final class Boundary {
         }
     }
 
+    /** Monetary value; null when absent or blank (optional fields). */
+    public static BigDecimal moneyOrNull(Object v, String field) {
+        String s = text(v);
+        return s == null ? null : money(s, field);
+    }
+
     /** Numeric id (Number or numeric string); labelled on bad input. */
     public static long id(Object v, String field) {
         if (v instanceof Number n) {
@@ -52,6 +58,26 @@ public final class Boundary {
         String s = text(v);
         if (s == null) {
             throw new ErrsException.Validation(field + " required");
+        }
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            throw new ErrsException.Validation(
+                    field + " must be numeric: " + s);
+        }
+    }
+
+    /** Numeric id; null when absent or blank (optional fields). */
+    public static Long idOrNull(Object v, String field) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number n) {
+            return n.longValue();
+        }
+        String s = text(v);
+        if (s == null) {
+            return null;
         }
         try {
             return Long.parseLong(s);
@@ -91,5 +117,14 @@ public final class Boundary {
                     + ": invalid date/datetime (expected YYYY-MM-DD): "
                     + s);
         }
+    }
+
+    /** Date/datetime that must be present (required fields). */
+    public static LocalDateTime requiredDateTime(Object v, String field) {
+        LocalDateTime dt = dateTime(v, field);
+        if (dt == null) {
+            throw new ErrsException.Validation(field + " required");
+        }
+        return dt;
     }
 }

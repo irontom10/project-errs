@@ -5,6 +5,7 @@ import java.util.Map;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
+import net.errs.internal.util.Boundary;
 import net.errs.internal.workorder.WorkOrderViewService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -71,7 +72,7 @@ public class EmployeesPageController implements NavMenuContributor {
         Long woId = null;
         String w = form.get("workOrderId");
         if (w != null && !w.isBlank()) {
-            woId = Long.parseLong(w.trim());
+            woId = Boundary.id(w, "workOrderId");
         }
         employees.punch(id, form.getOrDefault("kind", "in"), woId);
         return "redirect:/employees/" + id;

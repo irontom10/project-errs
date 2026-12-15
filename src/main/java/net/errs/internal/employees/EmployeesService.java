@@ -9,6 +9,7 @@ import javax.sql.DataSource;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Service;
 
 /** Employees, time entries, appointments (read-write views). */
@@ -181,7 +182,8 @@ public class EmployeesService {
         }
         Long id = form.get("employeeId") == null
                 || form.get("employeeId").isBlank()
-                ? null : Long.parseLong(form.get("employeeId"));
+                ? null : Boundary.id(form.get("employeeId"),
+                        "employeeId");
         try (Connection conn = ds.getConnection()) {
             if (id == null) {
                 return EngineDb.insertReturnKey(conn,
@@ -228,15 +230,12 @@ public class EmployeesService {
 
     /** Create appointment. */
     public long createAppointment(Map<String, String> form) {
-        Long employeeId = form.get("employeeId") == null
-                || form.get("employeeId").isBlank()
-                ? null : Long.parseLong(form.get("employeeId"));
-        Long customerId = form.get("customerId") == null
-                || form.get("customerId").isBlank()
-                ? null : Long.parseLong(form.get("customerId"));
-        if (customerId == null) {
-            throw new ErrsException.Validation("customer required");
-        }
+        Long employeeId = Boundary.idOrNull(
+                form.get("employeeId"), "employeeId");
+        long customerId = Boundary.id(form.get("customerId"),
+                "customerId");
+        java.time.LocalDateTime startsAt = Boundary.requiredDateTime(
+                form.get("startsAt"), "startsAt");
         try (Connection conn = ds.getConnection()) {
             return EngineDb.insertReturnKey(conn,
                     "INSERT INTO appointments (shop_id, customer_id,"
@@ -244,17 +243,14 @@ public class EmployeesService {
                     + " expected_minutes, status, notes)"
                     + " VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?)",
                     engines.engine().config().shopId(), customerId,
-                    form.get("assetId") == null
-                            || form.get("assetId").isBlank()
-                            ? null : Long.parseLong(form.get("assetId")),
+                    Boundary.idOrNull(form.get("assetId"), "assetId"),
                     employeeId,
-                    java.sql.Timestamp.valueOf(
-                            java.time.LocalDateTime.parse(
-                                    form.get("startsAt"))),
-                    form.get("minutes") == null
-                            || form.get("minutes").isBlank()
-                            ? null : Integer.parseInt(
-                                    form.get("minutes")),
+                    java.sql.Timestamp.valueOf(startsAt),
+                    Boundary.idOrNull(form.get("minutes"),
+                            "minutes") == null
+                            ? null
+                            : Math.toIntExact(Boundary.id(
+                                    form.get("minutes"), "minutes")),
                     form.get("notes"));
         } catch (SQLException e) {
             throw new ErrsException.Invariant(
@@ -326,15 +322,16 @@ public class EmployeesService {
      */
     public void updateAppointment(long appointmentId,
                                   Map<String, String> form) {
-        Long customerId = form.get("customerId") == null
-                || form.get("customerId").isBlank()
-                ? null : Long.parseLong(form.get("customerId"));
+        Long customerId = Boundary.idOrNull(form.get("customerId"),
+                "customerId");
         if (customerId == null) {
             throw new ErrsException.Validation("customer required");
         }
         if (form.get("startsAt") == null || form.get("startsAt").isBlank()) {
             throw new ErrsException.Validation("start date required");
         }
+        java.time.LocalDateTime startsAt = Boundary.dateTime(
+                form.get("startsAt"), "startsAt");
         try (Connection conn = ds.getConnection()) {
             Long existing = EngineDb.querySingle(conn,
                     "SELECT COUNT(*) FROM appointments"
@@ -353,18 +350,15 @@ public class EmployeesService {
                     + " starts_at = ?, expected_minutes = ?,"
                     + " notes = ? WHERE appointment_id = ? AND shop_id = ?",
                     customerId,
-                    form.get("assetId") == null
-                            || form.get("assetId").isBlank()
-                            ? null : Long.parseLong(form.get("assetId")),
-                    form.get("employeeId") == null
-                            || form.get("employeeId").isBlank()
-                            ? null : Long.parseLong(form.get("employeeId")),
-                    java.sql.Timestamp.valueOf(
-                            java.time.LocalDateTime.parse(
-                                    form.get("startsAt"))),
-                    form.get("minutes") == null
-                            || form.get("minutes").isBlank()
-                            ? null : Integer.parseInt(form.get("minutes")),
+                    Boundary.idOrNull(form.get("assetId"), "assetId"),
+                    Boundary.idOrNull(form.get("employeeId"),
+                            "employeeId"),
+                    java.sql.Timestamp.valueOf(startsAt),
+                    Boundary.idOrNull(form.get("minutes"),
+                            "minutes") == null
+                            ? null
+                            : Math.toIntExact(Boundary.id(
+                                    form.get("minutes"), "minutes")),
                     form.get("notes"), appointmentId,
                     engines.engine().config().shopId());
         } catch (SQLException e) {

@@ -1,6 +1,5 @@
 package net.errs.internal.estimate;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import net.errs.engine.EngineHolder;
@@ -10,6 +9,7 @@ import net.errs.common.nav.NavMenuContributor;
 import net.errs.engine.ErrsException;
 import net.errs.engine.estimate.EstimateService;
 import net.errs.internal.customer.CustomerService;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -76,7 +76,8 @@ public class EstimatePageController implements NavMenuContributor {
         // legacy frmQESelectVehicle: the QE wizard carries the
         // customer's vehicles once a customer is chosen
         if (customerId != null && !customerId.isBlank()) {
-            var customer = customers.get(Long.parseLong(customerId.trim()));
+            var customer = customers.get(
+                    Boundary.id(customerId, "customerId"));
             model.addAttribute("customerId", customer.id());
             model.addAttribute("customerName", customer.company().isBlank()
                     ? (customer.first() + " " + customer.last()).trim() : customer.company());
@@ -92,13 +93,10 @@ public class EstimatePageController implements NavMenuContributor {
         String number = form.get("estimateNumber");
         long id = est.createEstimate(
                 number == null || number.isBlank() ? view.nextEstimateNumber() : number.trim(),
-                Long.parseLong(form.get("customerId")),
-                form.get("assetId") == null || form.get("assetId").isBlank()
-                        ? null : Long.parseLong(form.get("assetId")),
+                Boundary.id(form.get("customerId"), "customerId"),
+                Boundary.idOrNull(form.get("assetId"), "assetId"),
                 form.get("problem"),
-                form.get("validUntil") == null
-                        || form.get("validUntil").isBlank()
-                        ? null : LocalDate.parse(form.get("validUntil")));
+                Boundary.date(form.get("validUntil"), "validUntil"));
         return "redirect:/estimates/" + id;
     }
 
@@ -198,6 +196,6 @@ public class EstimatePageController implements NavMenuContributor {
     }
 
     private static Long blankId(String s) {
-        return s == null || s.isBlank() ? null : Long.parseLong(s.trim());
+        return Boundary.idOrNull(s, "id");
     }
 }

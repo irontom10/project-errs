@@ -5,6 +5,7 @@ import java.util.Map;
 import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -93,10 +94,8 @@ public class ReportPageController implements NavMenuContributor {
         Map<String, Object> filterMap = ReportService.reportFilters(filters);
         
         ReportService.ReportParams params = new ReportService.ReportParams(
-                from != null && !from.isBlank() 
-                        ? java.time.LocalDate.parse(from) : null,
-                to != null && !to.isBlank() 
-                        ? java.time.LocalDate.parse(to) : null,
+                Boundary.date(from, "from"),
+                Boundary.date(to, "to"),
                 filterMap,
                 page,
                 ReportService.interactiveSize(size),
@@ -142,10 +141,8 @@ public class ReportPageController implements NavMenuContributor {
         Map<String, Object> filterMap = ReportService.reportFilters(filters);
         
         ReportService.ReportParams params = new ReportService.ReportParams(
-                from != null && !from.isBlank() 
-                        ? java.time.LocalDate.parse(from) : null,
-                to != null && !to.isBlank() 
-                        ? java.time.LocalDate.parse(to) : null,
+                Boundary.date(from, "from"),
+                Boundary.date(to, "to"),
                 filterMap,
                 0,
                 ReportService.MAX_EXPORT_ROWS,

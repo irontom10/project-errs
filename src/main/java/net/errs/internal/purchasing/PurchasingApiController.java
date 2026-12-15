@@ -110,7 +110,8 @@ public class PurchasingApiController {
         Long lineId = b.get("lineId") == null ? null
                 : toId(b.get("lineId"), "lineId");
         BigDecimal qty = b.get("quantity") == null ? null
-                : new BigDecimal(String.valueOf(b.get("quantity")));
+                : net.errs.internal.util.Boundary.money(
+                        b.get("quantity"), "quantity");
         return purchasing.receive(id, lineId, qty);
     }
 

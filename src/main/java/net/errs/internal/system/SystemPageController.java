@@ -7,6 +7,7 @@ import net.errs.common.nav.NavItem;
 import net.errs.common.nav.NavMenu;
 import net.errs.common.nav.NavMenuContributor;
 import net.errs.common.security.UserPermissions;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -154,8 +155,8 @@ public class SystemPageController implements NavMenuContributor {
     @PostMapping("/system/users")
     public String createUser(@RequestParam Map<String, String> form) {
         system.createUser(form.get("username"), form.get("password"),
-                form.get("employeeId") == null || form.get("employeeId").isBlank()
-                        ? null : Long.parseLong(form.get("employeeId")));
+                Boundary.idOrNull(form.get("employeeId"),
+                        "employeeId"));
         return "redirect:/system/users";
     }
 
@@ -164,8 +165,8 @@ public class SystemPageController implements NavMenuContributor {
                              @RequestParam Map<String, String> form) {
         system.updateUser(id,
                 Boolean.parseBoolean(form.get("active")),
-                form.get("employeeId") == null || form.get("employeeId").isBlank()
-                        ? null : Long.parseLong(form.get("employeeId")));
+                Boundary.idOrNull(form.get("employeeId"),
+                        "employeeId"));
         return "redirect:/system/users";
     }
 

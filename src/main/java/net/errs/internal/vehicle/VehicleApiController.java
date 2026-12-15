@@ -1,6 +1,7 @@
 package net.errs.internal.vehicle;
 
 import java.util.Map;
+import net.errs.internal.util.Boundary;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -61,7 +62,8 @@ public class VehicleApiController {
     @PostMapping("/{id}/links")
     public ResponseEntity<Map<String, Object>> addLink(
             @PathVariable long id, @RequestBody Map<String, String> body) {
-        long customerId = Long.parseLong(body.get("customerId"));
+        long customerId = Boundary.id(body.get("customerId"),
+                "customerId");
         long linkId = vehicles.addLink(id, customerId,
                 body.getOrDefault("kind", "owner"),
                 body.get("from"), body.get("until"));

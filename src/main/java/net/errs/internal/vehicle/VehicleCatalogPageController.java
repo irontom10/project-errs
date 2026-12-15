@@ -4,6 +4,7 @@ import java.util.Map;
 import net.errs.common.nav.NavRegistry;
 import net.errs.common.web.HomeController;
 import net.errs.common.web.ShopContext;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -75,9 +76,7 @@ public class VehicleCatalogPageController {
 
     @PostMapping("/system/vehicle-catalog/models")
     public String addModel(@RequestParam Map<String, String> form) {
-        Long makeId = form.get("makeId") == null
-                || form.get("makeId").isBlank()
-                ? null : Long.valueOf(form.get("makeId"));
+        Long makeId = Boundary.idOrNull(form.get("makeId"), "makeId");
         catalog.addModel(makeId, form.get("name"));
         return "redirect:/system/vehicle-catalog";
     }

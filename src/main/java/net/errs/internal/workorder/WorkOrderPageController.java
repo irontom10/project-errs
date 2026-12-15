@@ -10,6 +10,7 @@ import net.errs.common.nav.NavMenuContributor;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import net.errs.internal.customer.CustomerService;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -128,7 +129,8 @@ public class WorkOrderPageController implements NavMenuContributor {
         model.addAttribute("makes", view.assetMakes());
         model.addAttribute("models", view.assetModels());
         if (customerId != null && !customerId.isBlank()) {
-            var customer = customers.get(Long.parseLong(customerId.trim()));
+            var customer = customers.get(
+                    Boundary.id(customerId, "customerId"));
             model.addAttribute("customerId", customer.id());
             model.addAttribute("customerName", customer.company().isBlank()
                     ? (customer.first() + " " + customer.last()).trim() : customer.company());
@@ -143,12 +145,10 @@ public class WorkOrderPageController implements NavMenuContributor {
     @PostMapping("/workorders")
     public String create(@RequestParam Map<String, String> form,
                          Model model) {
-        Long assetId = form.get("assetId") == null
-                || form.get("assetId").isBlank()
-                ? null : Long.parseLong(form.get("assetId"));
-        Long odometerIn = form.get("odometerIn") == null
-                || form.get("odometerIn").isBlank()
-                ? null : Long.parseLong(form.get("odometerIn"));
+        Long assetId = Boundary.idOrNull(form.get("assetId"),
+                "assetId");
+        Long odometerIn = Boundary.idOrNull(form.get("odometerIn"),
+                "odometerIn");
         // legacy Check Mileage prompt (vm/shots/mileprompt.png): an
         // entered odometer below the asset's previous reading asks
         // for confirmation before the WO is created.
@@ -178,13 +178,12 @@ public class WorkOrderPageController implements NavMenuContributor {
             throw new ErrsException.Validation("Counter sale number must contain OC");
         long id = engines.engine().workOrders().createWo(
                 number,
-                Long.parseLong(form.get("customerId")),
+                Boundary.id(form.get("customerId"), "customerId"),
                 assetId,
-                form.get("employeeId") == null
-                        || form.get("employeeId").isBlank()
-                        ? null : Long.parseLong(form.get("employeeId")),
-                form.get("taxRate") == null || form.get("taxRate").isBlank()
-                        ? null : new BigDecimal(form.get("taxRate")),
+                Boundary.idOrNull(form.get("employeeId"),
+                        "employeeId"),
+                Boundary.moneyOrNull(form.get("taxRate"),
+                        "taxRate"),
                 Boolean.parseBoolean(form.get("taxExempt")),
                 form.get("complaint"), null, odometerIn);
         return "redirect:/workorders/" + id;
@@ -232,7 +231,7 @@ public class WorkOrderPageController implements NavMenuContributor {
     public String punch(@PathVariable long id,
                         @RequestParam Map<String, String> form) {
         employees.punch(
-                Long.parseLong(form.get("employeeId").trim()),
+                Boundary.id(form.get("employeeId"), "employeeId"),
                 form.getOrDefault("kind", "in"), id);
         return "redirect:/workorders/" + id;
     }
@@ -329,9 +328,10 @@ public class WorkOrderPageController implements NavMenuContributor {
     public String addSublet(@PathVariable long id,
                             @RequestParam Map<String, String> form) {
         engines.engine().workOrders().addSublet(id,
-                blankId(form.get("vendorId")), form.get("description"),
-                new BigDecimal(form.get("salePrice")),
-                new BigDecimal(form.get("cost")),
+                Boundary.idOrNull(form.get("vendorId"), "vendorId"),
+                form.get("description"),
+                Boundary.money(form.get("salePrice"), "salePrice"),
+                Boundary.money(form.get("cost"), "cost"),
                 Boolean.parseBoolean(form.get("taxable")));
         return "redirect:/workorders/" + id;
     }
@@ -340,7 +340,8 @@ public class WorkOrderPageController implements NavMenuContributor {
     public String addCharge(@PathVariable long id,
                             @RequestParam Map<String, String> form) {
         engines.engine().workOrders().addCharge(id, form.get("kind"),
-                form.get("description"), new BigDecimal(form.get("amount")),
+                form.get("description"),
+                Boundary.money(form.get("amount"), "amount"),
                 Boolean.parseBoolean(form.get("taxable")));
         return "redirect:/workorders/" + id;
     }
@@ -399,16 +400,21 @@ public class WorkOrderPageController implements NavMenuContributor {
                     "check/reference number required");
         }
         java.time.LocalDateTime receivedAt =
-                java.time.LocalDateTime.now();
-        String d = form.get("paymentDate");
-        if (d != null && !d.isBlank()) {
-            receivedAt = java.time.LocalDate.parse(d.trim())
-                    .atStartOfDay();
+                Boundary.dateTime(form.get("paymentDate"),
+                        "paymentDate");
+        if (receivedAt == null) {
+            receivedAt = java.time.LocalDateTime.now();
         }
         long customerId = ((Number) view.detail(id)
                 .get("customerId")).longValue();
-        BigDecimal amount = new BigDecimal(
-                form.get("payment1").replaceAll("[\\$,]", ""));
+        String payment1 = Boundary.text(form.get("payment1"));
+        if (payment1 == null) {
+            throw new ErrsException.Validation(
+                    "payment amount required");
+        }
+        // legacy frmPayments input may carry "$1,234.56" decorations
+        BigDecimal amount = Boundary.money(
+                payment1.replaceAll("[\\$,]", ""), "payment1");
         engines.engine().ar().postPayment(customerId,
                 amount,
                 form.getOrDefault("payment1Method", "Check"),
@@ -504,6 +510,6 @@ public class WorkOrderPageController implements NavMenuContributor {
     }
 
     private static Long blankId(String s) {
-        return s == null || s.isBlank() ? null : Long.parseLong(s.trim());
+        return Boundary.idOrNull(s, "id");
     }
 }

@@ -1,6 +1,7 @@
 package net.errs.internal.system;
 
 import java.util.Map;
+import net.errs.internal.util.Boundary;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,8 +40,7 @@ public class SystemApiController {
     @PostMapping("/users")
     public Map<String, Object> createUser(@RequestBody Map<String, String> b) {
         long id = system.createUser(b.get("username"), b.get("password"),
-                b.get("employeeId") == null ? null
-                        : Long.valueOf(b.get("employeeId")));
+                Boundary.idOrNull(b.get("employeeId"), "employeeId"));
         return Map.of("userId", id);
     }
 
@@ -49,8 +49,7 @@ public class SystemApiController {
                                           @RequestBody Map<String, String> b) {
         system.updateUser(id,
                 Boolean.parseBoolean(b.get("active")),
-                b.get("employeeId") == null ? null
-                        : Long.valueOf(b.get("employeeId")));
+                Boundary.idOrNull(b.get("employeeId"), "employeeId"));
         return Map.of("updated", id);
     }
 

@@ -658,10 +658,10 @@ public class PurchasingService {
                 + " line_number, part_id, description, quantity_ordered,"
                 + " unit_cost) VALUES (?, ?, ?, ?, ?, ?)",
                 poId, lineNo,
-                f.get("partId") == null ? null : Long.parseLong(
-                        f.get("partId")),
-                f.get("description"), new BigDecimal(f.get("quantity")),
-                new BigDecimal(f.get("unitCost")));
+                parseIdOrNull(f.get("partId"), "partId"),
+                f.get("description"),
+                decimal(f.get("quantity"), "quantity"),
+                decimal(f.get("unitCost"), "unitCost"));
     }
 
     private Long resolvePart(String partNumber) {

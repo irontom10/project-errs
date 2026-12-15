@@ -177,6 +177,6 @@ public class PurchasingPageController {
     }
 
     private static Long blankId(String s) {
-        return isBlank(s) ? null : Long.parseLong(s.trim());
+        return net.errs.internal.util.Boundary.idOrNull(s, "id");
     }
 }

@@ -3,6 +3,7 @@ package net.errs.internal.estimate;
 import java.util.Map;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.estimate.EstimateService;
+import net.errs.internal.util.Boundary;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,12 +42,10 @@ public class EstimateApiController {
         long id = engines.engine().estimates().createEstimate(
                 b.getOrDefault("estimateNumber",
                         view.nextEstimateNumber()),
-                Long.parseLong(b.get("customerId")),
-                b.get("assetId") == null ? null
-                        : Long.valueOf(b.get("assetId")),
+                Boundary.id(b.get("customerId"), "customerId"),
+                Boundary.idOrNull(b.get("assetId"), "assetId"),
                 b.get("problem"),
-                b.get("validUntil") == null ? null
-                        : java.time.LocalDate.parse(b.get("validUntil")));
+                Boundary.date(b.get("validUntil"), "validUntil"));
         return Map.of("estimateId", id);
     }
 
@@ -55,13 +54,12 @@ public class EstimateApiController {
                                        @RequestBody Map<String, String> b) {
         long line = engines.engine().estimates().addLine(id,
                 new EstimateService.Line(b.get("kind"),
-                        b.get("partId") == null ? null
-                                : Long.valueOf(b.get("partId")),
-                        b.get("laborCodeId") == null ? null
-                                : Long.valueOf(b.get("laborCodeId")),
+                        Boundary.idOrNull(b.get("partId"), "partId"),
+                        Boundary.idOrNull(b.get("laborCodeId"),
+                                "laborCodeId"),
                         b.get("description"),
-                        new java.math.BigDecimal(b.get("quantity")),
-                        new java.math.BigDecimal(b.get("unitPrice")),
+                        Boundary.money(b.get("quantity"), "quantity"),
+                        Boundary.money(b.get("unitPrice"), "unitPrice"),
                         Boolean.parseBoolean(b.get("taxable"))));
         return Map.of("lineId", line);
     }
@@ -71,10 +69,8 @@ public class EstimateApiController {
                                        @RequestBody Map<String, String> b) {
         long woId = engines.engine().estimates().convertToWo(id,
                 b.getOrDefault("woNumber", "ESTCONV-" + id),
-                b.get("employeeId") == null ? null
-                        : Long.valueOf(b.get("employeeId")),
-                b.get("taxRate") == null ? null
-                        : new java.math.BigDecimal(b.get("taxRate")));
+                Boundary.idOrNull(b.get("employeeId"), "employeeId"),
+                Boundary.moneyOrNull(b.get("taxRate"), "taxRate"));
         return Map.of("workOrderId", woId);
     }
 }
