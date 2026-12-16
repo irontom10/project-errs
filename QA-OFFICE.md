@@ -625,3 +625,69 @@ Full suite **463/463**.
 Route inventory (all controllers) vs probed surfaces; 30-check
 read battery + 17-check write battery live; 2 portable tests;
 suite 463/463.
+
+## Round QA-7 — customer detail write paths
+
+The customer LIST was covered in QA-2; the detail page and its
+contacts/addresses write paths were not. Ground truth: 908
+addresses, 336 contacts, 13 customer-pricing rows, 409 assets,
+210 ownership links. Widths confirmed identical on both profiles
+(migration 006 + portable-v1: company 200, names 100, taxRef 100,
+type 40, source 64; contact name 200, role 100, email 254, phone
+40; address recipient/lines 200, city/region 100, postal 20,
+country char(2)).
+
+### Defect hunt (live 8095)
+
+Ten probes — seven defect paths all returned 500 where 400 was
+owed, three baselines worked:
+
+- F7-family: contact/address on a nonexistent path customerId ->
+  FK violation -> Invariant 500 (fk_customer_contacts_customer /
+  fk_customer_addresses_customer confirmed in schema).
+- F9: garbage customerSince -> uncaught IllegalArgumentException
+  from Date.valueOf -> 500.
+- F4-family: 300-char company (max 200), 250-char contact name
+  (max 200), 300-char address line1 (max 200), 3-char country
+  (char(2)) -> raw truncation/conversion errors -> 500. This is
+  the width-cap sweep QA-3 flagged for the customer forms —
+  delivered here.
+
+### Fix (F10)
+
+CustomerService edge validation, all three classes in one pass:
+
+- requireRef existence check on addContact/addAddress (parent
+  customerId) -> Validation 400 "customer not found".
+- date() through Boundary.date -> labelled 400 on garbage.
+- cap() at every schema width on create/update/addContact/
+  addAddress -> 400 "<field> too long (max N characters)"; null
+  passes through (blank() already normalizes). Exactly-at-width
+  stays accepted (QA-3 contract).
+
+Read paths untouched: parent-scoped deletes (404 on mismatch) and
+NotFound on get/softDelete were already correct.
+
+Red: EngineCustomerTest.detailWritePathsRejectGarbageAtTheEdge
+(8 assertions; Invariant/IllegalArgument where Validation
+expected). Green 8/8. Live re-verified 12/12 on dev instance
+(7 defect paths -> 400, 3 baselines -> 302, reads -> 200).
+
+Full suite **464/464**.
+
+## OPEN (report-only, QA-7)
+
+- Customer pricing pages (customer_pricing/customer_contract_prices/
+  pricing_matrix_tiers) live under the parts/pricing module —
+  unprobed as a cluster.
+- Vehicles module proper (list/detail/links/transfer) still
+  untouched beyond the EngineCustomerTest lifecycle coverage.
+- FK-existence sweep remainder: parts/labor/sublets/charges/
+  invoices/payments line paths.
+- Bill detail pages, adjustments, categories/codes — remaining
+  untouched clusters.
+
+## COVERAGE (QA-7)
+
+Service read + schema-width audit (both profiles); 12-check live
+battery; 8-assertion edge test; suite 464/464.
