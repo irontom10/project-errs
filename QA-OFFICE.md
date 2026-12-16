@@ -540,3 +540,88 @@ Full suite **460/460**.
 
 107 families x 2 surfaces x 2 profiles (428 renders) + 9 SQL ground
 truths + fresh-install batteries x2 + suite 460/460.
+
+## Round QA-6 — employees + appointments (untouched modules)
+
+Route inventory against every probed surface showed two entirely
+unprobed functional modules: employees (list/new/detail/edit/punch)
+and appointments (list/edit/cancel). Ground truth: 270 employees
+(257 active / 13 inactive), 13 appointments in shop 363 (all
+cancelled), 349 total.
+
+### Read battery (dev/MySQL, live 8095)
+
+30/30 status-clean + content proofs: employee grid counts exact
+against SQL (inactive 13, all 270, page 1 = 50), appointment
+employee-filter membership (Appt Test rows only), apDate-filter
+membership (2026-12-15 rows only), q=APPT customer membership,
+sort monotonic (asc -> "Appt Test", desc -> "W Two"), detail pages
+render, missing ids -> 400, hostile inputs clean, no PK leakage.
+`listAppointments` (API list) confirmed caller-less — dead code,
+left as-is.
+
+### Write battery (fixtures, QA6- tagged)
+
+Punch in/out cycle + no-open-punch 400 + notes edit (visible on
+detail); appointment create/update/cancel/double-cancel (no-op
+success)/update-cancelled (400 "unknown or non-scheduled").
+Full-form semantics noted: an update POST omitting employeeId/notes
+clears them (the edit form always submits them — UI path safe).
+
+### F8 (FIXED): appointment grid filters bound raw against typed slots
+
+`appointmentPage` bound the raw String employeeId/apDate against
+the BIGINT/DATE slots. MySQL coerced garbage silently (empty
+result); H2 threw a conversion error (Invariant 500) — one input,
+two profiles, two behaviors. The numeric binding itself was proven
+fine on H2 (valid filters pass — binding hypothesis disproven by
+the portable test).
+
+Fix: Boundary.id/Boundary.date validation at the edge + typed
+binding (Long for the id slot, java.sql.Date for the date slot);
+garbage -> 400 on both profiles.
+
+### F9 (FIXED): employee date fields + FK references -> 500
+
+saveEmployee passed hireDate/terminationDate raw into SQL — garbage
+fell through to MySQL 1292 / H2 conversion errors as Invariant 500.
+Now validated + normalized to YYYY-MM-DD (400).
+
+F7-family (same convention as QA-5/F7, requireRef existence checks):
+punch (employee + work-order refs), createAppointment
+(customer/employee/asset), updateAppointment (customer/employee/
+asset) — nonexistent refs were raw FK violations (500), now
+Validation 400. Existence-only; soft-deleted refs keep behavior.
+
+Red: EngineEmployeesTest.invalidEdgeInputsRejectedWith400 (hire
+date 500) + PortableEmployeesAppointmentsTest.
+appointmentFilterGarbageIsRejectedWith400 (employeeId=abc 500 on
+H2). Green 10/10 (incl. both existing grid classes). Live re-
+verified 9/9 on dev instance (garbage filters/date/refs -> 400;
+valid create + filters still 200).
+
+Full suite **463/463**.
+
+## OPEN (report-only, QA-6)
+
+- updateAppointment full-form semantics: a partial update POST
+  clears omitted refs/notes (UI submits all fields — contract
+  note, not fixed).
+- cancelAppointment has no status guard: cancelling a completed
+  appointment overwrites its status (product decision).
+- updatePunchNotes with another employee's entryId is a silent
+  no-op (employee-scoped UPDATE, 0 rows, success).
+- listAppointments dead code (no callers) — same queue as
+  dateRangeClause.
+- Remaining FK-existence sweep: parts/labor/sublets/charges/
+  invoices/payments line paths still unprobed (employees +
+  appointments done this round).
+- Customer detail depth (addresses/contacts/pricing/vehicles),
+  vehicles module, bill detail pages, adjustments, categories/
+  codes — next untouched clusters from the route inventory.
+
+## COVERAGE (QA-6)
+
+Route inventory (all controllers) vs probed surfaces; 30-check
+read battery + 17-check write battery live; 2 portable tests;
+suite 463/463.
