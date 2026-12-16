@@ -56,6 +56,17 @@ public final class EstimateService {
                 throw new ErrsException.Duplicate(
                         "estimate number already exists: " + estimateNumber);
             }
+            // QA-5/F7: references validated at the edge — a
+            // well-formed but nonexistent customer/asset used to
+            // fall through to the FK violation and surface as an
+            // Invariant 500. Existence only (soft-deleted rows keep
+            // today's behavior; no other callers of createEstimate).
+            requireRef(conn, "customers", "customer_id",
+                    customerId, "customer");
+            if (assetId != null) {
+                requireRef(conn, "assets", "asset_id",
+                        assetId, "asset");
+            }
             try {
                 return EngineDb.insertReturnKey(conn,
                         "INSERT INTO estimates (estimate_number, shop_id,"
@@ -77,6 +88,20 @@ public final class EstimateService {
                         "estimate insert failed", e);
             }
         });
+    }
+
+    /** QA-5/F7: edge-validate an FK reference before INSERT — a
+     *  well-formed but nonexistent reference used to surface as an
+     *  Invariant 500 from the raw constraint violation. Existence
+     *  only; mirrors the per-service requireExists convention. */
+    private static void requireRef(java.sql.Connection conn, String table,
+            String pk, long id, String label) throws java.sql.SQLException {
+        Long n = EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM " + table + " WHERE " + pk + " = ?",
+                rs -> rs.getLong(1), id);
+        if (n == null || n == 0) {
+            throw new ErrsException.Validation(label + " not found");
+        }
     }
 
     public long addLine(long estimateId, Line line) {

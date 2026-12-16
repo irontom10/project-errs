@@ -43,7 +43,16 @@ public class SetupController {
             return "redirect:/login";
         }
         model.addAttribute("employees", system.employees());
-        model.addAttribute("tokenRequired", !environment.matchesProfiles("dev"));
+        // QA-5/F6: the setup token is an operator lock, not a gate
+        // that can brick a default install — the portable profile is
+        // the DEFAULT and ships no token anywhere (no default, no
+        // docs, no launch script), so a blank expected token used to
+        // 403 every fresh install's setup POST. Enforce only when
+        // configured; warn visibly when it is not.
+        String setupToken = environment.getProperty("errs.setup-token", "");
+        boolean dev = environment.matchesProfiles("dev");
+        model.addAttribute("tokenRequired", !dev && !setupToken.isBlank());
+        model.addAttribute("tokenUnsetWarning", !dev && setupToken.isBlank());
         if (experiment) {
             // Disposable in-memory shop: prefill the form so a tester can
             // click through. Never exposed outside experiment mode.
@@ -65,7 +74,10 @@ public class SetupController {
         if (!environment.matchesProfiles("dev")) {
             String expected = environment.getProperty("errs.setup-token", "");
             String supplied = form.getOrDefault("setupToken", "");
-            if (expected.isBlank() || !java.security.MessageDigest.isEqual(
+            // QA-5/F6: blank expected token = lock not configured =
+            // setup allowed; a configured token is enforced exactly
+            // as before (constant-time compare).
+            if (!expected.isBlank() && !java.security.MessageDigest.isEqual(
                     expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),
                     supplied.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
                 throw new org.springframework.web.server.ResponseStatusException(
