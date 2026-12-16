@@ -124,6 +124,24 @@ class EngineInventoryTest {
     }
 
     @Test
+    void missingPartOnAdjustmentRejectedAtTheEdge() throws Exception {
+        // QA-8 FK-existence sweep confirmation: the adjustment edge
+        // validates the part ref ("unknown or non-stock part id")
+        // before the engine INSERT — a nonexistent partId is
+        // Validation 400, never the raw FK 500 (fk_inv_move_part).
+        MockMvc mvc = api();
+        mvc.perform(post("/api/v1/inventory/adjustments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "partId", 999999999L, "delta", "1",
+                                "reason", "fk sweep"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Validation"));
+        Assertions.assertEquals(0, movementCount(999999999L),
+                "rejected adjustment must leave no movement row");
+    }
+
+    @Test
     void zeroDeltaIs400() throws Exception {
         MockMvc mvc = api();
         mvc.perform(post("/api/v1/inventory/adjustments")

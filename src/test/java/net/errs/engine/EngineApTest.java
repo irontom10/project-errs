@@ -450,4 +450,43 @@ class EngineApTest {
         mvc.perform(get("/ap/payments/new?vendorId=" + vendor))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void missingBillReferencesRejectedAtTheEdge() throws Exception {
+        // QA-8 FK-existence sweep confirmation: the AP bill/payment
+        // edges already validated their refs (requireVendor/requirePo/
+        // requirePart in ApModuleService — the only callers of
+        // ApService.postBill/payBills) — nonexistent refs must be
+        // Validation 400, never the raw FK 500 shape.
+        long vendor = newVendor();
+        long billId = createBill(vendor,
+                List.of(line("svc", "1", "10.00")));
+
+        // bill line with a nonexistent part ref
+        assertThrows(ErrsException.Validation.class,
+                () -> ap.createBill(vendor, "INV-FKP", LocalDate.now(),
+                        null, null,
+                        List.of(new ApModuleService.BillLineInput(
+                                999999999L, "fk part",
+                                new BigDecimal("1"),
+                                new BigDecimal("10.00")))));
+
+        // bill against a nonexistent purchase order
+        assertThrows(ErrsException.Validation.class,
+                () -> ap.createBill(vendor, "INV-FKPO", LocalDate.now(),
+                        null, 999999999L,
+                        List.of(new ApModuleService.BillLineInput(
+                                null, "svc", new BigDecimal("1"),
+                                new BigDecimal("10.00")))));
+
+        // payment against a nonexistent vendor (allocations valid —
+        // requireVendor fires first)
+        assertThrows(ErrsException.Validation.class,
+                () -> ap.pay(new ApModuleService.PaymentInput(
+                        999999999L, new BigDecimal("10.00"), "CHECK",
+                        java.time.LocalDateTime.now(),
+                        "VPAY-FK-" + System.nanoTime(),
+                        List.of(new ApModuleService.AllocationInput(
+                                billId, new BigDecimal("10.00"))))));
+    }
 }

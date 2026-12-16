@@ -137,6 +137,34 @@ class EngineLaborTest {
     }
 
     @Test
+    void laborPriceMissingRefsRejectedAtTheEdge() throws Exception {
+        // QA-8 FK-existence sweep confirmation: putPrice validates the
+        // labor code (requireCode) and resolves the price level code
+        // at the edge — nonexistent refs are Validation 400, never a
+        // raw FK 500 (fk_labor_price_code / fk_labor_price_level).
+        MockMvc mvc = api();
+        long codeId = labor.createCode(new LaborService.CodeRequest(
+                "LCP-FK-" + random8(), "fk sweep", null, null, false,
+                true, null));
+        // nonexistent labor code
+        mvc.perform(post("/api/v1/labor/prices")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "laborCodeId", "999999999",
+                                "levelCode", "A",
+                                "hourlyRate", "85.00"))))
+                .andExpect(status().isBadRequest());
+        // existing code, nonexistent price level
+        mvc.perform(post("/api/v1/labor/prices")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "laborCodeId", String.valueOf(codeId),
+                                "levelCode", "FK-NOPE",
+                                "hourlyRate", "85.00"))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void employeeOverviewIsReadOnly() throws Exception {
         long employeeId;
         try (Connection c = ds.getConnection()) {
