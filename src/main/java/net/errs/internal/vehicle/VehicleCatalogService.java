@@ -222,31 +222,32 @@ public class VehicleCatalogService {
     }
 
     public long addMake(String name) {
-        String n = require(name, "make name required");
+        String n = require(name, 255, "make name");
         return insert("vehicle_makes", "INSERT INTO vehicle_makes"
                 + " (shop_id, name) VALUES (?, ?)", shopId, n);
     }
 
     public long addModel(Long makeId, String name) {
-        String n = require(name, "model name required");
+        String n = require(name, 255, "model name");
         return insert("vehicle_models",
                 "INSERT INTO vehicle_models (shop_id, make_id, name)"
                 + " VALUES (?, ?, ?)", shopId, makeId, n);
     }
 
     public long addEngine(String description) {
-        String d = require(description, "engine description required");
+        String d = require(description, 50, "engine description");
         return insert("vehicle_engines",
                 "INSERT INTO vehicle_engines (shop_id, description)"
                 + " VALUES (?, ?)", shopId, d);
     }
 
     public long addTransmission(String code, String description) {
-        String c = require(code, "transmission code required");
+        String c = require(code, 64, "transmission code");
         return insert("vehicle_transmissions",
                 "INSERT INTO vehicle_transmissions (shop_id, trans_code,"
                 + " description) VALUES (?, ?, ?)",
-                shopId, c, trim(description));
+                shopId, c,
+                optional(description, 50, "transmission description"));
     }
 
     public void deleteMake(long id) {
@@ -322,10 +323,30 @@ public class VehicleCatalogService {
         }
     }
 
-    private static String require(String s, String message) {
+    /** Required text within the column width. The cap keeps
+     *  overlong input a 400-class Validation at the edge instead of
+     *  a strict-mode database truncation surfacing as 500 (QA-3 —
+     *  engine description is varchar(50), so realistic descriptions
+     *  overflowed). Max mirrors the target column; portable-v1.sql
+     *  and MySQL agree on every width. */
+    private static String require(String s, int max, String field) {
         String t = trim(s);
         if (t.isEmpty()) {
-            throw new ErrsException.Validation(message);
+            throw new ErrsException.Validation(field + " required");
+        }
+        if (t.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+        return t;
+    }
+
+    /** Optional text within the column width (same QA-3 cap). */
+    private static String optional(String s, int max, String field) {
+        String t = trim(s);
+        if (t.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
         }
         return t;
     }

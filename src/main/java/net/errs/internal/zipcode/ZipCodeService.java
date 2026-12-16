@@ -144,11 +144,21 @@ public class ZipCodeService {
         if (z.isEmpty()) {
             throw new ErrsException.Validation("zip code required");
         }
+        // QA-3: column-width caps keep overlong input a 400 at the
+        // edge instead of a strict-mode truncation 500; widths match
+        // portable-v1.sql and MySQL.
+        if (z.length() > 20) {
+            throw new ErrsException.Validation(
+                    "zip code too long (max 20 characters)");
+        }
+        String c = cap(city, 64, "city");
+        String st = cap(state, 8, "state");
+        String sn = cap(stateName, 64, "state name");
         try {
             return db.inTx(conn -> EngineDb.insertReturnKey(conn,
                     "INSERT INTO zip_codes (shop_id, zip_code, city, state,"
                     + " state_name) VALUES (?, ?, ?, ?, ?)",
-                    shopId, z, trim(city), trim(state), trim(stateName)));
+                    shopId, z, c, st, sn));
         } catch (ErrsException e) {
             // EngineDb wraps SQL errors as Invariant("database failure: ...")
             if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
@@ -166,12 +176,15 @@ public class ZipCodeService {
     }
 
     public void update(long id, String city, String state, String stateName) {
+        String c = cap(city, 64, "city");
+        String st = cap(state, 8, "state");
+        String sn = cap(stateName, 64, "state name");
         db.inTx(conn -> {
             requireExists(conn, id);
             EngineDb.exec(conn,
                     "UPDATE zip_codes SET city = ?, state = ?, state_name = ?"
                     + " WHERE shop_id = ? AND zip_code_id = ?",
-                    trim(city), trim(state), trim(stateName), shopId, id);
+                    c, st, sn, shopId, id);
             return id;
         });
     }
@@ -208,5 +221,17 @@ public class ZipCodeService {
 
     private static String trim(String s) {
         return s == null ? "" : s.trim();
+    }
+
+    /** Text within the column width; overlong input is a 400 at the
+     *  edge instead of a strict-mode truncation 500 (QA-3). Widths
+     *  match portable-v1.sql and MySQL. */
+    private static String cap(String s, int max, String field) {
+        String t = trim(s);
+        if (t.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+        return t;
     }
 }

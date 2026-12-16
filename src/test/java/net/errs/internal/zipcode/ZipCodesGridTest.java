@@ -1,11 +1,13 @@
 package net.errs.internal.zipcode;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Map;
+import net.errs.engine.ErrsException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -111,5 +113,40 @@ class ZipCodesGridTest {
             assertTrue(html.contains("errs-zip-autocomplete"),
                     url + " links the autofill script");
         }
+    }
+
+    @Test
+    void oversizedZipFieldsAreRejectedAtTheEdge() {
+        // QA-3: same edge contract as the catalog write paths —
+        // input longer than the column width (zip 20, city 64,
+        // state 8, state_name 64; portable-v1.sql == MySQL) must be
+        // a 400-class Validation instead of a strict-mode 500.
+        assertThrows(ErrsException.Validation.class,
+                () -> zips.create("X".repeat(21), "c", "s", "n"));
+        assertThrows(ErrsException.Validation.class,
+                () -> zips.create("12345", "X".repeat(65), "s", "n"));
+        assertThrows(ErrsException.Validation.class,
+                () -> zips.create("12345", "c", "X".repeat(9), "n"));
+        assertThrows(ErrsException.Validation.class,
+                () -> zips.create("12345", "c", "s", "X".repeat(65)));
+        // The update path gets the same guard; fixture cleans itself.
+        String zip = "9" + String.format("%09d",
+                System.nanoTime() % 1_000_000_000);
+        long id = zips.create(zip, "QA City", "QA", "QA State");
+        try {
+            assertThrows(ErrsException.Validation.class,
+                    () -> zips.update(id, "X".repeat(65), "QA",
+                            "QA State"));
+            assertThrows(ErrsException.Validation.class,
+                    () -> zips.update(id, "QA City", "X".repeat(9),
+                            "QA State"));
+        } finally {
+            zips.delete(id);
+        }
+        // Boundary: exactly the column widths are still accepted.
+        long ok = zips.create("8" + String.format("%09d",
+                        (System.nanoTime() + 1) % 1_000_000_000),
+                "C".repeat(64), "S".repeat(8), "N".repeat(64));
+        zips.delete(ok);
     }
 }
