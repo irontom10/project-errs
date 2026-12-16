@@ -35,8 +35,9 @@ class EnginePortableTest {
             table(db,"tblWOLabor","LaborID:LONG","WorkOrderID","Description","LaborRate:MONEY")
                 .addRow(45,"17950","Test",new BigDecimal("135.0000"));
             table(db,"tblParts","PartID","PartDescription").addRow("001","Filter");
-            table(db,"tblWOParts","WorkOrderPartID:LONG","WorkOrderID","PartID","Quantity:LONG","Price:MONEY")
-                .addRow(37,"17950","001",2,new BigDecimal("5.1234"));
+            var woparts = table(db,"tblWOParts","WorkOrderPartID:LONG","WorkOrderID","PartID","Quantity:LONG","Price:MONEY");
+            woparts.addRow(37,"17950","001",2,new BigDecimal("5.1234"));
+            woparts.addRow(38,"17950","001",0,new BigDecimal("1.00"));
             table(db,"tblEmployees","EmployeeId","Firstname").addRow("E5","Tech");
             var vendors = table(db,"tblVendors","VendorID","CompanyName","LookupCode");
             vendors.addRow("V1","Vendor","PARTS");
@@ -215,6 +216,24 @@ class EnginePortableTest {
             assertTrue(r.next());
             assertEquals("V2", r.getString(1));
             assertFalse(r.next());
+        }
+    }
+
+    /** ck_wo_part_quantity (MySQL dev schema): quantity <> 0. The
+     *  reference import skips zero-quantity rows — they stay in
+     *  source — and keeps negatives (returns). The skip must happen
+     *  before the line counter so retained rows keep contiguous line
+     *  numbers. The H2 portable schema carries no such constraint, so
+     *  only the skip behaviour pins the contract here. */
+    @Test void zeroQuantityWorkOrderPartIsSkipped() throws Exception {
+        load();
+        try (var c=connect(); var s=c.createStatement();
+             var r=s.executeQuery("SELECT COUNT(*), MIN(line_number),"
+                     + " MAX(line_number) FROM work_order_parts")) {
+            assertTrue(r.next());
+            assertEquals(1, r.getInt(1));
+            assertEquals(1, r.getInt(2));
+            assertEquals(1, r.getInt(3));
         }
     }
 }
