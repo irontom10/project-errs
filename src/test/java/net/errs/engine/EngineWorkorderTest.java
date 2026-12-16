@@ -126,6 +126,22 @@ class EngineWorkorderTest {
     }
 
     @Test
+    void missingReferencesOnCreateRejectedAtTheEdge() throws Exception {
+        // QA-5/F7: a well-formed but nonexistent customerId (or
+        // assetId) used to fall through to the FK violation and
+        // surface as Invariant 500 ("work order insert failed").
+        // The r2 sweep covered parse-level bad input; missing
+        // references are validated at the service edge now.
+        call("/api/v1/workorders", Map.of(
+                "customerId", "999999999",
+                "woNumber", "F7A-" + System.nanoTime()), 400);
+        call("/api/v1/workorders", Map.of(
+                "customerId", String.valueOf(newCustomer()),
+                "assetId", "999999999",
+                "woNumber", "F7B-" + System.nanoTime()), 400);
+    }
+
+    @Test
     void importedHistoricalWorkOrdersReadable() {
         assertTrue(view.openList("", 5).size() <= 5);
         assertTrue(view.closedList("", null, null, null, 5).size() <= 5);

@@ -94,6 +94,16 @@ class EngineEstimateTest {
     }
 
     @Test
+    void missingCustomerOnCreateRejectedAtTheEdge() throws Exception {
+        // QA-5/F7: same class as the work-order create gap — a
+        // nonexistent customerId fell through to the FK violation
+        // and surfaced as Invariant 500 ("estimate insert failed").
+        call("/api/v1/estimates", Map.of(
+                "customerId", "999999999",
+                "estimateNumber", "F7E-" + System.nanoTime()), 400);
+    }
+
+    @Test
     void importedHistoricalEstimatesReadable() {
         assertTrue(view.list("", 5).size() <= 5);
     }
