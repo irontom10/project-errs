@@ -134,23 +134,21 @@
               </table>
             </div>
             <input type="hidden" name="assetId" id="veh-hidden"/>
+            <!-- Round 7 item 3: the WO number is system-assigned
+                 (legacy numbering, e.g. #18397) — readonly here and
+                 defaulted server-side when absent. Technician /
+                 Tax rate / Tax exempt are off the new-WO form; the
+                 POST keeps the service defaults (technician
+                 unassigned, tax exempt false, tax rate 0 — the same
+                 values the history import lands: it maps neither tax
+                 column and a missing EmployeeID leaves the WO
+                 unassigned). They stay editable on the WO detail's
+                 Edit Current Workorder dialog. -->
             <div class="a2k-fieldrow">
             <label class="a2k-label">WO number</label>
             <input class="a2k-input" name="woNumber" maxlength="50" required
-                   th:value="${nextNumber}"/>
-            <label class="a2k-label">Technician</label>
-            <select class="a2k-select" name="employeeId">
-              <option value="">(unassigned)</option>
-              <option th:each="e : ${employees}" th:value="${e.id}"
-                      th:text="${e.name}"></option>
-            </select>
-            <label class="a2k-label">Tax rate</label>
-            <input class="a2k-input" name="taxRate" type="number" min="0" step="0.00000001" th:value="${defaultTaxRate}" placeholder="0.07"/>
-            <label class="a2k-label">Tax exempt</label>
-            <select class="a2k-select" name="taxExempt">
-              <option value="false" th:selected="${!defaultTaxExempt}">No</option>
-              <option value="true" th:selected="${defaultTaxExempt}">Yes</option>
-            </select>
+                   readonly th:value="${nextNumber}"
+                   title="System-assigned work order number"/>
             <label class="a2k-label">Complaint</label>
             <textarea class="a2k-textarea wide" name="complaint"></textarea>
             <span></span>

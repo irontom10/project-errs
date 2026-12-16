@@ -160,8 +160,6 @@ public class WorkOrderPageController implements NavMenuContributor {
         boolean counter = "counter".equals(params.get("ticket"));
         model.addAttribute("counter", counter);
         model.addAttribute("nextNumber", counter ? view.nextCounterNumber() : view.nextWoNumber());
-        model.addAttribute("defaultTaxRate", net.errs.internal.system.ShopPreferences
-                .taxFraction(view.companyPreferences()));
         model.addAttribute("customers", view.customerSearch(params, 50));
         for (String k : new String[]{"q", "lastName", "company", "phone",
                 "license", "vin", "make", "model"}) {
@@ -175,10 +173,8 @@ public class WorkOrderPageController implements NavMenuContributor {
             model.addAttribute("customerId", customer.id());
             model.addAttribute("customerName", customer.company().isBlank()
                     ? (customer.first() + " " + customer.last()).trim() : customer.company());
-            model.addAttribute("defaultTaxExempt", customer.taxExempt());
             model.addAttribute("vehicles", view.vehiclesOf(customer.id()));
         }
-        model.addAttribute("employees", view.employees());
         model.addAttribute("title", counter ? "New Counter Sale" : "New Work Order");
         return "internal/pages/workorder/new";
     }
@@ -217,15 +213,28 @@ public class WorkOrderPageController implements NavMenuContributor {
         }
         if (counter && !number.toUpperCase(java.util.Locale.ROOT).contains("OC"))
             throw new ErrsException.Validation("Counter sale number must contain OC");
+        long customerId = Boundary.id(form.get("customerId"), "customerId");
+        // Round 7 item 3: the new-WO form carries no tax-exempt select
+        // anymore. An ABSENT field inherits the customer's exempt
+        // status — the wizard's old defaultTaxExempt pre-selection,
+        // now server-side (imported history confirms the inheritance:
+        // 8814 of the 10208 shop-363 WOs for exempt customers are
+        // exempt, vs 25 of 4481 for non-exempt ones). A submitted
+        // value still wins: the WO detail's Edit dialog and API
+        // callers keep Boolean.parseBoolean semantics.
+        String exemptIn = form.get("taxExempt");
+        boolean taxExempt = exemptIn != null
+                ? Boolean.parseBoolean(exemptIn)
+                : customers.get(customerId).taxExempt();
         long id = engines.engine().workOrders().createWo(
                 number,
-                Boundary.id(form.get("customerId"), "customerId"),
+                customerId,
                 assetId,
                 Boundary.idOrNull(form.get("employeeId"),
                         "employeeId"),
                 Boundary.moneyOrNull(form.get("taxRate"),
                         "taxRate"),
-                Boolean.parseBoolean(form.get("taxExempt")),
+                taxExempt,
                 form.get("complaint"), null, odometerIn);
         return "redirect:/workorders/" + id;
     }
