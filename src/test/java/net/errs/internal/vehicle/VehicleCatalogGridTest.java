@@ -1,11 +1,13 @@
 package net.errs.internal.vehicle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Map;
+import net.errs.engine.ErrsException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -93,5 +95,30 @@ class VehicleCatalogGridTest {
                 "the grid form carries the active tab");
         assertTrue(html.contains("value=\"engine:asc\""),
                 "the sort button toggles to the opposite direction");
+    }
+
+    @Test
+    void oversizedInputIsRejectedAtTheEdge() {
+        // QA-3: write paths must reject overlong input at the edge as
+        // a 400-class Validation instead of letting the database throw
+        // — engine description is varchar(50), so realistic
+        // descriptions overflowed strict-mode and surfaced as 500
+        // "database failure". Caps mirror both schemas' column widths
+        // (portable-v1.sql == MySQL).
+        assertThrows(ErrsException.Validation.class,
+                () -> catalog.addMake("X".repeat(256)));
+        assertThrows(ErrsException.Validation.class,
+                () -> catalog.addModel(null, "X".repeat(256)));
+        assertThrows(ErrsException.Validation.class,
+                () -> catalog.addEngine("X".repeat(51)));
+        assertThrows(ErrsException.Validation.class,
+                () -> catalog.addTransmission("X".repeat(65), "ok"));
+        assertThrows(ErrsException.Validation.class,
+                () -> catalog.addTransmission("ok", "X".repeat(51)));
+        // Boundary: exactly the column width is still accepted.
+        String seed = "E" + System.nanoTime();
+        String atLimit = seed + "0".repeat(50 - seed.length());
+        long engine = catalog.addEngine(atLimit);
+        catalog.deleteEngine(engine);
     }
 }
