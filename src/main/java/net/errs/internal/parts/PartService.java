@@ -961,6 +961,11 @@ public class PartService {
             throw new ErrsException.Validation("category name required");
         }
         String c = code == null || code.isBlank() ? null : code.trim();
+        // QA F4 width contract: category_code VARCHAR(100),
+        // name VARCHAR(150); overflow is a Validation, not a
+        // database Invariant.
+        cap(c, 100, "category code");
+        cap(name.trim(), 150, "category name");
         return db.inTx(conn -> {
             if (c != null) {
                 Long existing = EngineDb.querySingle(conn,
@@ -1053,6 +1058,16 @@ public class PartService {
             }
             return ps.executeUpdate();
         }
+    }
+
+    /** QA F4 width contract: exactly-at-width is accepted; over-width
+     *  is a Validation (MariaDB strict mode would raise Invariant). */
+    private static String cap(String s, int max, String field) {
+        if (s != null && s.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+        return s;
     }
 
     /** A unique-key violation (1062 on MariaDB, 23505 on H2) is a
