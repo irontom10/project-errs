@@ -129,6 +129,30 @@ class EngineAccountingTest {
     }
 
     @Test
+    void missingCustomerOnPaymentRejectedAtTheEdge() throws Exception {
+        // QA-8 FK-existence sweep: the customer ref carried straight
+        // into the INSERT — a well-formed but nonexistent customerId
+        // fell through to the FK violation (fk_customer_payment_
+        // customer) and surfaced as Invariant 500 ("payment insert
+        // failed"). The allocation invoice ref was already validated
+        // at the edge ("unknown invoice") — confirmed alongside.
+        Object[] t = openArInvoice();
+        long cust = (Long) t[0];
+        call("/api/v1/accounting/ar/999999999/payments",
+                Map.of("amount", "10.00", "method", "CHECK",
+                        "reference", "ACCFK-" + System.nanoTime(),
+                        "allocations", java.util.List.of(Map.of(
+                                "invoiceId", "999999999",
+                                "amount", "10.00"))), 400);
+        call("/api/v1/accounting/ar/" + cust + "/payments",
+                Map.of("amount", "10.00", "method", "CHECK",
+                        "reference", "ACCFK2-" + System.nanoTime(),
+                        "allocations", java.util.List.of(Map.of(
+                                "invoiceId", "999999999",
+                                "amount", "10.00"))), 400);
+    }
+
+    @Test
     void refundExplicitlyUnsupported() throws Exception {
         Object[] t = openArInvoice();
         mvc.perform(post("/api/v1/accounting/ar/" + t[0] + "/refund")

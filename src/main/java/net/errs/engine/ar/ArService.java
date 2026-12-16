@@ -113,6 +113,14 @@ public final class ArService {
                 throw new ErrsException.Duplicate(
                         "payment reference already received: " + reference);
             }
+            // QA-8 FK-existence sweep: the customer ref was validated
+            // nowhere — a well-formed but nonexistent customerId fell
+            // through to the FK violation (fk_customer_payment_
+            // customer) and surfaced as Invariant 500 ("payment insert
+            // failed"). Existence only (QA-5/F7 convention); the
+            // allocation invoice refs are validated in allocateOne.
+            requireRef(conn, "customers", "customer_id",
+                    customerId, "customer");
             long payId;
             try {
                 payId = EngineDb.insertReturnKey(conn,
@@ -148,6 +156,21 @@ public final class ArService {
                                     "AR application " + reference))));
             return new PaymentResult(payId, entryId, Money.round2(amount));
         });
+    }
+
+    /** QA-8 FK-existence sweep: edge-validate an FK reference before
+     *  INSERT — a well-formed but nonexistent reference used to
+     *  surface as an Invariant 500 from the raw constraint violation.
+     *  Existence only; mirrors the WorkOrderService/EstimateService/
+     *  EmployeesService requireRef convention. */
+    private static void requireRef(java.sql.Connection conn, String table,
+            String pk, long id, String label) throws SQLException {
+        Long n = EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM " + table + " WHERE " + pk + " = ?",
+                rs -> rs.getLong(1), id);
+        if (n == null || n == 0) {
+            throw new ErrsException.Validation(label + " not found");
+        }
     }
 
     private void allocateOne(Connection conn, long payId, long customerId,
