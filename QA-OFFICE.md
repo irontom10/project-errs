@@ -455,3 +455,88 @@ a constructor unit test; full suite **457/457**.
 List/detail probes ~34 (first battery 24 + date/sort 5 + corrected
 re-checks 5) + 2 redirect verifications (curl) + 6 static field
 pairs + 10-file semantics spot-check. Suite 457/457.
+
+---
+
+# Round QA-5 (integrator): the reports battery + F6 setup brick +
+# F7 create FK 500, 2026-12-15
+
+The report families (107 of them) had never been rendered — only
+their from/to semantics were checked (QA-4/F5). This round renders
+every one on both profiles, and the fresh-install path produced two
+more real defects. No push, per policy.
+
+## REPORTS BATTERY — CLEAN ON BOTH PROFILES
+
+- MySQL dev instance: registry endpoint lists 107 families; every
+  one rendered via API JSON + page view — 106 at 200/200, no 500s,
+  no error leaks. `inventory-single-ro` API 400 "requires filters
+  'part' and 'wo'" — correct param validation (page renders the
+  form).
+- 9 zero-row families cross-checked against SQL — all legitimately
+  empty on HIST: emp-punches/work-for-day (time_entries empty),
+  core-usage (no core_charge>0), inventory-nonro (no non-RO
+  negative movements among 815), inventory-stale (365-day default
+  cutoff; 0 stale even at 90), parts-custom-sub (no vendor-linked
+  WO parts), warranty (no wl.warranty=1), wo-closed-balance/
+  wo-invoice-closed (zero closed WOs in shop 363).
+- Portable H2 instance (fresh install): all 107 rendered 200/200 —
+  no H2 dialect bugs in report SQL. (Empty-DB caveat: parse+execute
+  proven, row-level H2 correctness covered by the suite's portable
+  flows, not this battery.)
+
+## F6 (FIXED): fresh portable installs were bricked at first run
+
+GET /setup rendered the form — with a required "Setup authorization"
+token — but `errs.setup-token` ships nowhere (no default, no docs,
+no launch script, no workflow) and the non-dev check 403'd EVERY
+setup POST when the expected token was blank. The DEFAULT install
+profile could never create its first user. EngineOnboardingTest
+masked it: the harness always passed `--errs.setup-token=<random>`.
+
+Fix: the token is an operator lock — configured -> enforced
+(constant-time compare, unchanged); unset -> allowed, with a visible
+warning banner on the setup page (token field hidden when unset).
+
+Red: EngineOnboardingTest.freshInstallWithoutConfiguredTokenAllows
+Setup (403). Green 3/3. Live re-verified TWICE on fresh H2 data
+dirs: setup page shows banner + no token field; POST -> 302 ->
+/setup/import; skip -> authenticated dashboard; setup closes after
+the first user (-> /login).
+
+## F7 (FIXED): missing FK references on WO/estimate create -> 500
+
+Found by the F6 live battery: WO create with a nonexistent
+customerId -> H2/MySQL fk_wo_customer violation -> Invariant
+"work order insert failed" -> 500. Same class as F4 (raw DB error
+on bad input); the r2 sweep covered parse-level bad input
+(Boundary), not well-formed-but-missing references.
+
+Fix: `requireRef` existence checks in-tx before INSERT — createWo
+(customer required; asset/employee when non-null), createEstimate
+(customer; asset). Validation 400 "<ref> not found". Existence-only:
+soft-deleted references keep today's behavior; the import path is
+untouched (createWo/createEstimate have only the four controller
+callers).
+
+Red: EngineWorkorderTest.missingReferencesOnCreateRejectedAtTheEdge
++ EngineEstimateTest.missingCustomerOnCreateRejectedAtTheEdge (500).
+Green 6/6 + 5/5. Live re-verified: bogus customerId -> 400.
+
+Full suite **460/460**.
+
+## OPEN (report-only)
+
+- The FK-existence gap likely extends to other write paths (parts/
+  labor/sublets/charges/punch/invoices/payments reference WO/
+  invoice ids) — sweep awaiting green-light, same queue as the
+  width-cap sweep.
+- Creates against SOFT-DELETED references currently succeed (FK
+  passes) — product decision whether create should reject them.
+- Portable reports on POPULATED data (import snapshot + render) not
+  covered by this battery — suite portable flows cover parts of it.
+
+## COVERAGE
+
+107 families x 2 surfaces x 2 profiles (428 renders) + 9 SQL ground
+truths + fresh-install batteries x2 + suite 460/460.
