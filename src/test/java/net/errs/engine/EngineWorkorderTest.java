@@ -34,6 +34,8 @@ class EngineWorkorderTest {
     WorkOrderViewService view;
     @Autowired
     net.errs.engine.EngineHolder engines;
+    @Autowired
+    javax.sql.DataSource dataSource;
 
     private long newCustomer() {
         return customers.create(Map.of(
@@ -139,6 +141,127 @@ class EngineWorkorderTest {
                 "customerId", String.valueOf(newCustomer()),
                 "assetId", "999999999",
                 "woNumber", "F7B-" + System.nanoTime()), 400);
+    }
+
+    @Test
+    void missingReferencesOnLinePathsRejectedAtTheEdge() throws Exception {
+        // QA-8 FK-existence sweep: the WO line paths carried reference
+        // ids straight into INSERT — a well-formed but nonexistent
+        // laborCodeId/employeeId (labor line) or vendorId (part/sublet
+        // line) fell through to the FK violation and surfaced as
+        // Invariant 500 ("database failure"). Same class as QA-5/F7
+        // (create paths); the partId ref was already edge-validated.
+        long woId = createWo(newCustomer(), Map.of());
+
+        // labor line: labor_code / employee refs
+        call("/api/v1/workorders/" + woId + "/labor",
+                Map.of("description", "diag", "hours", "1", "rate", "50",
+                        "taxable", "false", "warranty", "false",
+                        "laborCodeId", "999999999"), 400);
+        call("/api/v1/workorders/" + woId + "/labor",
+                Map.of("description", "diag", "hours", "1", "rate", "50",
+                        "taxable", "false", "warranty", "false",
+                        "employeeId", "999999999"), 400);
+
+        // part line: vendor ref (partId already validated by the
+        // stock_item lookup — "unknown part_id")
+        call("/api/v1/workorders/" + woId + "/parts",
+                Map.of("description", "filter", "quantity", "1",
+                        "unitPrice", "10", "taxable", "false",
+                        "warranty", "false", "vendorId", "999999999"),
+                400);
+        call("/api/v1/workorders/" + woId + "/parts",
+                Map.of("description", "filter", "quantity", "1",
+                        "unitPrice", "10", "taxable", "false",
+                        "warranty", "false", "partId", "999999999"),
+                400);
+
+        // sublet line: vendor ref
+        call("/api/v1/workorders/" + woId + "/sublets",
+                Map.of("description", "outside shop", "salePrice", "100",
+                        "cost", "80", "taxable", "false",
+                        "vendorId", "999999999"), 400);
+
+        // charge line: the WO itself is the only reference (locked and
+        // validated by requireEditable) — the seeded WO is the fixture;
+        // the 200 proves the path binds and inserts (QA-6 F8 zero-row
+        // lesson: never declare a path clean on zero rows).
+        call("/api/v1/workorders/" + woId + "/charges",
+                Map.of("kind", "fee", "description", "shop supplies",
+                        "amount", "5", "taxable", "false"), 200);
+    }
+
+    @Test
+    void existingLineReferencesStillInsert() throws Exception {
+        // Fixture-backed happy paths for the same refs (QA-6 F8 lesson:
+        // a validation that rejects everything would pass the red probe
+        // above): real labor code + employee + vendor + part keep
+        // inserting at 200.
+        long woId = createWo(newCustomer(), Map.of());
+        long codeId = Long.parseLong(call("/api/v1/labor/codes",
+                Map.of("code", "FKC-" + System.nanoTime(),
+                        "title", "fk sweep labor", "defaultHours", "1",
+                        "taxable", "true", "active", "true"),
+                200).getResponse().getContentAsString()
+                .replaceAll("\\D+", ""));
+        long empId = Long.parseLong(call("/api/v1/employees",
+                Map.of("code", "FKE-" + System.nanoTime(),
+                        "firstName", "Fk", "lastName", "Sweep"),
+                200).getResponse().getContentAsString()
+                .replaceAll("\\D+", ""));
+        long vendorId = Long.parseLong(call("/api/v1/vendors",
+                Map.of("vendorCode", "FKV-" + System.nanoTime(),
+                        "name", "Fk Sweep Vendor", "active", "true"),
+                201).getResponse().getContentAsString()
+                .replaceAll("\\D+", ""));
+        long partId = newPart();
+
+        call("/api/v1/workorders/" + woId + "/labor",
+                Map.of("description", "diag", "hours", "1", "rate", "50",
+                        "taxable", "false", "warranty", "false",
+                        "laborCodeId", String.valueOf(codeId),
+                        "employeeId", String.valueOf(empId)), 200);
+        call("/api/v1/workorders/" + woId + "/parts",
+                Map.of("description", "filter", "quantity", "1",
+                        "unitPrice", "10", "taxable", "false",
+                        "warranty", "false",
+                        "partId", String.valueOf(partId),
+                        "vendorId", String.valueOf(vendorId)), 200);
+        call("/api/v1/workorders/" + woId + "/sublets",
+                Map.of("description", "outside shop", "salePrice", "100",
+                        "cost", "80", "taxable", "false",
+                        "vendorId", String.valueOf(vendorId)), 200);
+    }
+
+    @Test
+    void technicianAndVehicleRefsRejectedAtTheEdge() throws Exception {
+        // QA-8 FK-existence sweep confirmations (already validated at
+        // the service edge — assign/changeVehicle): a nonexistent
+        // employee/asset on the WO form paths is 400, not a raw FK 500.
+        long woId = createWo(newCustomer(), Map.of());
+        mvc.perform(org.springframework.test.web.servlet.request
+                .MockMvcRequestBuilders.post("/workorders/" + woId
+                        + "/assign")
+                .param("employeeId", "999999999"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request
+                .MockMvcRequestBuilders.post("/workorders/" + woId
+                        + "/vehicle")
+                .param("assetId", "999999999"))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** Non-stock fixture part (stock_item FALSE): addPart only moves
+     *  inventory for stock items, and the REJECT policy would otherwise
+     *  400 a zero-on-hand consume. */
+    private long newPart() throws Exception {
+        try (var c = dataSource.getConnection()) {
+            return TestEnv.insertReturnKey(c,
+                    "INSERT INTO parts (part_number, description,"
+                    + " stock_item, minimum_quantity, reorder_quantity)"
+                    + " VALUES (?, 'FK sweep non-stock part', FALSE, 0, 0)",
+                    "FKP-" + System.nanoTime());
+        }
     }
 
     @Test

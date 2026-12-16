@@ -190,6 +190,19 @@ public final class WorkOrderService {
         // (invoice_lines requires quantity <> 0).
         return db.inTx(conn -> {
             requireEditable(lockWo(conn, woId));
+            // QA-8 FK-existence sweep: labor_code/employee refs
+            // validated at the edge — a well-formed but nonexistent
+            // ref used to fall through to the FK violation and
+            // surface as an Invariant 500 ("database failure").
+            // Existence only (QA-5/F7 convention).
+            if (laborCodeId != null) {
+                requireRef(conn, "labor_codes", "labor_code_id",
+                        laborCodeId, "labor code");
+            }
+            if (employeeId != null) {
+                requireRef(conn, "employees", "employee_id",
+                        employeeId, "employee");
+            }
             int lineNo = nextLineNo(conn, "work_order_labor",
                     "work_order_id", woId, "line_number");
             long id = EngineDb.insertReturnKey(conn,
@@ -238,6 +251,13 @@ public final class WorkOrderService {
                 }
                 stockItem = si;
             }
+            // QA-8 FK-existence sweep: the vendor ref was the one
+            // unvalidated FK on this INSERT (part_id was already
+            // edge-validated above). Existence only.
+            if (vendorId != null) {
+                requireRef(conn, "vendors", "vendor_id",
+                        vendorId, "vendor");
+            }
             long id = EngineDb.insertReturnKey(conn,
                     "INSERT INTO work_order_parts (work_order_id, part_id,"
                     + " vendor_id, line_number, description, quantity,"
@@ -266,6 +286,12 @@ public final class WorkOrderService {
         }
         return db.inTx(conn -> {
             requireEditable(lockWo(conn, woId));
+            // QA-8 FK-existence sweep: vendor ref validated at the
+            // edge (existence only — QA-5/F7 convention).
+            if (vendorId != null) {
+                requireRef(conn, "vendors", "vendor_id",
+                        vendorId, "vendor");
+            }
             int lineNo = nextLineNo(conn, "work_order_sublets",
                     "work_order_id", woId, "line_number");
             long id = EngineDb.insertReturnKey(conn,
