@@ -272,7 +272,10 @@ public final class ApService {
                 a.vendorBillId()).stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal ceiling = total.subtract(Money.nz(already));
         if (Money.round2(a.amount()).compareTo(ceiling) > 0) {
-            throw new ErrsException.Invariant(
+            // Caller error, same class as the intra-payment duplicate
+            // reclassification (7bd63f7): the allocation exceeds what
+            // the bill can absorb — Validation, not Invariant.
+            throw new ErrsException.Validation(
                     "allocation " + a.amount() + " exceeds remaining balance "
                     + ceiling + " of bill " + a.vendorBillId());
         }

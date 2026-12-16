@@ -310,9 +310,11 @@ class EngineApTest {
                 List.of(line("svc", "1", "40.00")));
         String ref = "VPAY-OVER-" + System.nanoTime();
 
-        // engine ceiling: allocation above the bill balance is an
-        // Invariant and the whole payment transaction rolls back
-        assertThrows(ErrsException.Invariant.class,
+        // engine ceiling: allocation above the bill balance is a
+        // Validation (caller error, same class as the intra-payment
+        // duplicate reclassification 7bd63f7) and the whole payment
+        // transaction rolls back
+        assertThrows(ErrsException.Validation.class,
                 () -> ap.pay(new ApModuleService.PaymentInput(vendor,
                         new BigDecimal("50.00"), "CHECK",
                         java.time.LocalDateTime.now(), ref,
@@ -334,8 +336,8 @@ class EngineApTest {
         assertEquals(0, new BigDecimal("40.00")
                 .compareTo(vendorBalance(vendor)));
 
-        // API surfaces the engine rejection as JSON (Invariant maps to
-        // 500 under the shared error contract) and writes nothing
+        // API surfaces the engine rejection as JSON (Validation maps
+        // to 400 under the shared error contract) and writes nothing
         mvc.perform(post("/api/v1/ap/payments")
                 .contentType("application/json")
                 .content(mapper.writeValueAsString(Map.of(
@@ -346,8 +348,8 @@ class EngineApTest {
                         "allocations", List.of(Map.of(
                                 "vendorBillId", billId,
                                 "amount", "50.00"))))))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.error").value("Invariant"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Validation"));
         count = engines.engine().readTx(c -> {
             Long n = EngineDb.querySingle(c,
                     "SELECT COUNT(*) FROM vendor_payments"
