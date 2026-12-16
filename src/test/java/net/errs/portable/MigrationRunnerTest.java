@@ -99,6 +99,26 @@ class MigrationRunnerTest {
         }
     }
 
+    /** 0018: mdb_source.original widened to LONGBLOB (MySQL BLOB caps
+     *  at 65,535 bytes — the real 188 MB legacy MDB truncated on
+     *  insert). The empty marker table is the effect probe; it must
+     *  exist and stay empty so emptyShop() and the wipe ignore it. */
+    @Test
+    void wideMdbSourceConverges() throws Exception {
+        try (Connection c = freshShop()) {
+            MigrationRunner.run(c, 1);
+            assertTrue(versions(c).contains("0018_wide_mdb_source"),
+                    "0018 must be recorded");
+            try (var s = c.createStatement();
+                 var r = s.executeQuery(
+                         "SELECT COUNT(*) FROM _mig_0018_wide_source")) {
+                assertTrue(r.next());
+                assertEquals(0, r.getInt(1),
+                        "the marker stays empty (emptyShop contract)");
+            }
+        }
+    }
+
     @Test
     void rerunIsIdempotent() throws Exception {
         try (Connection c = freshShop()) {

@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Startup migration runner for the numbered additive migrations
- * (db/*-migration-003..017.sql). PortableStore bakes the ERRS DB 2.0
+ * (db/*-migration-003..018.sql). PortableStore bakes the ERRS DB 2.0
  * baseline (through app migration 010) and portable-auth (011) into the
  * H2 baseline script; MySQL deployments applied the same files by hand
  * (DEPLOYMENT.md) and the ledger only recorded 0001/0002. This runner
@@ -84,7 +84,10 @@ public class MigrationRunner implements InitializingBean {
                     "SELECT sha256 FROM mdb_source LIMIT 1"),
             new Migration("0017_work_order_legacy_columns",
                     "/db/work-order-legacy-migration-017.sql",
-                    "SELECT legacy_status FROM work_orders LIMIT 1"));
+                    "SELECT legacy_status FROM work_orders LIMIT 1"),
+            new Migration("0018_wide_mdb_source",
+                    "/db/wide-mdb-source-migration-018.sql",
+                    "SELECT id FROM _mig_0018_wide_source LIMIT 1"));
 
     private final javax.sql.DataSource dataSource;
     private final long shopId;
