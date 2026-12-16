@@ -24,7 +24,7 @@ final class AutosImport {
                 "engine","Engine","transmission","Trans","license_plate","License","license_region","LicState","notes","Comments"),
         new Mapping("tblEmployees","EmployeeId","employees","employee_id","phone","OfficePhone"),
         new Mapping("tblVendors","VendorID","vendors","vendor_id",
-                "vendor_code","LookupCode","contact_name","ContactName","phone","Phone","email","email",
+                "vendor_code","VendorID","contact_name","ContactName","phone","Phone","email","email",
                 "address_line1","Address","city","City","region","State","postal_code","Zip","notes","Comments"),
         new Mapping("tblParts","PartID","parts","part_id","sku","SKUNo","notes","Comments","tire_size","TireSize"),
         new Mapping("tblWorkorders","WorkorderID","work_orders","work_order_id",

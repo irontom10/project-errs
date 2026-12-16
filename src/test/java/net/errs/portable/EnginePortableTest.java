@@ -38,7 +38,9 @@ class EnginePortableTest {
             table(db,"tblWOParts","WorkOrderPartID:LONG","WorkOrderID","PartID","Quantity:LONG","Price:MONEY")
                 .addRow(37,"17950","001",2,new BigDecimal("5.1234"));
             table(db,"tblEmployees","EmployeeId","Firstname").addRow("E5","Tech");
-            table(db,"tblVendors","VendorID","CompanyName").addRow("V1","Vendor");
+            var vendors = table(db,"tblVendors","VendorID","CompanyName","LookupCode");
+            vendors.addRow("V1","Vendor","PARTS");
+            vendors.addRow("V2","Vendor Two","PARTS");
             table(db,"other","unknown").addRow("preserve");
         }
     }
@@ -195,6 +197,24 @@ class EnginePortableTest {
                 assertEquals("person",r.getString(1));
                 assertEquals("person",r.getString(2));
             }
+        }
+    }
+
+    /** The legacy LookupCode is a category tag repeated across
+     *  hundreds of rows (236x 'PARTS' in the real 20260129 MDB);
+     *  mapping it to vendor_code collided with uq_vendor_code on the
+     *  second row. The reference import (tools/import_history.py,
+     *  kb/13) uses the source VendorID, which is the unique key. */
+    @Test void vendorCodeIsTheVendorIdNotTheLookupCode() throws Exception {
+        load();
+        try (var c=connect(); var s=c.createStatement();
+             var r=s.executeQuery(
+                     "SELECT vendor_code FROM vendors ORDER BY vendor_code")) {
+            assertTrue(r.next());
+            assertEquals("V1", r.getString(1));
+            assertTrue(r.next());
+            assertEquals("V2", r.getString(1));
+            assertFalse(r.next());
         }
     }
 }
