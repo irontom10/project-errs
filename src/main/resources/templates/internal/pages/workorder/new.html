@@ -93,7 +93,7 @@
       <div th:if="${customerId != null}" id="wo-entry" th:data-customer-id="${customerId}">
         <div class="a2k-maroon-band" th:text="|${title} · #${customerId} ${customerName}|"></div>
         <div class="a2k-plain">
-          <form method="post" th:action="@{/workorders}">
+          <form method="post" id="wo-form" th:action="@{/workorders}">
             <input type="hidden" name="ticket" th:if="${counter}" value="counter"/>
             <input type="hidden" name="customerId" th:value="${customerId}"/>
             <!-- legacy Select Vehicle dialog (vm/shots/wodetail2.png):
@@ -212,6 +212,22 @@
     if (asset) bindRows('#veh-grid tbody tr[data-asset]', function (row) {
       return row.dataset.asset === asset.value;
     }, function (row) { asset.value = row.dataset.asset; });
+
+    // Round 7 (Jesse): double-click advances the flow with no
+    // Continue click — the shared a2k.js dblclick listener emits
+    // errs:rowdblclick on .a2k-grid rows; the two native clicks that
+    // precede it already ran the row selection (customer / vehicle
+    // pick). The Continue button stays as the single-click fallback.
+    var woForm = document.getElementById('wo-form');
+    document.addEventListener('errs:rowdblclick', function (ev) {
+      var row = ev.target.closest('tr');
+      if (!row) return;
+      if (row.dataset.asset !== undefined) {
+        if (woForm) woForm.requestSubmit();
+      } else if (row.dataset.customer !== undefined && !go.disabled) {
+        go.click();
+      }
+    });
   })();
 </script>
 </body>

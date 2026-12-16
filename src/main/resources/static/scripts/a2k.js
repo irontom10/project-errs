@@ -193,6 +193,18 @@
   });
   document.addEventListener('dblclick', function(e) {
     var r=e.target.closest('#errs-list tr[data-href]'); if(r) location.href=r.dataset.href;
+    else {
+      // Additive (ERRS round 7): grid rows outside the shared list
+      // opt into double-click advance — the row emits
+      // errs:rowdblclick after its native clicks (which already ran
+      // the row selection); page scripts decide the action (the
+      // new-WO wizard: customer row -> Continue, vehicle row ->
+      // create the work order). #errs-list rows keep their exact
+      // prior behavior (no event).
+      var row=e.target.closest('.a2k-grid tbody tr');
+      if(row && !row.closest('#errs-list'))
+        row.dispatchEvent(new CustomEvent('errs:rowdblclick',{bubbles:true,cancelable:true}));
+    }
   });
   document.addEventListener('keydown', function(e) {
     var r=e.target.closest('#errs-list tr[data-href]'); if(!r) return;
