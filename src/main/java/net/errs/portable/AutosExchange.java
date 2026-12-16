@@ -106,7 +106,7 @@ public final class AutosExchange {
     }
 
     // All business columns except the explicitly reversible ones must remain unchanged.
-    private static Map<String,String> fingerprints(Connection c) throws Exception {
+    static Map<String,String> fingerprints(Connection c) throws Exception {
         Map<String,String> result=new TreeMap<>();
         try (var p=c.prepareStatement("SELECT table_name FROM information_schema.tables WHERE table_schema=? AND table_type='BASE TABLE'")) {
             p.setString(1,ImportController.currentSchema(c));
@@ -122,11 +122,24 @@ public final class AutosExchange {
                         skip.add("updated_at");
                     }
                     var digest=MessageDigest.getInstance("SHA-256");
+                    // MariaDB rejects positional ordinals beyond the
+                    // select-list width ("Unknown column '2'"): the
+                    // single-column marker tables (errs_test_environment,
+                    // _mig_0018_wide_source) killed the import-support
+                    // wipe-import at this step, where H2 absorbs them.
+                    // The arity comes from the table itself; ordering a
+                    // single-column table by its only column leaves ties
+                    // identical rows, so the digest stays stable.
+                    int width;
+                    try (var s0=c.createStatement();
+                         var w=s0.executeQuery("SELECT * FROM " + table + " WHERE 1=0")) {
+                        width=w.getMetaData().getColumnCount();
+                    }
                     try (var out=new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(),digest));
                          var s=c.createStatement();
                          var rows=s.executeQuery("SELECT * FROM " + table
                                  + (table.equals("schema_migrations") ? " WHERE version <> 'portable-auth-011'" : "")
-                                 + " ORDER BY 1,2")) {
+                                 + (width>=2 ? " ORDER BY 1,2" : " ORDER BY 1"))) {
                         var meta=rows.getMetaData();
                         while (rows.next()) {
                             for (int i=1;i<=meta.getColumnCount();i++) {
