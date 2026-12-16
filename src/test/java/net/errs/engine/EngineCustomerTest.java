@@ -109,6 +109,50 @@ class EngineCustomerTest {
                         Map.of("kind", "parking", "line1", "x")));
     }
 
+    /** QA-7 round: edge validation on the customer-detail write paths —
+     *  nonexistent parent (FK 500), garbage customerSince
+     *  (IllegalArgumentException 500), and overlong text at the column
+     *  widths (raw truncation errors 500). All 400 now; exactly-at-
+     *  width stays accepted. */
+    @Test
+    void detailWritePathsRejectGarbageAtTheEdge() {
+        // F7-family: contacts/addresses on a nonexistent customer
+        assertThrows(ErrsException.Validation.class,
+                () -> customers.addContact(999_999_999L,
+                        Map.of("name", "QA7 Ghost")));
+        assertThrows(ErrsException.Validation.class,
+                () -> customers.addAddress(999_999_999L,
+                        Map.of("line1", "1 Main St")));
+
+        // F9: garbage customer-since date
+        assertThrows(ErrsException.Validation.class,
+                () -> customers.create(Map.of(
+                        "customerKind", "business",
+                        "companyName", "QA7 Date Co",
+                        "customerSince", "not-a-date")));
+
+        // F4-family: overlong fields at the column widths
+        assertThrows(ErrsException.Validation.class,
+                () -> customers.create(Map.of(
+                        "customerKind", "business",
+                        "companyName", "Z".repeat(201))));
+        assertThrows(ErrsException.Validation.class,
+                () -> customers.addContact(1L,
+                        Map.of("name", "Z".repeat(201))));
+        assertThrows(ErrsException.Validation.class,
+                () -> customers.addAddress(1L,
+                        Map.of("line1", "Z".repeat(201))));
+        assertThrows(ErrsException.Validation.class,
+                () -> customers.addAddress(1L,
+                        Map.of("line1", "x", "country", "USA")));
+
+        // exactly at the width is accepted
+        long ok = customers.create(Map.of(
+                "customerKind", "business",
+                "companyName", "Z".repeat(200)));
+        assertTrue(ok > 0);
+    }
+
     @Test
     void vehicleLifecycleWithOwnershipLinks() {
         long cust = customers.create(Map.of(

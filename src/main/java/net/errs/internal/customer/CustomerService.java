@@ -228,6 +228,18 @@ public class CustomerService {
     /** Creates a customer; blank person AND company is rejected. */
     public long create(Map<String, String> f) {
         validate(f);
+        // QA-7/F4: column-width caps at the edge (schema widths; both
+        // profiles reject overlong text as a raw truncation error).
+        String company = cap(blank(f.get("companyName")), 200,
+                "company name");
+        String first = cap(blank(f.get("firstName")), 100, "first name");
+        String last = cap(blank(f.get("lastName")), 100, "last name");
+        String taxRef = cap(blank(f.get("taxExemptionReference")), 100,
+                "tax exemption reference");
+        String custType = cap(blank(f.get("customerType")), 40,
+                "customer type");
+        String custSource = cap(blank(f.get("customerSource")), 64,
+                "customer source");
         try (Connection c = ds.getConnection()) {
             return EngineDb.insertReturnKey(c,
                     "INSERT INTO customers (customer_kind, company_name,"
@@ -236,15 +248,13 @@ public class CustomerService {
                     + " internal_comments, customer_type, customer_source)"
                     + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     f.getOrDefault("customerKind", "business"),
-                    blank(f.get("companyName")), blank(f.get("firstName")),
-                    blank(f.get("lastName")), date(f.get("customerSince")),
+                    company, first, last, date(f.get("customerSince")),
                     decimal(f.get("creditLimit")),
                     Boolean.parseBoolean(f.get("taxExempt")),
-                    blank(f.get("taxExemptionReference")),
+                    taxRef,
                     blank(f.get("notes")),
                     blank(f.get("internalComments")),
-                    blank(f.get("customerType")),
-                    blank(f.get("customerSource")));
+                    custType, custSource);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer insert failed", e);
         }
@@ -253,6 +263,16 @@ public class CustomerService {
     public void update(long id, Map<String, String> f) {
         validate(f);
         get(id);
+        String company = cap(blank(f.get("companyName")), 200,
+                "company name");
+        String first = cap(blank(f.get("firstName")), 100, "first name");
+        String last = cap(blank(f.get("lastName")), 100, "last name");
+        String taxRef = cap(blank(f.get("taxExemptionReference")), 100,
+                "tax exemption reference");
+        String custType = cap(blank(f.get("customerType")), 40,
+                "customer type");
+        String custSource = cap(blank(f.get("customerSource")), 64,
+                "customer source");
         try (Connection c = ds.getConnection()) {
             EngineDb.exec(c,
                     "UPDATE customers SET customer_kind = ?,"
@@ -263,15 +283,13 @@ public class CustomerService {
                     + " customer_source = ?"
                     + " WHERE customer_id = ?",
                     f.getOrDefault("customerKind", "business"),
-                    blank(f.get("companyName")), blank(f.get("firstName")),
-                    blank(f.get("lastName")), date(f.get("customerSince")),
+                    company, first, last, date(f.get("customerSince")),
                     decimal(f.get("creditLimit")),
                     Boolean.parseBoolean(f.get("taxExempt")),
-                    blank(f.get("taxExemptionReference")),
+                    taxRef,
                     blank(f.get("notes")),
                     blank(f.get("internalComments")),
-                    blank(f.get("customerType")),
-                    blank(f.get("customerSource")), id);
+                    custType, custSource, id);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer update failed", e);
         }
@@ -304,17 +322,24 @@ public class CustomerService {
     }
 
     public void addContact(long customerId, Map<String, String> f) {
-        String name = blank(f.get("name"));
+        String name = cap(blank(f.get("name")), 200, "contact name");
         if (name == null) {
             throw new ErrsException.Validation("contact name required");
         }
+        String role = cap(blank(f.get("roleName")), 100, "role");
+        String email = cap(blank(f.get("email")), 254, "email");
+        String phone = cap(blank(f.get("phone")), 40, "phone");
         try (Connection c = ds.getConnection()) {
+            // QA-7/F7-family: parent existence at the edge — a
+            // well-formed but nonexistent customer used to surface as
+            // the FK violation -> Invariant 500.
+            requireRef(c, "customers", "customer_id", customerId,
+                    "customer");
             EngineDb.exec(c,
                     "INSERT INTO customer_contacts (customer_id, name,"
                     + " role_name, email, phone, is_primary, notes)"
                     + " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    customerId, name, blank(f.get("roleName")),
-                    blank(f.get("email")), blank(f.get("phone")),
+                    customerId, name, role, email, phone,
                     Boolean.parseBoolean(f.get("primary")),
                     blank(f.get("notes")));
         } catch (SQLException e) {
@@ -385,7 +410,7 @@ public class CustomerService {
     }
 
     public void addAddress(long customerId, Map<String, String> f) {
-        String l1 = blank(f.get("line1"));
+        String l1 = cap(blank(f.get("line1")), 200, "address line 1");
         String kind = f.getOrDefault("kind", "billing");
         if (l1 == null) {
             throw new ErrsException.Validation("address line 1 required");
@@ -395,16 +420,26 @@ public class CustomerService {
             throw new ErrsException.Validation(
                     "address kind must be billing/shipping/service/other");
         }
+        String recipient = cap(blank(f.get("recipient")), 200,
+                "recipient");
+        String l2 = cap(blank(f.get("line2")), 200, "address line 2");
+        String city = cap(blank(f.get("city")), 100, "city");
+        String region = cap(blank(f.get("region")), 100, "region");
+        String postal = cap(blank(f.get("postal")), 20, "postal code");
+        String country = cap(f.getOrDefault("country", "US"), 2,
+                "country code");
         try (Connection c = ds.getConnection()) {
+            // QA-7/F7-family: parent existence at the edge (same
+            // convention as addContact).
+            requireRef(c, "customers", "customer_id", customerId,
+                    "customer");
             EngineDb.exec(c,
                     "INSERT INTO customer_addresses (customer_id,"
                     + " address_kind, recipient, address_line1,"
                     + " address_line2, city, region, postal_code,"
                     + " country_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    customerId, kind, blank(f.get("recipient")), l1,
-                    blank(f.get("line2")), blank(f.get("city")),
-                    blank(f.get("region")), blank(f.get("postal")),
-                    f.getOrDefault("country", "US"));
+                    customerId, kind, recipient, l1,
+                    l2, city, region, postal, country);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("address insert failed", e);
         }
@@ -467,7 +502,12 @@ public class CustomerService {
     }
 
     private static Date date(String s) {
-        return s == null || s.isBlank() ? null : Date.valueOf(s);
+        // QA-7/F9: Boundary.date rejects garbage with a labelled 400;
+        // the raw Date.valueOf used to throw an uncaught
+        // IllegalArgumentException (500).
+        return s == null || s.isBlank() ? null
+                : Date.valueOf(net.errs.internal.util.Boundary
+                        .date(s, "customerSince").toString());
     }
 
     private static java.math.BigDecimal decimal(String s) {
@@ -479,6 +519,29 @@ public class CustomerService {
         } catch (NumberFormatException e) {
             throw new ErrsException.Validation(
                     "credit limit must be numeric: " + s);
+        }
+    }
+
+    /** QA-7/F4: optional text within the column width (same QA-3 cap);
+     *  null passes through (blank already normalized). */
+    private static String cap(String s, int max, String field) {
+        if (s != null && s.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+        return s;
+    }
+
+    /** QA-7/F7-family: edge-validate an FK reference before write —
+     *  mirrors the WorkOrderService/EmployeesService requireRef
+     *  convention. Existence only. */
+    private static void requireRef(Connection conn, String table,
+            String pk, long id, String label) throws SQLException {
+        Long n = EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM " + table + " WHERE " + pk + " = ?",
+                rs -> rs.getLong(1), id);
+        if (n == null || n == 0) {
+            throw new ErrsException.Validation(label + " not found");
         }
     }
 }
