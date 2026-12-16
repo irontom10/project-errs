@@ -93,8 +93,13 @@ public final class ApService {
                     throw new ErrsException.Validation(
                             "bill line unit cost must be >= 0");
                 }
-                subtotal = subtotal.add(Money.product(l.quantity(),
-                        Money.nz(l.unitCost())));
+                // line_total DECIMAL(19,4): a max-width qty x max-width
+                // cost overflows the product even when both inputs fit
+                // the module caps — caller error, reject at entry.
+                BigDecimal lineTotal = Money.fitWidth(
+                        Money.product(l.quantity(), Money.nz(l.unitCost())),
+                        19, 4, "bill line total");
+                subtotal = subtotal.add(lineTotal);
             }
             subtotal = Money.round2(subtotal);
             if (subtotal.signum() <= 0) {

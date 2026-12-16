@@ -358,6 +358,81 @@ class EngineApTest {
     }
 
     @Test
+    void overwidthBillAndPaymentFieldsRejected() throws Exception {
+        long vendor = newVendor();
+        List<ApModuleService.BillLineInput> one = List.of(
+                ap.lineFromForm(line("svc", "1", "10.00")));
+
+        // invoice number VARCHAR(100), line description VARCHAR(500)
+        assertThrows(ErrsException.Validation.class, () -> ap.createBill(
+                vendor, "I".repeat(101), LocalDate.now(), null, null, one));
+        List<ApModuleService.BillLineInput> longDesc = List.of(
+                ap.lineFromForm(line("D".repeat(501), "1", "10.00")));
+        assertThrows(ErrsException.Validation.class, () -> ap.createBill(
+                vendor, "INV-W1", LocalDate.now(), null, null, longDesc));
+        // exactly at width is accepted (QA F4 contract)
+        List<ApModuleService.BillLineInput> atWidth = List.of(
+                ap.lineFromForm(line("D".repeat(500), "1", "10.00")));
+        assertNotNull(ap.createBill(vendor, "I".repeat(100),
+                LocalDate.now(), null, null, atWidth));
+
+        // payment method VARCHAR(30), reference VARCHAR(150)
+        long bill = createBill(vendor, List.of(line("svc", "1", "40.00")));
+        assertThrows(ErrsException.Validation.class, () -> ap.pay(
+                new ApModuleService.PaymentInput(vendor,
+                        new BigDecimal("40.00"), "M".repeat(31),
+                        java.time.LocalDateTime.now(),
+                        "VPAY-W-" + System.nanoTime(),
+                        List.of(new ApModuleService.AllocationInput(
+                                bill, new BigDecimal("40.00"))))));
+        String base = "R" + System.nanoTime();
+        assertThrows(ErrsException.Validation.class, () -> ap.pay(
+                new ApModuleService.PaymentInput(vendor,
+                        new BigDecimal("40.00"), "CHECK",
+                        java.time.LocalDateTime.now(),
+                        base + "R".repeat(106 - base.length()),
+                        List.of(new ApModuleService.AllocationInput(
+                                bill, new BigDecimal("40.00"))))));
+        // exactly at width accepted: method 30 + reference 105
+        assertNotNull(ap.pay(new ApModuleService.PaymentInput(vendor,
+                new BigDecimal("40.00"), "M".repeat(30),
+                java.time.LocalDateTime.now(),
+                base + "R".repeat(105 - base.length()),
+                List.of(new ApModuleService.AllocationInput(
+                        bill, new BigDecimal("40.00"))))));
+    }
+
+    @Test
+    void oversizeDecimalsRejectedAtEntry() throws Exception {
+        long vendor = newVendor();
+        // quantity DECIMAL(18,4), unit cost DECIMAL(19,4)
+        List<ApModuleService.BillLineInput> bigQty = List.of(
+                ap.lineFromForm(line("svc", "1e30", "10.00")));
+        assertThrows(ErrsException.Validation.class, () -> ap.createBill(
+                vendor, "INV-DQ", LocalDate.now(), null, null, bigQty));
+        List<ApModuleService.BillLineInput> bigCost = List.of(
+                ap.lineFromForm(line("svc", "1", "1e30")));
+        assertThrows(ErrsException.Validation.class, () -> ap.createBill(
+                vendor, "INV-DC", LocalDate.now(), null, null, bigCost));
+        // line total: a max-width qty x max-width cost overflows
+        // DECIMAL(19,4) even though both inputs fit their own columns
+        List<ApModuleService.BillLineInput> bigProduct = List.of(
+                ap.lineFromForm(
+                        line("svc", "99999999999999", "999999999999999")));
+        assertThrows(ErrsException.Validation.class, () -> ap.createBill(
+                vendor, "INV-DP", LocalDate.now(), null, null, bigProduct));
+        // payment amount DECIMAL(19,2)
+        long bill = createBill(vendor, List.of(line("svc", "1", "40.00")));
+        assertThrows(ErrsException.Validation.class, () -> ap.pay(
+                new ApModuleService.PaymentInput(vendor,
+                        new BigDecimal("1e30"), "CHECK",
+                        java.time.LocalDateTime.now(),
+                        "VPAY-DD-" + System.nanoTime(),
+                        List.of(new ApModuleService.AllocationInput(
+                                bill, null)))));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void importedHistoricalBillReadable() throws Exception {
         // seed a legacy-style imported bill + partial payment directly

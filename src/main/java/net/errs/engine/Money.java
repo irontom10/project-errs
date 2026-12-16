@@ -43,6 +43,24 @@ public final class Money {
         return s;
     }
 
+    /** DECIMAL(precision, scale) entry width check: rounds HALF_UP to
+     *  the column scale (matching MariaDB's insert-time rounding), then
+     *  rejects values whose integer part would overflow the column.
+     *  Returns the rounded value for the caller to store. QA F4:
+     *  exactly-at-width is accepted; overflow is a Validation (a
+     *  caller error), never a database Invariant. */
+    public static BigDecimal fitWidth(BigDecimal v, int precision,
+                                      int scale, String field) {
+        BigDecimal r = v.setScale(scale, ROUNDING);
+        if (r.precision() - r.scale() > precision - scale) {
+            throw new ErrsException.Validation(field
+                    + " too large: max " + (precision - scale)
+                    + " integer digits and " + scale
+                    + " decimal places");
+        }
+        return r;
+    }
+
     /** Parse a legacy/DB decimal string or number; rejects null/blank. */
     public static BigDecimal parse(String v) {
         if (v == null || v.isBlank()) {

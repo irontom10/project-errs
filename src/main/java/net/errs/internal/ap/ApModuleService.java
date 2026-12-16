@@ -626,6 +626,7 @@ public class ApModuleService {
         if (billDate == null) {
             throw new ErrsException.Validation("bill date required");
         }
+        cap(invoiceNumber, 100, "invoice number");
         if (purchaseOrderId != null) {
             requirePo(purchaseOrderId);
         }
@@ -648,9 +649,17 @@ public class ApModuleService {
                 throw new ErrsException.Validation(
                         "bill line quantity must be > 0");
             }
+            // Entry width contract (QA F4): quantity DECIMAL(18,4),
+            // unit cost DECIMAL(19,4), description VARCHAR(500) —
+            // overflow is a Validation, not a database Invariant.
+            cap(desc.trim(), 500, "bill line description");
+            BigDecimal qty = Money.fitWidth(l.quantity(), 18, 4,
+                    "bill line quantity");
+            BigDecimal cost = l.unitCost() == null ? BigDecimal.ZERO
+                    : Money.fitWidth(l.unitCost(), 19, 4,
+                            "bill line unit cost");
             lines.add(new BillLine(null, l.partId(), desc.trim(),
-                    l.quantity(),
-                    l.unitCost() == null ? BigDecimal.ZERO : l.unitCost()));
+                    qty, cost));
         }
         return engines.engine().ap().postBill(vendorId, purchaseOrderId,
                 invoiceNumber, billDate, dueDate, lines);
@@ -665,11 +674,17 @@ public class ApModuleService {
             throw new ErrsException.Validation(
                     "payment reference required (idempotency key)");
         }
+        // Effective width is the derived journal key, not the column:
+        // vendor_payments.reference is VARCHAR(150), but the payment
+        // journal writes source_reference = "VENDOR-PAYMENT-" + ref
+        // into VARCHAR(120) — 15 + 105 = 120 exactly.
+        cap(ref, 105, "payment reference");
         String method = input.method() == null
                 ? null : input.method().trim();
         if (method == null || method.isEmpty()) {
             throw new ErrsException.Validation("payment method required");
         }
+        cap(method, 30, "payment method");
         if (input.paidAt() == null) {
             throw new ErrsException.Validation("payment date required");
         }
@@ -686,12 +701,16 @@ public class ApModuleService {
             if (amt == null) {
                 amt = remainingBalance(a.vendorBillId(), input.vendorId());
             }
+            // vendor_payment_allocations.amount DECIMAL(19,2).
+            amt = Money.fitWidth(amt, 19, 2, "allocation amount");
             sum = sum.add(amt);
             allocations.add(new Allocation(a.vendorBillId(), amt));
         }
         if (amount == null) {
-            amount = Money.round2(sum);
+            amount = sum;
         }
+        // vendor_payments.amount DECIMAL(19,2).
+        amount = Money.fitWidth(amount, 19, 2, "payment amount");
         return engines.engine().ap().payBills(input.vendorId(), amount,
                 method, input.paidAt(), ref, allocations);
     }
@@ -921,6 +940,16 @@ public class ApModuleService {
             throw new ErrsException.Validation(field + ": "
                     + e.getMessage());
         }
+    }
+
+    /** QA F4 width contract: exactly-at-width is accepted; over-width
+     *  is a Validation (MariaDB strict mode would raise Invariant). */
+    private static String cap(String s, int max, String field) {
+        if (s != null && s.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+        return s;
     }
 
     private static String str(Object v) {
