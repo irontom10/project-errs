@@ -127,8 +127,11 @@ public class ApPageController {
 
     @GetMapping("/ap/bills/{id}")
     public String billDetail(@PathVariable long id, Model model) {
-        model.addAttribute("bill", ap.bill(id));
-        model.addAttribute("title", "Vendor Bill " + id);
+        var bill = ap.bill(id);
+        model.addAttribute("bill", bill);
+        // No chrome title here: billdetail.html renders bill.title
+        // (invoice-number based) and the layout head is static — a
+        // PK-based model title would be a latent identifier leak.
         model.addAttribute("userId", "dev");
         model.addAttribute("shopName", "ERRS");
         return "internal/pages/ap/billdetail";
