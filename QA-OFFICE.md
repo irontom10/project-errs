@@ -290,3 +290,83 @@ P5 pagination, P6 hostile inputs ×4, P7 identifier scan): ar 17,
 statements 15, zip 14, vc-makes 13, vc-models 16, vc-engines 13,
 vc-transmissions 16, tab-validation 1, plus 13 SQL-backed ground
 truths — **134 total, 134 pass**.
+
+---
+
+# Round QA-3 (integrator): write paths + edge width caps, 2026-12-15
+
+QA-1 and QA-2 were read-only rounds; the write paths on the deferred
+pages were never probed. This round batteries them against the live
+dev instance (port 8095, shop 363) with self-cleaning fixtures, finds
+one real defect class, and fixes it. No push, per policy.
+
+## BATTERY (pre-fix)
+
+| Probe | Result |
+|---|---|
+| addMake blank | 400 Validation ✓ |
+| addMake valid | redirect, row visible, id extractable ✓ |
+| addMake duplicate | 409 Duplicate ✓ (`uq_vehicle_makes_shop`) |
+| deleteMake missing id | 404 NotFound ✓ |
+| delete cross-shop | impossible — `requireExists` is shop-scoped ✓ |
+| zip create blank / duplicate / valid / update missing | 400 / 409 / redirect / 404 ✓ |
+| **addMake 300-char** | **500** ✗ — F4 |
+| addModel bogus makeId | accepted (orphan) — SUSPECTED, no FK by schema design |
+
+## F4 — overlong input reaches the database and surfaces as 500
+
+`MysqlDataTruncation: Data truncation: Data too long for column
+'name'` wrapped as `ErrsException.Invariant("database failure: …")`
+→ HTTP 500. Reachable: `vehicle_engines.description` is varchar(50) —
+realistic engine descriptions overflow it; zip state is varchar(8),
+city varchar(64). Strict mode rejects (verified: no silent truncation
+on either dialect), so the failure mode is a 500 on ordinary typing,
+not data corruption.
+
+### Fix (this commit)
+
+Column-width caps at the service edge, mirroring the Boundary
+convention (400 at the edge, never a raw DB failure as 500):
+
+- `VehicleCatalogService`: `require(s, max, field)` + `optional(s,
+  max, field)` — make/model name 255, engine description 50,
+  transmission code 64 / description 50.
+- `ZipCodeService`: `cap(s, max, field)` — zip 20, city 64, state 8,
+  state name 64; applied on create and update.
+
+Widths verified identical in `portable-v1.sql` and MySQL
+(information_schema), so the caps are correct on both dialects; the
+check is Java-side, hence dialect-neutral by construction.
+Overlong input → `ErrsException.Validation("… too long (max N
+characters)")` → 400.
+
+### Tests
+
+- `VehicleCatalogGridTest.oversizedInputIsRejectedAtTheEdge` — RED
+  first (`Invariant: Data too long for column 'name'`), GREEN after.
+- `ZipCodesGridTest.oversizedZipFieldsAreRejectedAtTheEdge` — create
+  and update paths, self-cleaning fixtures.
+- Both include boundary cases: exactly-at-width input is still
+  accepted (and cleaned up).
+- Full suite: full suite **456/456** clean (one `EngineJournalTest` concurrency flake during the first run traced to a second app instance sharing the dev DB/workdir during the suite — passes isolated and in the clean re-run; not related to this fix).
+
+## LIVE RE-VERIFICATION (post-fix battery)
+
+15/15 checks against the fixed instance: 300-char make → 400 (was
+500), >50-char engine → 400, 21-char zip → 400, 65-char city → 400;
+blank → 400, valid → 302, duplicate → 409, missing → 404; exactly-
+at-width engine accepted → 302. All fixtures self-cleaned (DB verified
+zero QA3 residue).
+
+## SUSPECTED (report-only)
+
+- **Orphan model accepted**: `vehicle_models.make_id` has no FK
+  (index only); `addModel(99999999, …)` inserts and the grid renders
+  the make empty via LEFT JOIN + COALESCE. Schema designed without
+  FK; the UI constrains via the make dropdown. Flagged, not fixed.
+- **Width caps exist only on these two pages**: other write paths
+  (customer/vehicle/part forms) pass raw form values to inserts and
+  share the F4 class. A systematic sweep (caps or column widening)
+  is a product-scope decision.
+- Carried from QA-2: customers are not shop-scoped (global pool
+  across 542 shop_ids; balances are shop-scoped).
