@@ -370,3 +370,88 @@ zero QA3 residue).
   is a product-scope decision.
 - Carried from QA-2: customers are not shop-scoped (global pool
   across 542 shop_ids; balances are shop-scoped).
+---
+
+# Round QA-4 (integrator): core WO/estimate surfaces + the reports
+# range gap, 2026-12-15
+
+QA-1/2/3 never probed the shop's most-used flow: the open work-order
+and estimate lists, their tabs, and the detail pages. This round
+batteries them live (dev profile, port 8095, shop 363), statically
+audits the write-form field wiring, and closes a reports gap. No
+push, per policy.
+
+## LIST + DETAIL SURFACES — CLEAN
+
+- `/workorders`: 50 of 82 open WOs (SQL-exact), markers, hostile
+  inputs absorbed, pagination correct, no PK headers.
+- `/workorders/tickets`: tab routing exact — `tab=estimates` → 302
+  `Location: /estimates`, `tab=counter` → 302 `Location:
+  /workorders/tickets?tab=counter`, bogus tabs → 400. Counter tab:
+  0 rows == SQL (no unpaid counter sales on HIST) + empty state.
+- `/estimates`: 19 rows == SQL, all date cells render M/D/YYYY.
+- DATE_FORMAT (the portable alias) renders correctly on both list
+  types; NULL received_at → '' via COALESCE.
+- q search: membership verified across number/CUSTOMER/VEHICLE
+  columns (customer-fragment 8 rows, vehicle-fragment 4 rows,
+  number-fragment 2 rows, zzznomatch → empty).
+- Sorts monotonic both directions (string/ci); unknown sort → 400.
+- Detail pages: `/workorders/560` + `/estimates/33` render,
+  nonexistent ids → 404, `/workorders/new` → 200.
+
+Probe artifacts chased to ground (NOT product bugs, recorded so the
+next round does not re-chase): column-index mistakes ×3 (rendered
+columns are WO#/Customer/Company/Received/Model/Status — the SQL
+SELECT's id columns are not rendered), and urllib following 302s
+(curl confirms the redirects).
+
+## STATIC FORM AUDIT — CLEAN (no silent drops)
+
+Template field ↔ controller consumer cross-check on the WO/estimate
+write forms: `salesTaxRate` (edit form → `updateWoEdit`, with
+DECIMAL(9,6) scale validation + partial-submit semantics),
+`method` (complete/re-close handler), `cannedJobId` (@RequestParam,
+WO + estimate), `partNumber` → `resolvePartId` (unresolved numbers
+stay description lines — legacy tolerated), `vendorName`/`vendorId`
+→ `resolveOrInternal`. Every template field has a consumer; every
+controller key has a source.
+
+## REPORTS: SEMANTICS VERIFIED, GAP FIXED (F5)
+
+Per-family from/to semantics spot-checked across 10 report files:
+families that consume the params treat them as period ranges (GL
+trial balance with 1900→now defaults, AP purchases `dateRange` on
+bill_date, customer history `< to+1`, AR aging, inventory
+`InvSql.dateClause`); the balance sheet ignores them entirely. No
+as-of family reads `from`. The earlier "different semantics" scoping
+note conflated reports with the vehicle from/until LINK dates
+(write-path data — legitimately different).
+
+**F5**: inverted `from>to` on any report rendered a silently empty
+report on every range-consuming family — page view, print, api json,
+api csv alike (QA-OFFICE F1 contract violated; matrix P9). Fixed at
+the `ReportParams` canonical constructor — the single chokepoint all
+five controller construction sites (and the `export()` pass-through)
+go through. Same contract and message as `Boundary.dateRange`
+("from: start exceeds end"); one-sided and equal ranges stay valid.
+
+Red: `/reports/view/com-family?from=2026-12-15&to=2026-12-01` → 200.
+Green: 400. Sweep extended with 5 report probes + valid-range 200 +
+a constructor unit test; full suite **457/457**.
+
+## FLAKES SEEN (no action)
+
+- `EngineJournalTest.concurrentPostersNeverCollideOnEntryNumber`
+  (QA-3 note): second app instance sharing workdir/DB during the
+  suite; passes isolated + clean re-run.
+- `EngineReportsArMktFixTest.mailingLabelsAndPostcardsUseBilling
+  Address`: failed once in-suite (0 of 5 rows), passes isolated and
+  on full re-run. Its `run()` passes null/null from/to (the F5 fix
+  cannot fire) and per-method UUID fixtures rule out tag collisions.
+  Transient.
+
+## COVERAGE
+
+List/detail probes ~34 (first battery 24 + date/sort 5 + corrected
+re-checks 5) + 2 redirect verifications (curl) + 6 static field
+pairs + 10-file semantics spot-check. Suite 457/457.
