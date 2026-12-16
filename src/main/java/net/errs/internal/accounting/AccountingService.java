@@ -317,6 +317,7 @@ public class AccountingService {
     public List<Map<String, Object>> trialBalance(String from, String to) {
         LocalDate fd = Boundary.date(from, "from");
         LocalDate td = Boundary.date(to, "to");
+        Boundary.dateRange(fd, td);
         LocalDate f = fd == null ? LocalDate.of(1900, 1, 1) : fd;
         LocalDate t = td == null ? LocalDate.now() : td;
         return engines.engine().readTx(conn -> {
@@ -589,8 +590,7 @@ public class AccountingService {
     public ListGrid.Page<Map<String, Object>> glGridPage(
             LocalDate from, LocalDate to, int page, int size,
             Map<String, String> form) {
-        if (from != null && to != null && from.isAfter(to))
-            throw new ErrsException.Validation("from: start exceeds end");
+        Boundary.dateRange(from, to);
         int limit = ListGrid.size(size);
         List<ListGrid.Column> columns = glColumns();
         var sort = ListGrid.sort(form, columns, "date");
