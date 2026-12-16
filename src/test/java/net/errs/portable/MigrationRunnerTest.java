@@ -78,6 +78,27 @@ class MigrationRunnerTest {
         }
     }
 
+    /** 0017: the import's work_orders legacy Status/Type columns.
+     *  The H2 baseline already carries them (portable-v1), so the
+     *  runner must record the version without re-running the ALTER;
+     *  errs_db_2 (legacy raw schema) gains the columns for real. */
+    @Test
+    void workOrderLegacyColumnsConverge() throws Exception {
+        try (Connection c = freshShop()) {
+            MigrationRunner.run(c, 1);
+            assertTrue(versions(c).contains(
+                    "0017_work_order_legacy_columns"),
+                    "0017 must be recorded on the H2 baseline");
+            try (var s = c.createStatement();
+                 var r = s.executeQuery("SELECT legacy_status,"
+                         + " legacy_type FROM work_orders LIMIT 1")) {
+                // The query parses: both columns exist. The fresh shop
+                // has no work orders, so no row follows.
+                assertFalse(r.next());
+            }
+        }
+    }
+
     @Test
     void rerunIsIdempotent() throws Exception {
         try (Connection c = freshShop()) {
