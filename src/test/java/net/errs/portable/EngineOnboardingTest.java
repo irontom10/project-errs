@@ -117,6 +117,39 @@ class EngineOnboardingTest {
         }
     }
 
+    @Test
+    void freshInstallWithoutConfiguredTokenAllowsSetup() throws Exception {
+        // QA-5/F6: portable is the DEFAULT profile and ships no setup
+        // token anywhere — no default, no docs, no launch script. The
+        // fail-closed check bricked every fresh install: the setup form
+        // demanded a token no installer could ever know and every POST
+        // returned 403. The token is an operator lock — set -> enforced
+        // (setup() above covers that); unset -> setup must work.
+        try (var context = (ServletWebServerApplicationContext)
+                new SpringApplication(ErrsApplication.class).run(
+                "--spring.profiles.active=portable", "--server.address=127.0.0.1",
+                "--server.port=0", "--errs.open-browser=false",
+                "--bookshelf.path=" + dir.resolve("books2"),
+                "--bookshelf.preview-cache.path=" + dir.resolve("cache2"),
+                "--errs.data-dir=" + dir.resolve("shop-no-token"))) {
+            base = URI.create("http://127.0.0.1:"
+                    + context.getWebServer().getPort());
+            browser = HttpClient.newBuilder()
+                    .cookieHandler(new CookieManager()).build();
+            String fields = "_csrf=" + csrf(get("/setup"))
+                    + "&username=test&shopName=NoTokenShop"
+                    + "&password=temporary123&confirm=temporary123&setupToken=";
+            var result = post("/setup", fields);
+            assertEquals(302, result.statusCode(),
+                    "a fresh install with no configured token must be able "
+                    + "to complete setup");
+            assertTrue(result.headers().firstValue("location").orElseThrow()
+                    .endsWith("/setup/import"));
+            // The session is authenticated: the import prompt renders.
+            assertTrue(get("/setup/import").contains("Would you like to import"));
+        }
+    }
+
     private void checkPopulatedListsAndPricing() throws Exception {
         assertEquals(302,post("/customers","_csrf="+csrf(get("/"))
                 +"&customerKind=business&companyName=FleetTest").statusCode());

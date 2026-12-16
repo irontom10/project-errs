@@ -19,6 +19,7 @@
       <p class="auth-description">Create the first user account for this shop. Setup is available only while no active account has credentials.</p>
       <p th:if="${importedShop == true}" class="auth-message" role="status">Imported snapshot. Leave the shop name blank to keep MDB export available.</p>
       <p th:if="${param.error}" class="auth-message auth-error" role="alert">Passwords did not match.</p>
+      <p th:if="${tokenUnsetWarning == true}" class="auth-message" role="status">Setup authorization is not configured: anyone who can reach this page can complete first-time setup. To require a token, set errs.setup-token (environment ERRS_SETUP_TOKEN) and restart.</p>
       <form method="post" th:action="@{/setup}">
         <div th:if="${tokenRequired}">
           <label for="setupToken">Setup authorization</label>
