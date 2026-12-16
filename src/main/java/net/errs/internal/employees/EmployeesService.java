@@ -202,6 +202,11 @@ public class EmployeesService {
      *  ended_at (ck_time_entry_order guarantees ended >= started). */
     public void punch(long employeeId, String kind, Long workOrderId) {
         try (Connection conn = ds.getConnection()) {
+            // QA-6/F7-family: references validated at the edge — a
+            // nonexistent employee or work order used to surface as
+            // the raw FK violation -> Invariant 500.
+            requireRef(conn, "employees", "employee_id", employeeId,
+                    "employee");
             if ("out".equals(kind)) {
                 Long open = EngineDb.querySingle(conn,
                         "SELECT time_entry_id FROM time_entries"
@@ -217,6 +222,10 @@ public class EmployeesService {
                         "UPDATE time_entries SET ended_at = NOW(6)"
                         + " WHERE time_entry_id = ?", open);
             } else {
+                if (workOrderId != null) {
+                    requireRef(conn, "work_orders", "work_order_id",
+                            workOrderId, "work order");
+                }
                 EngineDb.exec(conn,
                         "INSERT INTO time_entries (employee_id,"
                         + " work_order_id, entry_kind, started_at)"
@@ -253,6 +262,12 @@ public class EmployeesService {
             throw new ErrsException.Validation(
                     "first and last name required");
         }
+        // QA-6/F9: dates validated + normalized at the edge — raw
+        // garbage used to fall through to MySQL 1292 / H2 conversion
+        // errors as Invariant 500.
+        String hireDate = normalizedDate(form.get("hireDate"), "hireDate");
+        String terminationDate = normalizedDate(
+                form.get("terminationDate"), "terminationDate");
         Long id = form.get("employeeId") == null
                 || form.get("employeeId").isBlank()
                 ? null : Boundary.id(form.get("employeeId"),
@@ -265,13 +280,7 @@ public class EmployeesService {
                         + " hire_date, termination_date, active)"
                         + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         code, first, last, form.get("email"),
-                        form.get("phone"),
-                        form.get("hireDate") == null
-                                || form.get("hireDate").isBlank()
-                                ? null : form.get("hireDate"),
-                        form.get("terminationDate") == null
-                                || form.get("terminationDate").isBlank()
-                                ? null : form.get("terminationDate"),
+                        form.get("phone"), hireDate, terminationDate,
                         Boolean.parseBoolean(
                                 form.getOrDefault("active", "true")));
             }
@@ -281,13 +290,7 @@ public class EmployeesService {
                     + " phone = ?, hire_date = ?, termination_date = ?,"
                     + " active = ? WHERE employee_id = ?",
                     code, first, last, form.get("email"),
-                    form.get("phone"),
-                    form.get("hireDate") == null
-                            || form.get("hireDate").isBlank()
-                            ? null : form.get("hireDate"),
-                    form.get("terminationDate") == null
-                            || form.get("terminationDate").isBlank()
-                            ? null : form.get("terminationDate"),
+                    form.get("phone"), hireDate, terminationDate,
                     Boolean.parseBoolean(
                             form.getOrDefault("active", "true")),
                     id);
@@ -309,14 +312,27 @@ public class EmployeesService {
                 "customerId");
         java.time.LocalDateTime startsAt = Boundary.requiredDateTime(
                 form.get("startsAt"), "startsAt");
+        Long assetId = Boundary.idOrNull(form.get("assetId"), "assetId");
         try (Connection conn = ds.getConnection()) {
+            // QA-6/F7-family: references validated at the edge — a
+            // well-formed but nonexistent customer/employee/asset
+            // used to surface as the FK violation -> Invariant 500.
+            requireRef(conn, "customers", "customer_id", customerId,
+                    "customer");
+            if (employeeId != null) {
+                requireRef(conn, "employees", "employee_id", employeeId,
+                        "employee");
+            }
+            if (assetId != null) {
+                requireRef(conn, "assets", "asset_id", assetId, "asset");
+            }
             return EngineDb.insertReturnKey(conn,
                     "INSERT INTO appointments (shop_id, customer_id,"
                     + " asset_id, assigned_employee_id, starts_at,"
                     + " expected_minutes, status, notes)"
                     + " VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?)",
                     engines.engine().config().shopId(), customerId,
-                    Boundary.idOrNull(form.get("assetId"), "assetId"),
+                    assetId,
                     employeeId,
                     java.sql.Timestamp.valueOf(startsAt),
                     Boundary.idOrNull(form.get("minutes"),
@@ -405,7 +421,21 @@ public class EmployeesService {
         }
         java.time.LocalDateTime startsAt = Boundary.dateTime(
                 form.get("startsAt"), "startsAt");
+        Long employeeId = Boundary.idOrNull(form.get("employeeId"),
+                "employeeId");
+        Long assetId = Boundary.idOrNull(form.get("assetId"), "assetId");
         try (Connection conn = ds.getConnection()) {
+            // QA-6/F7-family: references validated at the edge (same
+            // convention as createAppointment).
+            requireRef(conn, "customers", "customer_id", customerId,
+                    "customer");
+            if (employeeId != null) {
+                requireRef(conn, "employees", "employee_id", employeeId,
+                        "employee");
+            }
+            if (assetId != null) {
+                requireRef(conn, "assets", "asset_id", assetId, "asset");
+            }
             Long existing = EngineDb.querySingle(conn,
                     "SELECT COUNT(*) FROM appointments"
                     + " WHERE appointment_id = ? AND shop_id = ?"
@@ -423,9 +453,8 @@ public class EmployeesService {
                     + " starts_at = ?, expected_minutes = ?,"
                     + " notes = ? WHERE appointment_id = ? AND shop_id = ?",
                     customerId,
-                    Boundary.idOrNull(form.get("assetId"), "assetId"),
-                    Boundary.idOrNull(form.get("employeeId"),
-                            "employeeId"),
+                    assetId,
+                    employeeId,
                     java.sql.Timestamp.valueOf(startsAt),
                     Boundary.idOrNull(form.get("minutes"),
                             "minutes") == null
@@ -539,10 +568,18 @@ public class EmployeesService {
         var filters = ListGrid.filters(form, columns);
         String order = ListGrid.orderBy(columns, sort, "a.appointment_id");
         String q = form.get("q") == null ? "" : form.get("q").trim();
-        String employeeId = form.get("employeeId") == null ? ""
+        // QA-6/F8: filter values validated at the edge. The raw strings
+        // used to bind against the BIGINT/DATE slots directly — MySQL
+        // coerced garbage silently (empty result), H2 threw a conversion
+        // error (Invariant 500). One contract on both profiles: 400.
+        String employeeIdRaw = form.get("employeeId") == null ? ""
                 : form.get("employeeId").trim();
-        String apDate = form.get("apDate") == null ? ""
+        Long employeeFilter = employeeIdRaw.isEmpty() ? null
+                : Boundary.id(employeeIdRaw, "employeeId");
+        String apDateRaw = form.get("apDate") == null ? ""
                 : form.get("apDate").trim();
+        java.time.LocalDate apDate = apDateRaw.isEmpty() ? null
+                : Boundary.date(apDateRaw, "apDate");
         String like = "%" + q + "%";
         String predicate = " FROM appointments a"
                 + " JOIN customers c ON c.customer_id = a.customer_id"
@@ -557,10 +594,10 @@ public class EmployeesService {
                 + filters.sql();
         List<Object> args = new ArrayList<>();
         args.add(engines.engine().config().shopId());
-        args.add(employeeId);
-        args.add(employeeId);
-        args.add(apDate);
-        args.add(apDate);
+        args.add(employeeIdRaw);
+        args.add(employeeFilter == null ? "" : employeeFilter);
+        args.add(apDateRaw);
+        args.add(apDate == null ? "" : java.sql.Date.valueOf(apDate));
         java.util.Collections.nCopies(4, like).forEach(args::add);
         args.addAll(filters.args());
         return engines.engine().readTx(conn -> {
@@ -626,5 +663,28 @@ public class EmployeesService {
 
     private static String trim(String s) {
         return s == null ? "" : s.trim();
+    }
+
+    /** QA-6/F9: edge-validate an optional date; returns the normalized
+     *  YYYY-MM-DD string (null when blank). Garbage rejects as 400
+     *  instead of falling through to a SQL conversion error (500). */
+    private static String normalizedDate(Object v, String field) {
+        String s = Boundary.text(v);
+        return s == null || s.isBlank() ? null
+                : Boundary.date(s, field).toString();
+    }
+
+    /** QA-6/F7-family: edge-validate an FK reference before write —
+     *  mirrors the WorkOrderService/EstimateService requireRef
+     *  convention. Existence only; soft-deleted rows keep their
+     *  current behavior. */
+    private static void requireRef(java.sql.Connection conn, String table,
+            String pk, long id, String label) throws java.sql.SQLException {
+        Long n = EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM " + table + " WHERE " + pk + " = ?",
+                rs -> rs.getLong(1), id);
+        if (n == null || n == 0) {
+            throw new ErrsException.Validation(label + " not found");
+        }
     }
 }
