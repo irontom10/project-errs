@@ -24,7 +24,7 @@ final class AutosImport {
                 "engine","Engine","transmission","Trans","license_plate","License","license_region","LicState","notes","Comments"),
         new Mapping("tblEmployees","EmployeeId","employees","employee_id","phone","OfficePhone"),
         new Mapping("tblVendors","VendorID","vendors","vendor_id",
-                "vendor_code","LookupCode","contact_name","ContactName","phone","Phone","email","email",
+                "vendor_code","VendorID","contact_name","ContactName","phone","Phone","email","email",
                 "address_line1","Address","city","City","region","State","postal_code","Zip","notes","Comments"),
         new Mapping("tblParts","PartID","parts","part_id","sku","SKUNo","notes","Comments","tire_size","TireSize"),
         new Mapping("tblWorkorders","WorkorderID","work_orders","work_order_id",
@@ -188,6 +188,18 @@ final class AutosImport {
             case "work_order_labor","work_order_parts" -> {
                 Long wo = ref("work_orders",r.get("WorkOrderID"));
                 if (wo==null) return false;
+                if (table.equals("work_order_parts")
+                        && (r.get("Quantity")==null || r.get("Price")==null
+                            || (r.get("Quantity") instanceof Number qn
+                                && qn.doubleValue()==0))) {
+                    // Null Quantity/Price were always skipped; zero
+                    // quantity violates ck_wo_part_quantity (quantity
+                    // <> 0) — the reference import (import_history.py)
+                    // skips those rows and they stay in source.
+                    // Negatives are returns and stay. Checked before
+                    // the line counter so skips leave no line gap.
+                    return false;
+                }
                 f.put("work_order_id",wo);
                 f.put("line_number",lines.merge(wo,1,Integer::sum));
                 if (table.equals("work_order_labor")) {
@@ -201,7 +213,6 @@ final class AutosImport {
                         if (r.get(k) instanceof Number n && n.doubleValue()>=0)
                             f.put(k.equals("ActualTime")?"actual_hours":"estimated_hours",n);
                 } else {
-                    if (r.get("Quantity")==null || r.get("Price")==null) return false;
                     f.put("description",Objects.toString(r.get("PartDescription"),""));
                     f.put("part_id",ref("parts",r.get("PartID")));
                     f.put("vendor_id",ref("vendors",r.get("VendorID")));

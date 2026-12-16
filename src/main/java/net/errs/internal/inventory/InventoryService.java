@@ -626,6 +626,11 @@ public class InventoryService {
             throw new ErrsException.Validation(
                     "adjustment quantity must be nonzero");
         }
+        // QA F4 width contract: inventory_movements.quantity_change
+        // DECIMAL(18,4); overflow is a Validation, not a database
+        // Invariant.
+        final BigDecimal qty =
+                Money.fitWidth(delta, 18, 4, "adjustment quantity");
         return engines.engine().db().inTx(conn -> {
             Long stock = EngineDb.querySingle(conn,
                     "SELECT COUNT(*) FROM parts WHERE part_id = ?"
@@ -637,7 +642,7 @@ public class InventoryService {
             net.errs.engine.inventory.InventoryService inv =
                     engines.engine().inventory();
             net.errs.engine.inventory.InventoryService.MovementResult res =
-                    inv.adjust(conn, partId, delta,
+                    inv.adjust(conn, partId, qty,
                             reason == null || reason.isBlank()
                                     ? "manual count correction"
                                     : reason.trim());

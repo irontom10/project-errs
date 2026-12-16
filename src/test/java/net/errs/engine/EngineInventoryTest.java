@@ -153,6 +153,20 @@ class EngineInventoryTest {
     }
 
     @Test
+    void oversizeDeltaIs400() throws Exception {
+        // quantity_change DECIMAL(18,4): overflow is a Validation
+        // (QA F4 entry width), never a database Invariant.
+        MockMvc mvc = api();
+        mvc.perform(post("/api/v1/inventory/adjustments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "partId", env.handles().partStockId(),
+                                "delta", new BigDecimal("1e30")))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Validation"));
+    }
+
+    @Test
     void pageCountMatchesPartLocationRowsAndClampsPage() throws Exception {
         long part = env.handles().partStockId();
         long second;

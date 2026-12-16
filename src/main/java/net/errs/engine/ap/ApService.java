@@ -93,8 +93,13 @@ public final class ApService {
                     throw new ErrsException.Validation(
                             "bill line unit cost must be >= 0");
                 }
-                subtotal = subtotal.add(Money.product(l.quantity(),
-                        Money.nz(l.unitCost())));
+                // line_total DECIMAL(19,4): a max-width qty x max-width
+                // cost overflows the product even when both inputs fit
+                // the module caps — caller error, reject at entry.
+                BigDecimal lineTotal = Money.fitWidth(
+                        Money.product(l.quantity(), Money.nz(l.unitCost())),
+                        19, 4, "bill line total");
+                subtotal = subtotal.add(lineTotal);
             }
             subtotal = Money.round2(subtotal);
             if (subtotal.signum() <= 0) {
@@ -267,7 +272,10 @@ public final class ApService {
                 a.vendorBillId()).stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal ceiling = total.subtract(Money.nz(already));
         if (Money.round2(a.amount()).compareTo(ceiling) > 0) {
-            throw new ErrsException.Invariant(
+            // Caller error, same class as the intra-payment duplicate
+            // reclassification (7bd63f7): the allocation exceeds what
+            // the bill can absorb — Validation, not Invariant.
+            throw new ErrsException.Validation(
                     "allocation " + a.amount() + " exceeds remaining balance "
                     + ceiling + " of bill " + a.vendorBillId());
         }

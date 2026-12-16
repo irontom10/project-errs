@@ -1,11 +1,15 @@
 package net.errs.internal.parts;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.util.Map;
+import net.errs.engine.ErrsException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +29,8 @@ class CategoryGridTest {
     MockMvc mvc;
     @Autowired
     PartService parts;
+    @Autowired
+    javax.sql.DataSource ds;
 
     @Test
     void pageRendersTheSharedGrid() throws Exception {
@@ -67,5 +73,26 @@ class CategoryGridTest {
                 Map.of("f_name", "Grid Cat", "order", "name:desc"));
         assertTrue(desc.items().get(0).name().startsWith("Grid Cat B"),
                 "name:desc must sort the fixtures B before A");
+    }
+
+    @Test
+    void overwidthCategoryRejectedAtEntry() throws Exception {
+        String run = String.valueOf(System.nanoTime());
+        // category_code VARCHAR(100), name VARCHAR(150): overflow is
+        // a Validation (QA F4), never a database Invariant.
+        assertThrows(ErrsException.Validation.class,
+                () -> parts.addCategory("C".repeat(101), "Long Code"));
+        assertThrows(ErrsException.Validation.class,
+                () -> parts.addCategory("GCW-" + run, "N".repeat(151)));
+        // exactly at width is accepted (QA F4 contract)
+        String code = "GCX-" + run;
+        code = code + "X".repeat(100 - code.length());
+        long id = parts.addCategory(code, "N".repeat(150));
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement(
+                     "DELETE FROM part_categories WHERE category_id = ?")) {
+            ps.setLong(1, id);
+            ps.executeUpdate();
+        }
     }
 }

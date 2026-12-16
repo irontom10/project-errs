@@ -165,7 +165,9 @@ class EngineArApTest {
         var bill = engine.ap().postBill(h.vendorId(), null, "VIN-2",
                 LocalDate.now(), null,
                 List.of(new BillLine(null, null, "svc", d("1"), d("40.00"))));
-        assertThrows(ErrsException.Invariant.class, () ->
+        // Caller error, same class as 7bd63f7 (intra-payment duplicate):
+        // Validation, not Invariant.
+        assertThrows(ErrsException.Validation.class, () ->
                 engine.ap().payBills(h.vendorId(), d("50.00"), "CHECK",
                         LocalDateTime.now(), "VPAY-2",
                         List.of(new Allocation(bill.vendorBillId(),
