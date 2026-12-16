@@ -91,23 +91,27 @@ public class ApPageController {
                              @RequestParam(required = false)
                              List<String> lineUnitCost) {
         List<ApModuleService.BillLineInput> lines = new ArrayList<>();
-        if (linePartNumber != null) {
-            for (int i = 0; i < linePartNumber.size(); i++) {
-                String pn = at(linePartNumber, i);
-                String desc = at(lineDescription, i);
-                String qty = at(lineQuantity, i);
-                String cst = at(lineUnitCost, i);
-                if (isBlank(pn) && isBlank(desc) && isBlank(qty)
-                        && isBlank(cst)) {
-                    continue;
-                }
-                Map<String, String> f = new java.util.LinkedHashMap<>();
-                f.put("partNumber", pn);
-                f.put("description", desc);
-                f.put("quantity", qty);
-                f.put("unitCost", cst);
-                lines.add(ap.lineFromForm(f));
+        // Drive the row loop by the widest line list: a client may
+        // submit any subset of the four row fields (the shared form
+        // submits all four, but partial posts must still bind).
+        int rowCount = Math.max(size(linePartNumber),
+                Math.max(size(lineDescription),
+                        Math.max(size(lineQuantity), size(lineUnitCost))));
+        for (int i = 0; i < rowCount; i++) {
+            String pn = at(linePartNumber, i);
+            String desc = at(lineDescription, i);
+            String qty = at(lineQuantity, i);
+            String cst = at(lineUnitCost, i);
+            if (isBlank(pn) && isBlank(desc) && isBlank(qty)
+                    && isBlank(cst)) {
+                continue;
             }
+            Map<String, String> f = new java.util.LinkedHashMap<>();
+            f.put("partNumber", pn);
+            f.put("description", desc);
+            f.put("quantity", qty);
+            f.put("unitCost", cst);
+            lines.add(ap.lineFromForm(f));
         }
         var result = ap.createBill(
                 parseId(head.get("vendorId"), "vendorId"),
@@ -202,7 +206,7 @@ public class ApPageController {
         ap.pay(new ApModuleService.PaymentInput(
                 parseId(require(request, "vendorId"), "vendorId"),
                 isBlank(amount) ? null
-                        : new java.math.BigDecimal(amount.trim()),
+                        : net.errs.engine.Money.parse(amount),
                 request.getParameter("method"),
                 ap.dateTime(request.getParameter("paidAt")),
                 request.getParameter("reference"),
@@ -232,8 +236,12 @@ public class ApPageController {
         }
     }
 
+    private static int size(List<String> list) {
+        return list == null ? 0 : list.size();
+    }
+
     private static String at(List<String> list, int i) {
-        return i < list.size() ? list.get(i) : null;
+        return list != null && i < list.size() ? list.get(i) : null;
     }
 
     private static boolean isBlank(String s) {
