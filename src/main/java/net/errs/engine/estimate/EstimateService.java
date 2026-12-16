@@ -121,6 +121,19 @@ public final class EstimateService {
         }
         return db.inTx(conn -> {
             requireDraft(conn, estimateId);
+            // QA-8 FK-existence sweep: line refs validated at the edge
+            // — a well-formed but nonexistent part/labor code used to
+            // fall through to the FK violation (fk_est_line_part /
+            // fk_est_line_labor) and surface as an Invariant 500.
+            // Existence only (QA-5/F7 convention).
+            if (line.partId() != null) {
+                requireRef(conn, "parts", "part_id",
+                        line.partId(), "part");
+            }
+            if (line.laborCodeId() != null) {
+                requireRef(conn, "labor_codes", "labor_code_id",
+                        line.laborCodeId(), "labor code");
+            }
             Integer max = EngineDb.querySingle(conn,
                     "SELECT line_number FROM estimate_lines"
                     + " WHERE estimate_id = ? ORDER BY line_number DESC LIMIT 1 FOR UPDATE",
