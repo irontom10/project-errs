@@ -202,3 +202,91 @@ columns × 4 range forms, GL from/to trio — **154 total, 125 pass** (29 fails
 = F2 ×20 + F3-page ×9).
 
 Deferred pages: 0 probes (integrator-owned this round).
+
+---
+
+# Round QA-2 (integrator): the four deferred pages, 2026-12-15
+
+Integrator follow-up on QA-1's deferral ("Deferred pages: 0 probes,
+integrator-owned this round"). Dev profile, port 8095, shop 363 HIST,
+HEAD after the range-validation merge. Read-only HTTP probes + SQL
+ground truth via the `errs-engine-db` container socket. No code,
+template or test modified by this round; this section is its only repo
+change.
+
+## VERDICTS
+
+| Route | Page | Probes | Verdict | Note |
+|---|---|---|---|---|
+| `/accounting/ar` | AR detail | 17 + 4 SQL-backed | PASS | Shared customer grid; q, column filters, creditLimit range (min>max → 400), sort, pagination, hostile inputs; total pages 63 == ceil(1565/25) |
+| `/accounting/statements` | Customer statements | 15 + 1 SQL-backed | PASS | Same grid, q passthrough verified (ACC TEST → 25 rows, all match) |
+| `/system/zip-codes` | Zip autofill | 14 + 2 SQL-backed | PASS | Inline-edit grid; q=Holtsville → 3 rows all match; total pages 1661 == ceil(41502/25); city/state/stateName render via input value attrs (see anomalies) |
+| `/system/vehicle-catalog` | 4 tabs (makes/models/engines/transmissions) | 32 + tab 400 | PASS | Per-tab sort/filter/q/pagination; unknown tab → 400; no PK columns or fields |
+
+**Headline: 121 matrix probes → 121 pass; 9 SQL-backed sharpened
+checks → 9 pass. Zero product defects found.** Three probe artifacts
+were chased to ground and are documented below so the next round does
+not re-chase them.
+
+## SQL-BACKED CHECKS (not vacuous)
+
+- AR `q=ACC TEST` → SQL 35 matches; grid page 1 = 25 rows, every name
+  contains the fragment (ci); 2 pages == ceil(35/25).
+- AR `f_creditLimitMin=1` → exactly 7 rows, all 500.00; SQL: 7 of
+  1,565 alive customers have `credit_limit >= 1`.
+- Negative controls (`q=zzznomatch`) → 0 rows on AR and zip pages.
+- Totals: customers 1,565 → 63 pages @25; zips 41,502 (all shop 363,
+  all cities non-empty, 40,993 with state) → 1,661 pages @25. Both
+  exact.
+
+## ANOMALIES INVESTIGATED — NOT PRODUCT BUGS
+
+1. **Models-tab `q=Del` matched all 6 rows.** Correct behavior:
+   "Mo**del**" contains "del" under `utf8mb4_unicode_ci`; the raw SQL
+   predicate returns 6 over the same fixture data. The probe had
+   borrowed its fragment from the *Delete* button text — pick filter
+   fragments from data columns, and prefer negative controls over
+   "rows <= baseline" when the baseline page is full.
+2. **Zip page city/state cells looked empty.** Extractor artifact:
+   those cells are inline-edit `<input>` elements; raw HTML carries
+   `value="Holtsville"` / `value="NY"` / `value="New York"`, matching
+   the DB row exactly. Text-only tag-stripping reads them as empty —
+   cell extraction on ListGrid pages must also read input `value`
+   attrs.
+3. **AR Credit Limit column empty on page 1.** Genuine NULL data
+   (only 7 customers have limits); `NULL` rendering as an empty cell
+   is legitimate.
+
+## SUSPECTED (report-only, no fix this round)
+
+- **Customers are not shop-scoped.** `customerGridPage` (AR,
+  statements, and the `/customers` list) selects
+  `FROM customers c WHERE c.deleted_at IS NULL AND (…)` — the
+  `customers` table has no `shop_id` column, while `errs_db_2` holds
+  542 distinct shop_ids and balances ARE shop-scoped
+  (`ArService.customerBalanceSql`). One shop's AR list therefore
+  shows every shop's customers. This may be deliberate (shared
+  customer base across a multi-shop group — the legacy A2K shape) or
+  a scoping gap; either way it is a schema/product decision
+  (migration + shared-customer semantics), not a QA fix. Flagged for
+  Jesse.
+- Dev DB carries test-fixture residue (`Grid Make/Model/Engine …`,
+  `ACC TEST …` customers) from suite runs against `errs_db_2`.
+  Cosmetic, dev-only.
+
+## PORTABLE
+
+`ZipCodeService` and `VehicleCatalogService` SQL is
+LIKE/ESCAPE/COALESCE/TRIM/CONCAT only — no MySQL-isms (scanned). The
+AR/statements path adds nothing MySQL-specific beyond QA-1's already
+fixed aging expression. No portable instance spun up this round; the
+grid machinery itself is H2-covered by the suite.
+
+## COVERAGE
+
+Matrix per page (P1 baseline+markers, P2 sort asc/desc + unknown-sort
+400, P3 q + column filter, P4 numeric range + min>max 400 (AR only),
+P5 pagination, P6 hostile inputs ×4, P7 identifier scan): ar 17,
+statements 15, zip 14, vc-makes 13, vc-models 16, vc-engines 13,
+vc-transmissions 16, tab-validation 1, plus 13 SQL-backed ground
+truths — **134 total, 134 pass**.
