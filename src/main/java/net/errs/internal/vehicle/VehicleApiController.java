@@ -74,7 +74,7 @@ public class VehicleApiController {
     public Map<String, Object> endLink(@PathVariable long id,
                                        @PathVariable long linkId,
                                        @RequestBody Map<String, String> body) {
-        vehicles.endLink(linkId, body.get("until"));
+        vehicles.endLink(id, linkId, body.get("until"));
         return Map.of("linkId", linkId);
     }
 }

@@ -1,8 +1,8 @@
 package net.errs.internal.vehicle;
 
 import java.sql.Connection;
-import java.sql.Date;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +12,7 @@ import net.errs.common.web.ListGrid;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Service;
 
 /**
@@ -216,27 +217,58 @@ public class VehicleService {
 
     public long create(Map<String, String> f) {
         require(f, "vin", "unit_number", "serial_number");
+        AssetFields v = assetFields(f);
         try (Connection c = ds.getConnection()) {
-            return EngineDb.insertReturnKey(c,
-                    "INSERT INTO assets (asset_kind, unit_number, vin,"
-                    + " serial_number, manufacturer, model, model_year,"
-                    + " engine, transmission, license_plate,"
-                    + " license_region, color, notes)"
-                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    f.getOrDefault("kind", "vehicle"),
-                    blank(f.get("unitNumber")), blank(f.get("vin")),
-                    blank(f.get("serialNumber")), blank(f.get("make")),
-                    blank(f.get("model")), year(f.get("year")),
-                    blank(f.get("engine")), blank(f.get("transmission")),
-                    blank(f.get("plate")), blank(f.get("plateRegion")),
-                    blank(f.get("color")), blank(f.get("notes")));
+            return insertAsset(c, v);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("vehicle insert failed", e);
         }
     }
 
+    /** Atomic create + optional owner link: the POST /vehicles form can
+     *  carry customerId + linkFrom. QA-8: a rejected link (unknown
+     *  customer, garbage link-from date) rolls the vehicle back with
+     *  it — no orphan vehicle behind a 400. */
+    public long createWithOwner(Map<String, String> f) {
+        require(f, "vin", "unit_number", "serial_number");
+        String cid = f.get("customerId");
+        Long customerId = cid == null || cid.isBlank() ? null
+                : Boundary.id(cid, "customerId");
+        LocalDate linkFrom = Boundary.date(f.get("linkFrom"), "link from");
+        AssetFields v = assetFields(f);
+        return new EngineDb(ds).inTx(conn -> {
+            if (customerId != null) {
+                requireRef(conn, "customers", "customer_id", customerId,
+                        "customer");
+            }
+            long id = insertAsset(conn, v);
+            if (customerId != null) {
+                EngineDb.exec(conn,
+                        "INSERT INTO asset_customer_links (asset_id,"
+                        + " customer_id, relationship_kind, valid_from,"
+                        + " valid_until) VALUES (?, ?, 'owner', ?, NULL)",
+                        id, customerId, linkFrom);
+            }
+            return id;
+        });
+    }
+
+    private static long insertAsset(Connection c, AssetFields v)
+            throws SQLException {
+        return EngineDb.insertReturnKey(c,
+                "INSERT INTO assets (asset_kind, unit_number, vin,"
+                + " serial_number, manufacturer, model, model_year,"
+                + " engine, transmission, license_plate,"
+                + " license_region, color, notes)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                v.kind(), v.unit(), v.vin(), v.serial(), v.make(),
+                v.model(), v.year(), v.engine(), v.trans(), v.plate(),
+                v.region(), v.color(), v.notes());
+    }
+
     public void update(long id, Map<String, String> f) {
         get(id);
+        AssetFields v = assetFields(f);
         try (Connection c = ds.getConnection()) {
             EngineDb.exec(c,
                     "UPDATE assets SET unit_number = ?, vin = ?,"
@@ -244,12 +276,9 @@ public class VehicleService {
                     + " model_year = ?, engine = ?, transmission = ?,"
                     + " license_plate = ?, license_region = ?, color = ?,"
                     + " notes = ? WHERE asset_id = ?",
-                    blank(f.get("unitNumber")), blank(f.get("vin")),
-                    blank(f.get("serialNumber")), blank(f.get("make")),
-                    blank(f.get("model")), year(f.get("year")),
-                    blank(f.get("engine")), blank(f.get("transmission")),
-                    blank(f.get("plate")), blank(f.get("plateRegion")),
-                    blank(f.get("color")), blank(f.get("notes")), id);
+                    v.unit(), v.vin(), v.serial(), v.make(), v.model(),
+                    v.year(), v.engine(), v.trans(), v.plate(),
+                    v.region(), v.color(), v.notes(), id);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("vehicle update failed", e);
         }
@@ -258,21 +287,30 @@ public class VehicleService {
     /** Links an existing customer to an existing vehicle. */
     public long addLink(long assetId, long customerId, String kind,
                         String from, String until) {
-        if (!List.of("owner", "operator", "bill_to", "other").contains(kind)) {
+        if (kind == null || !List.of("owner", "operator", "bill_to",
+                "other").contains(kind)) {
             throw new ErrsException.Validation(
                     "relationship kind must be owner/operator/bill_to/other");
         }
-        if (until != null && !until.isBlank() && from != null
-                && !from.isBlank() && until.compareTo(from) < 0) {
+        // QA-8/F9: Boundary.date rejects garbage with a 400 — raw
+        // Date.valueOf threw uncaught IllegalArgumentException (500).
+        LocalDate dFrom = Boundary.date(from, "valid_from");
+        LocalDate dUntil = Boundary.date(until, "valid_until");
+        if (dFrom != null && dUntil != null && dUntil.isBefore(dFrom)) {
             throw new ErrsException.Validation(
                     "valid_until must not precede valid_from");
         }
         try (Connection c = ds.getConnection()) {
+            // QA-8/F7: existence before write — a raw FK violation was
+            // a 500 ('link insert failed').
+            requireRef(c, "assets", "asset_id", assetId, "vehicle");
+            requireRef(c, "customers", "customer_id", customerId,
+                    "customer");
             return EngineDb.insertReturnKey(c,
                     "INSERT INTO asset_customer_links (asset_id,"
                     + " customer_id, relationship_kind, valid_from,"
                     + " valid_until) VALUES (?, ?, ?, ?, ?)",
-                    assetId, customerId, kind, date(from), date(until));
+                    assetId, customerId, kind, dFrom, dUntil);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("link insert failed", e);
         }
@@ -280,31 +318,74 @@ public class VehicleService {
 
     /** Legacy frmVehicleTransfer: move the vehicle to another
      *  customer — end every currently valid link at the transfer
-     *  date and open a new owner link from that date. */
+     *  date and open a new owner link from that date. QA-8: one
+     *  transaction, with references and the link-period CHECK
+     *  guarded before any write. */
     public void transfer(long assetId, long toCustomerId, String from) {
-        String d = from == null || from.isBlank() ? null : from.trim();
-        try (Connection c = ds.getConnection()) {
-            EngineDb.exec(c,
+        LocalDate d = Boundary.date(from, "transfer date");
+        LocalDate effective = d == null ? LocalDate.now() : d;
+        new EngineDb(ds).inTx(conn -> {
+            requireRef(conn, "assets", "asset_id", assetId, "vehicle");
+            requireRef(conn, "customers", "customer_id", toCustomerId,
+                    "customer");
+            // ck_asset_link_period: a link may not end before it
+            // starts (a raw CHECK violation was a 500).
+            Long startsAfter = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM asset_customer_links"
+                    + " WHERE asset_id = ?"
+                    + " AND (valid_until IS NULL OR valid_until >"
+                    + " CURRENT_DATE) AND valid_from IS NOT NULL"
+                    + " AND valid_from > ?",
+                    rs -> rs.getLong(1), assetId, effective);
+            if (startsAfter != null && startsAfter > 0) {
+                throw new ErrsException.Validation(
+                        "transfer date precedes an existing link start");
+            }
+            EngineDb.exec(conn,
                     "UPDATE asset_customer_links SET valid_until = ?"
                     + " WHERE asset_id = ?"
                     + " AND (valid_until IS NULL OR valid_until >"
                     + " CURRENT_DATE)",
-                    d == null ? java.time.LocalDate.now() : date(d),
-                    assetId);
-        } catch (SQLException e) {
-            throw new ErrsException.Invariant("link end failed", e);
-        }
-        addLink(assetId, toCustomerId, "owner", d, null);
+                    effective, assetId);
+            EngineDb.exec(conn,
+                    "INSERT INTO asset_customer_links (asset_id,"
+                    + " customer_id, relationship_kind, valid_from,"
+                    + " valid_until) VALUES (?, ?, 'owner', ?, NULL)",
+                    assetId, toCustomerId, d);
+            return null;
+        });
     }
 
-    public void endLink(long linkId, String until) {
+    /** QA-8/F14: the link must belong to the asset in the path — an
+     *  unknown or foreign link is a 404, never a silent no-op or a
+     *  cross-asset write; and the end date may not precede the link
+     *  start (ck_asset_link_period, a raw CHECK violation was 500). */
+    public void endLink(long assetId, long linkId, String until) {
         if (until == null || until.isBlank()) {
             throw new ErrsException.Validation("end date required");
         }
+        LocalDate d = Boundary.date(until, "end date");
         try (Connection c = ds.getConnection()) {
+            Long owned = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM asset_customer_links"
+                    + " WHERE link_id = ? AND asset_id = ?",
+                    rs -> rs.getLong(1), linkId, assetId);
+            if (owned == null || owned == 0) {
+                throw new ErrsException.NotFound(
+                        "link not found: " + linkId);
+            }
+            Long startsAfter = EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM asset_customer_links"
+                    + " WHERE link_id = ? AND valid_from IS NOT NULL"
+                    + " AND valid_from > ?",
+                    rs -> rs.getLong(1), linkId, d);
+            if (startsAfter != null && startsAfter > 0) {
+                throw new ErrsException.Validation(
+                        "end date must not precede the link start");
+            }
             EngineDb.exec(c, "UPDATE asset_customer_links"
-                    + " SET valid_until = ? WHERE link_id = ?",
-                    date(until), linkId);
+                    + " SET valid_until = ? WHERE link_id = ?"
+                    + " AND asset_id = ?", d, linkId, assetId);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("link update failed", e);
         }
@@ -403,8 +484,56 @@ public class VehicleService {
         return s == null || s.trim().isEmpty() ? null : s.trim();
     }
 
-    private static Date date(String s) {
-        return s == null || s.isBlank() ? null : Date.valueOf(s);
+    /** QA-8/F4: optional text within the column width (QA-3 cap
+     *  convention); null passes through (blank already normalized).
+     *  Widths mirror the assets DDL — identical in MySQL and
+     *  portable-v1.sql. */
+    private static String cap(String s, int max, String field) {
+        if (s != null && s.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+        return s;
+    }
+
+    /** QA-8/F7: edge-validate an FK reference before write (QA-7
+     *  requireRef convention): existence only, labelled 400 on a
+     *  miss — never a raw constraint violation as 500. */
+    private static void requireRef(Connection conn, String table,
+            String pk, long id, String label) throws SQLException {
+        Long n = EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM " + table + " WHERE " + pk + " = ?",
+                rs -> rs.getLong(1), id);
+        if (n == null || n == 0) {
+            throw new ErrsException.Validation(label + " not found");
+        }
+    }
+
+    /** QA-8/F4: the assets write fields, blanked and width-capped in
+     *  one place so create, update and create-with-owner cannot drift
+     *  apart. model_year is a Short; notes is TEXT (uncapped). */
+    private record AssetFields(String kind, String unit, String vin,
+                               String serial, String make, String model,
+                               Short year, String engine, String trans,
+                               String plate, String region, String color,
+                               String notes) {}
+
+    private static AssetFields assetFields(Map<String, String> f) {
+        String kind = blank(f.get("kind"));
+        return new AssetFields(
+                kind == null ? "vehicle" : cap(kind, 30, "asset kind"),
+                cap(blank(f.get("unitNumber")), 100, "unit number"),
+                cap(blank(f.get("vin")), 50, "VIN"),
+                cap(blank(f.get("serialNumber")), 100, "serial number"),
+                cap(blank(f.get("make")), 120, "make"),
+                cap(blank(f.get("model")), 120, "model"),
+                year(f.get("year")),
+                cap(blank(f.get("engine")), 120, "engine"),
+                cap(blank(f.get("transmission")), 120, "transmission"),
+                cap(blank(f.get("plate")), 30, "license plate"),
+                cap(blank(f.get("plateRegion")), 40, "license region"),
+                cap(blank(f.get("color")), 50, "color"),
+                blank(f.get("notes")));
     }
 
     private static Short year(String s) {

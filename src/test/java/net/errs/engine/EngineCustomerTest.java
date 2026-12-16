@@ -164,7 +164,7 @@ class EngineCustomerTest {
         vehicles.addLink(veh, cust, "owner", "2000-01-01", null);
         assertEquals(1, vehicles.byCustomer(cust, 0, 10).size());
         long linkId = (Long) vehicles.links(veh).get(0).get("id");
-        vehicles.endLink(linkId, "2024-12-31");
+        vehicles.endLink(veh, linkId, "2024-12-31");
         // ended link no longer counts as current owner
         assertEquals(0, vehicles.byCustomer(cust, 0, 10).size());
         assertThrows(ErrsException.Validation.class,

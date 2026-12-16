@@ -100,12 +100,10 @@ public class VehiclePageController {
 
     @PostMapping("/vehicles")
     public String create(@RequestParam Map<String, String> form) {
-        long id = vehicles.create(form);
-        String cid = form.get("customerId");
-        if (cid != null && !cid.isBlank()) {
-            vehicles.addLink(id, Boundary.id(cid, "customerId"), "owner",
-                    form.get("linkFrom"), null);
-        }
+        // QA-8: atomic create + optional owner link — a rejected link
+        // (unknown customer, garbage date) no longer leaves an orphan
+        // vehicle behind
+        long id = vehicles.createWithOwner(form);
         return "redirect:/vehicles/" + id;
     }
 
@@ -140,7 +138,9 @@ public class VehiclePageController {
     @PostMapping("/vehicles/{id}/links/{linkId}/end")
     public String endLink(@PathVariable long id, @PathVariable long linkId,
                           @RequestParam String until) {
-        vehicles.endLink(linkId, until);
+        // QA-8/F14: scoped to the path asset — a foreign or unknown
+        // link is a 404, never a silent no-op or cross-asset write
+        vehicles.endLink(id, linkId, until);
         return "redirect:/vehicles/" + id;
     }
 }

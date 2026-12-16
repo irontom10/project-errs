@@ -39,6 +39,15 @@ public final class PricingService {
         return value;
     }
 
+    /** QA-8/F15: edge validation for the pricing-page cost calculator.
+     *  Same bound as every downstream consumer, so an invalid cost is a
+     *  400 whether or not a matrix is configured. Null passes through. */
+    public static void validateCost(BigDecimal value) {
+        if (value != null) {
+            bounded(value, "cost");
+        }
+    }
+
     /** Each threshold is inclusive; the last tier is open ended. */
     public static BigDecimal markup(BigDecimal cost, List<Tier> tiers) {
         return stackedMarkup(cost, List.of(tiers));
