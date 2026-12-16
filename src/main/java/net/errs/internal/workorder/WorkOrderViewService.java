@@ -841,8 +841,21 @@ public class WorkOrderViewService {
                 + " CURRENT_DATE) AND ";
         try (Connection conn = ds.getConnection()) {
             return EngineDb.queryList(conn,
-                    "SELECT c.customer_id, COALESCE(company_name, ''),"
-                    + " COALESCE(first_name, ''), COALESCE(last_name, ''),"
+                    // Effective customer name — the company-preferred
+                    // expression shared with the AR detail heading
+                    // (FIXES-ACCT SUSPECTED#1): company for businesses,
+                    // first+last for individuals (kind-conditional name
+                    // fields, bc7c957). Dialect-neutral: NULLIF/TRIM/
+                    // CONCAT/COALESCE run on MySQL and H2 alike. The
+                    // raw name parts stay in the row map: the estimate
+                    // and reminder wizards render the legacy two-column
+                    // Company/Name datasheet from them.
+                    "SELECT c.customer_id,"
+                    + " COALESCE(NULLIF(c.company_name, ''), TRIM(CONCAT("
+                    + " COALESCE(c.first_name, ''), ' ',"
+                    + " COALESCE(c.last_name, '')))),"
+                    + " COALESCE(c.company_name, ''),"
+                    + " COALESCE(c.first_name, ''), COALESCE(c.last_name, ''),"
                     + " COALESCE((SELECT phone FROM customer_contacts"
                     + " WHERE customer_id = c.customer_id"
                     + " AND is_primary = TRUE LIMIT 1), '') FROM customers c"
@@ -866,10 +879,11 @@ public class WorkOrderViewService {
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong(1));
-                        m.put("company", rs.getString(2));
-                        m.put("first", rs.getString(3));
-                        m.put("last", rs.getString(4));
-                        m.put("phone", rs.getString(5));
+                        m.put("name", rs.getString(2));
+                        m.put("company", rs.getString(3));
+                        m.put("first", rs.getString(4));
+                        m.put("last", rs.getString(5));
+                        m.put("phone", rs.getString(6));
                         return m;
                     },
                     like, like, like, like,

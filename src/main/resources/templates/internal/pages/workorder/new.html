@@ -70,15 +70,21 @@
         </form>
       </div>
 
+      <!-- Customer-search results: the EFFECTIVE customer name —
+           company for businesses, first+last for individuals (the
+           company-preferred expression shared with the AR detail
+           heading, FIXES-ACCT SUSPECTED#1; kind-conditional name
+           fields, bc7c957). The legacy two-column Name/Company Name
+           datasheet (vm/shots/custresults.png) predates the
+           business/person split, so it collapses to one column. -->
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
-          <thead><tr><th>Name</th><th>Company Name</th>
+          <thead><tr><th>Name</th>
             <th>Phone Number</th></tr></thead>
           <tbody>
             <tr th:each="c : ${customers}"
                 tabindex="0" th:data-customer="${c.id}">
-              <td th:text="${c.first} + ' ' + ${c.last}">n</td>
-              <td th:text="${c.company}">co</td>
+              <td th:text="${c.name}">n</td>
               <td th:text="${c.phone}">p</td>
             </tr>
           </tbody>
