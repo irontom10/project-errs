@@ -12,6 +12,7 @@ import net.errs.engine.EngineDb;
 import net.errs.common.web.ListGrid;
 import net.errs.engine.ErrsException;
 import net.errs.engine.workorder.WoCalculator;
+import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Service;
 
 /** Read-side views for Work Orders / Estimates pages. Mutations go
@@ -145,19 +146,23 @@ public class WorkOrderViewService {
         String last = to == null ? "" : to.trim();
         var bounds = new StringBuilder();
         var dates = new java.util.ArrayList<java.time.LocalDate>();
+        java.time.LocalDate fromD = null, toD = null;
         try {
             if (!first.isEmpty()) {
+                fromD = java.time.LocalDate.parse(first);
                 bounds.append(" AND w.received_at >= ?");
-                dates.add(java.time.LocalDate.parse(first));
+                dates.add(fromD);
             }
             if (!last.isEmpty()) {
                 // An exclusive upper bound includes subsecond timestamps on the final day.
+                toD = java.time.LocalDate.parse(last);
                 bounds.append(" AND w.received_at < ?");
-                dates.add(java.time.LocalDate.parse(last).plusDays(1));
+                dates.add(toD.plusDays(1));
             }
         } catch (java.time.DateTimeException e) {
             throw new ErrsException.Validation("Dates must use YYYY-MM-DD");
         }
+        Boundary.dateRange(fromD, toD);
         return listPage(q, " AND w.status IN ('completed','invoiced','closed')",
                 bounds.toString() + payCond, dates.toArray(), page, size);
     }
@@ -294,20 +299,24 @@ public class WorkOrderViewService {
         String last = form.get("to") == null ? "" : form.get("to").trim();
         StringBuilder bounds = new StringBuilder();
         List<java.time.LocalDate> dates = new ArrayList<>();
+        java.time.LocalDate fromD = null, toD = null;
         try {
             if (!first.isEmpty()) {
+                fromD = java.time.LocalDate.parse(first);
                 bounds.append(" AND w.received_at >= ?");
-                dates.add(java.time.LocalDate.parse(first));
+                dates.add(fromD);
             }
             if (!last.isEmpty()) {
                 // An exclusive upper bound includes subsecond timestamps
                 // on the final day.
+                toD = java.time.LocalDate.parse(last);
                 bounds.append(" AND w.received_at < ?");
-                dates.add(java.time.LocalDate.parse(last).plusDays(1));
+                dates.add(toD.plusDays(1));
             }
         } catch (java.time.DateTimeException e) {
             throw new ErrsException.Validation("Dates must use YYYY-MM-DD");
         }
+        Boundary.dateRange(fromD, toD);
         String from = BASE.substring(BASE.indexOf(" FROM work_orders w"));
         String select = BASE.substring(0,
                 BASE.indexOf(" FROM work_orders w"));

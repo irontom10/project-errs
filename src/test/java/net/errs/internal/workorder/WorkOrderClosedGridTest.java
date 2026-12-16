@@ -1,6 +1,7 @@
 package net.errs.internal.workorder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -196,5 +197,22 @@ class WorkOrderClosedGridTest {
         } finally {
             cleanup(run);
         }
+    }
+
+    @Test
+    void invertedLegacyRangeIsRejectedAtTheServiceEdge() {
+        // QA round-2 follow-up: the page-level from/to pair carries
+        // the same min>max contract as the grid's column date filters
+        // (matrix P4/P9) — an inverted range is a 400 Validation,
+        // never a silent empty page. Both list surfaces enforce it.
+        var ex = assertThrows(
+                net.errs.engine.ErrsException.Validation.class,
+                () -> view.closedGridPage(1, 500,
+                        Map.of("from", "2024-06-17",
+                                "to", "2024-06-15")));
+        assertEquals("from: start exceeds end", ex.getMessage());
+        assertThrows(net.errs.engine.ErrsException.Validation.class,
+                () -> view.closedList(null, "2024-06-17",
+                        "2024-06-15", "", 10));
     }
 }

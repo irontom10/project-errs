@@ -262,4 +262,32 @@ class BoundaryInputSweepTest {
                 .param("from", "abc"))
                 .andExpect(status().isBadRequest());
     }
+
+    // ---------- Inverted page-level date ranges ----------
+
+    @Test
+    void invertedPageLevelDateRangesAreRejectedWith400() throws Exception {
+        // QA-OFFICE F1 established the contract for the GL range
+        // (matrix P9: reject min>max with 400, not a silent empty
+        // page); the sweep extends it to every page-level from/to
+        // surface. One-sided and equal ranges stay valid.
+        mvc.perform(get("/accounting/gl")
+                .param("from", "2026-12-15").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/accounting/trial")
+                .param("from", "2026-12-15").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/accounting/trial")
+                .param("from", "2026-12-15").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/workorders/closed")
+                .param("from", "2026-12-15").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/accounting/trial")
+                .param("from", "2026-12-15"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/workorders/closed")
+                .param("from", "2026-12-15").param("to", "2026-12-15"))
+                .andExpect(status().isOk());
+    }
 }

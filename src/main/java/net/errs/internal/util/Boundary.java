@@ -101,6 +101,17 @@ public final class Boundary {
         }
     }
 
+    /** Inclusive [from, to] date range: an inverted range is a 400,
+     *  the contract ListGrid.filters enforces for grid column ranges
+     *  and QA-OFFICE F1 established for page-level from/to pairs
+     *  (matrix P9) — never a silently empty page. Null bounds are
+     *  open-ended and skip the check. */
+    public static void dateRange(LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new ErrsException.Validation("from: start exceeds end");
+        }
+    }
+
     /** Date or full datetime (date = midnight); null when absent. */
     public static LocalDateTime dateTime(Object v, String field) {
         String s = text(v);
