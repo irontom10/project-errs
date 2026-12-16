@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.Map;
+import net.errs.engine.ErrsException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -172,6 +173,61 @@ class LaborCodesGridTest {
                             true, true, "no-such-track")));
         } finally {
             cleanup(run);
+        }
+    }
+
+    @Test
+    void overwidthCodeAndRateRejectedAtEntry() throws Exception {
+        String run = String.valueOf(System.nanoTime());
+        // labor_codes.code VARCHAR(50), title VARCHAR(200): overflow
+        // is a Validation (QA F4), never a database Invariant.
+        assertThrows(ErrsException.Validation.class, () -> labor.createCode(
+                new LaborService.CodeRequest("K".repeat(51), "T", null,
+                        null, null, null, null)));
+        assertThrows(ErrsException.Validation.class, () -> labor.createCode(
+                new LaborService.CodeRequest("GLW-" + run, "T".repeat(201),
+                        null, null, null, null, null)));
+        // default_hours DECIMAL(10,3) overflow
+        assertThrows(ErrsException.Validation.class, () -> labor.createCode(
+                new LaborService.CodeRequest("GLW-" + run, "T", null,
+                        new BigDecimal("1e20"), null, null, null)));
+        // exactly at width accepted (QA F4 contract): code 50,
+        // title 200, hours 9999999.999 (7+3 = DECIMAL(10,3) width)
+        String code = "GLX-" + run;
+        code = code + "X".repeat(50 - code.length());
+        long id = labor.createCode(new LaborService.CodeRequest(code,
+                "T".repeat(200), null, new BigDecimal("9999999.999"),
+                null, null, null));
+        try {
+            String level;
+            try (Connection c = ds.getConnection();
+                 PreparedStatement ps = c.prepareStatement(
+                         "SELECT code FROM price_levels WHERE shop_id = ?"
+                         + " ORDER BY price_level_id LIMIT 1")) {
+                ps.setLong(1, 363L);
+                try (var rs = ps.executeQuery()) {
+                    assertTrue(rs.next(), "dev shop needs one price level");
+                    level = rs.getString(1);
+                }
+            }
+            // hourly_rate DECIMAL(19,4): overflow is a Validation,
+            // exactly-at-width is accepted.
+            assertThrows(ErrsException.Validation.class, () ->
+                    labor.putPrice(id, level, new BigDecimal("1e30")));
+            labor.putPrice(id, level, new BigDecimal("999999999999999.9999"));
+        } finally {
+            try (Connection c = ds.getConnection()) {
+                try (PreparedStatement ps = c.prepareStatement(
+                        "DELETE FROM labor_prices WHERE labor_code_id = ?")) {
+                    ps.setLong(1, id);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = c.prepareStatement(
+                        "DELETE FROM labor_codes WHERE labor_code_id = ?")) {
+                    ps.setLong(1, id);
+                    ps.executeUpdate();
+                }
+            }
         }
     }
 }

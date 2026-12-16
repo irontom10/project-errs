@@ -65,6 +65,10 @@ public class LaborService {
             throw new net.errs.engine.ErrsException.Validation(
                     "track description required");
         }
+        // QA F4 width contract: labor_track_types.track_id and
+        // description are VARCHAR(50).
+        cap(id, 50, "track id");
+        cap(desc, 50, "track description");
         db.inTx(conn -> {
             Long n = net.errs.engine.EngineDb.querySingle(conn,
                     "SELECT COUNT(*) FROM labor_track_types"
@@ -314,7 +318,7 @@ public class LaborService {
                         + " default_hours, taxable, active, track_id)"
                         + " VALUES (?, ?, ?, ?, ?, ?, ?)",
                         req.code().trim(), req.title().trim(),
-                        req.description(), req.defaultHours(),
+                        req.description(), hoursOrNull(req.defaultHours()),
                         req.taxable() != null && req.taxable(),
                         req.active() == null || req.active(), track);
             } catch (java.sql.SQLException e) {
@@ -335,7 +339,7 @@ public class LaborService {
                         + " description = ?, default_hours = ?, taxable = ?,"
                         + " active = ?, track_id = ? WHERE labor_code_id = ?",
                         req.code().trim(), req.title().trim(),
-                        req.description(), req.defaultHours(),
+                        req.description(), hoursOrNull(req.defaultHours()),
                         req.taxable() != null && req.taxable(),
                         req.active() == null || req.active(), track, id);
             } catch (java.sql.SQLException e) {
@@ -355,11 +359,30 @@ public class LaborService {
             throw new net.errs.engine.ErrsException.Validation(
                     "labor title required");
         }
+        // QA F4 width contract: labor_codes.code VARCHAR(50),
+        // title VARCHAR(200); overflow is a Validation, not a
+        // database Invariant.
+        cap(req.code().trim(), 50, "labor code");
+        cap(req.title().trim(), 200, "labor title");
         if (req.defaultHours() != null
                 && req.defaultHours().signum() < 0) {
             throw new net.errs.engine.ErrsException.Validation(
                     "default hours must be >= 0");
         }
+    }
+
+    /** default_hours DECIMAL(10,3) entry width, rounded HALF_UP. */
+    private static BigDecimal hoursOrNull(BigDecimal hours) {
+        return hours == null ? null
+                : Money.fitWidth(hours, 10, 3, "default hours");
+    }
+
+    private static String cap(String s, int max, String field) {
+        if (s != null && s.length() > max) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+        return s;
     }
 
     private static void requireCode(java.sql.Connection conn, long id)
@@ -464,11 +487,13 @@ public class LaborService {
             throw new net.errs.engine.ErrsException.Validation(
                     "hourly rate required");
         }
-        Money.parse(hourlyRate.toPlainString());
         if (hourlyRate.signum() < 0) {
             throw new net.errs.engine.ErrsException.Validation(
                     "hourly rate must be >= 0");
         }
+        // QA F4 width contract: labor_prices.hourly_rate DECIMAL(19,4).
+        final BigDecimal rate =
+                Money.fitWidth(hourlyRate, 19, 4, "hourly rate");
         db.inTx(conn -> {
             requireCode(conn, laborCodeId);
             Long levelId = net.errs.engine.EngineDb.querySingle(conn,
@@ -483,8 +508,7 @@ public class LaborService {
                     "INSERT INTO labor_prices (labor_code_id,"
                     + " price_level_id, hourly_rate) VALUES (?, ?, ?)"
                     + " ON DUPLICATE KEY UPDATE hourly_rate ="
-                    + " VALUES(hourly_rate)", laborCodeId, levelId,
-                    hourlyRate);
+                    + " VALUES(hourly_rate)", laborCodeId, levelId, rate);
             return null;
         });
     }
