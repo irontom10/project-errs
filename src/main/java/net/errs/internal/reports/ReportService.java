@@ -99,6 +99,15 @@ public class ReportService {
                     && !sortDir.equalsIgnoreCase("desc"))) {
                 sortDir = "asc";
             }
+            // QA-4: inverted from>to is the F1 contract (QA-OFFICE
+            // matrix P9; Boundary.dateRange enforces it for page
+            // from/to pairs) — an impossible period is a 400 at the
+            // canonical edge, never a silently empty report. One-
+            // sided and equal ranges stay valid.
+            if (from != null && to != null && from.isAfter(to)) {
+                throw new ErrsException.Validation(
+                        "from: start exceeds end");
+            }
         }
     }
 

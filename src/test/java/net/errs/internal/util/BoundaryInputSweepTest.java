@@ -1,5 +1,6 @@
 package net.errs.internal.util;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -289,5 +290,46 @@ class BoundaryInputSweepTest {
         mvc.perform(get("/workorders/closed")
                 .param("from", "2026-12-15").param("to", "2026-12-15"))
                 .andExpect(status().isOk());
+        // QA-4: reports share the contract — an inverted range used
+        // to render a silently empty report on every family that
+        // consumes from/to (page view, print, api json, api csv).
+        mvc.perform(get("/reports/view/com-family")
+                .param("from", "2026-12-15").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/reports/print/com-family")
+                .param("from", "2026-12-15").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/reports/com-family")
+                .param("from", "2026-12-15").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/reports/com-family/csv")
+                .param("from", "2026-12-15").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/reports/gl-trial-balance")
+                .param("from", "2026-12-15").param("to", "2026-12-01"))
+                .andExpect(status().isBadRequest());
+        // A valid range stays 200.
+        mvc.perform(get("/reports/view/com-family")
+                .param("from", "2026-12-01").param("to", "2026-12-15"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void invertedReportParamsAreRejectedAtConstruction() {
+        // Defence in depth: the canonical constructor enforces the
+        // contract for any caller, not just the HTTP edge.
+        assertThrows(net.errs.engine.ErrsException.Validation.class,
+                () -> new net.errs.internal.reports.ReportService
+                        .ReportParams(
+                                java.time.LocalDate.of(2026, 12, 15),
+                                java.time.LocalDate.of(2026, 12, 1),
+                                Map.of(), 0, 100, "", "asc"));
+        // One-sided and equal ranges stay constructible.
+        new net.errs.internal.reports.ReportService.ReportParams(
+                null, null, Map.of(), 0, 100, "", "asc");
+        new net.errs.internal.reports.ReportService.ReportParams(
+                java.time.LocalDate.of(2026, 12, 15),
+                java.time.LocalDate.of(2026, 12, 15),
+                Map.of(), 0, 100, "", "asc");
     }
 }
