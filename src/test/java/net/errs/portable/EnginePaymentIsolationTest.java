@@ -70,7 +70,11 @@ class EnginePaymentIsolationTest {
                 + "payment_method,amount,received_at) VALUES(2,1,'receipt','CHECK',30,CURRENT_TIMESTAMP)");
         for (boolean vendor : List.of(false, true)) {
             pay(1, 60, "first", vendor);
-            var failure = assertThrows(ErrsException.Invariant.class, () -> pay(1, 50, "over", vendor));
+            // AP's over-allocation ceiling is Validation (9c91dcb);
+            // AR's is still Invariant (FIXES-AP SUSPECTED).
+            var expected = vendor ? ErrsException.Validation.class
+                    : ErrsException.Invariant.class;
+            var failure = assertThrows(expected, () -> pay(1, 50, "over", vendor));
             assertTrue(failure.getMessage().contains("exceeds remaining balance"));
             pay(1, 40, "last", vendor);
         }
@@ -88,7 +92,7 @@ class EnginePaymentIsolationTest {
                     try {
                         pay(1, 60, ref, vendor);
                         return 1;
-                    } catch (ErrsException.Invariant rejected) {
+                    } catch (ErrsException.Validation | ErrsException.Invariant rejected) {
                         assertTrue(rejected.getMessage().contains("exceeds remaining balance"),
                                 rejected::getMessage);
                         return 0;
