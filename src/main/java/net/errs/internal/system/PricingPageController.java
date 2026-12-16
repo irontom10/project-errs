@@ -48,8 +48,12 @@ public class PricingPageController {
             model.addAttribute("settings", p.level(level));
             model.addAttribute("matrix", text(tiers));
             model.addAttribute("cost", cost);
-            if (amount(cost) != null && !tiers.isEmpty())
-                model.addAttribute("preview", PricingService.markup(amount(cost), tiers));
+            // QA-8/F15: validate the calculator input at the edge —
+            // an invalid cost is a 400 with or without a matrix.
+            BigDecimal parsedCost = amount(cost);
+            PricingService.validateCost(parsedCost);
+            if (parsedCost != null && !tiers.isEmpty())
+                model.addAttribute("preview", PricingService.markup(parsedCost, tiers));
         }
         return "internal/pages/system/pricing";
     }
