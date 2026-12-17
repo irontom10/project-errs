@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Standard Recommendations')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmStrdRec ("Standard Recommendations" datasheet,
+         corpus 29451-29520): txtRecTitle/txtRecDetail over
+         SELECT DISTINCTROW RecID, RecTitle, RecDetail FROM
+         tblStandardRecommendations. The search box stands in for the
+         frmStrdRecQL convenience query (no form definition in the
+         corpus; the shared lstPRTypes quick-list component has no
+         evidenced definition either). -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Standard Recommendations')}"></div>
+      <div class="a2k-plain">
+        <form method="get" th:action="@{/workorders/standard-recommendations}"
+              class="a2k-fieldrow" id="std-rec-search">
+          <label class="a2k-label" for="std-rec-q">Search</label>
+          <input class="a2k-input" id="std-rec-q" name="q" th:value="${q}"/>
+          <button class="a2k-btn" type="submit">Find</button>
+          <a class="a2k-toolbtn" th:href="@{/workorders/standard-recommendations}">Clear</a>
+        </form>
+
+        <hr/>
+        <p><b>Add a standard recommendation</b></p>
+        <form method="post" th:action="@{/workorders/standard-recommendations}"
+              class="a2k-fieldrow" id="std-rec-add">
+          <label class="a2k-label" for="std-rec-title">Recommendation Title</label>
+          <input class="a2k-input" id="std-rec-title" name="title" maxlength="50" required/>
+          <label class="a2k-label" for="std-rec-detail">Recommendation Detail</label>
+          <input class="a2k-input wide" id="std-rec-detail" name="detail" maxlength="255" required/>
+          <button class="a2k-btn" type="submit">Save</button>
+        </form>
+
+        <hr/>
+        <p><b>Library</b></p>
+        <table class="a2k-grid" aria-label="Standard recommendations">
+          <thead>
+            <tr>
+              <th>Recommendation Title</th>
+              <th>Recommendation Detail</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td colspan="3">
+                <form method="post"
+                      th:action="@{/workorders/standard-recommendations/{id}(id=${r.id})}"
+                      class="a2k-fieldrow wo-inline-form">
+                  <input class="a2k-input" name="title" maxlength="50"
+                         th:value="${r.title}" required
+                         aria-label="Recommendation Title"/>
+                  <input class="a2k-input wide" name="detail" maxlength="255"
+                         th:value="${r.detail}" required
+                         aria-label="Recommendation Detail"/>
+                  <button class="a2k-btn" type="submit">Save</button>
+                </form>
+                <form method="post" style="display:inline"
+                      th:action="@{/workorders/standard-recommendations/{id}/delete(id=${r.id})}"
+                      class="wo-inline-form">
+                  <button class="a2k-btn" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="3"><span class="a2k-hint">No standard recommendations yet.</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -531,6 +531,10 @@
           </div>
           <div class="a2k-panelbox">
             <span class="t">Recommendations</span>
+            <!-- legacy frmStrdRec ("Standard Recommendations"
+                 datasheet, corpus 29451-29520) library window -->
+            <a class="a2k-link-dark"
+               th:href="@{/workorders/standard-recommendations}">Standard Recommendations</a>
             <form method="post"
                   th:action="@{/workorders/{id}/recommendations(id=${id})}"
                   class="wo-inline-form">
