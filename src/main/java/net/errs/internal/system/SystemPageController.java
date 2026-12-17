@@ -35,6 +35,7 @@ public class SystemPageController implements NavMenuContributor {
         // (out-of-scope class)
         return new NavMenu("System", List.of(
                 new NavItem("System Utilities", "/system"),
+                new NavItem("Attachment Manager", "/system/attachments"),
                 new NavItem("Company Information", "/system/settings"),
                 new NavItem("Pricing & Labor Rates", "/system/pricing"),
                 new NavItem("System Information", "/system/info"),
