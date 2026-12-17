@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Bank Accounts')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmBankAccounts (tblCWBankAccounts,
+         kb/03-db-schema-raw.sql:280-299) + frmBankSearchDialog
+         (corpus 9207-9240: By Account Type / By Bank Account Number /
+         By Bank Name) + frmBankPrintDialog (corpus 9159-9206:
+         Print Current Record / Range / All + First/Second Title).
+         The legacy forms were ORPHANS (kb/15-parity-matrix.md); the
+         ERRS surfaces hang off Accounting Detail. -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Bank Accounts')}"></div>
+      <div class="a2k-plain">
+        <form method="get" th:action="@{/accounting/banking/accounts}"
+              class="a2k-fieldrow" id="ba-search">
+          <label class="a2k-label" for="ba-search-type">Search by</label>
+          <select class="a2k-input" id="ba-search-type" name="searchType">
+            <option value="">(none)</option>
+            <option th:each="t : ${searchTypes}" th:value="${t}"
+                    th:text="${t}" th:selected="${t == searchType}"></option>
+          </select>
+          <input class="a2k-input" name="searchText" th:value="${searchText}"
+                 aria-label="Search text"/>
+          <button class="a2k-btn" type="submit">Search</button>
+          <a class="a2k-btn" th:href="@{/accounting/banking/accounts/new}">New</a>
+        </form>
+
+        <hr/>
+        <p><b>Accounts</b></p>
+        <table class="a2k-grid" aria-label="Bank accounts">
+          <thead>
+            <tr>
+              <th>Account Number</th><th>Type</th><th>Bank Name</th>
+              <th>ABA</th><th>City / State</th><th>Starting Check #</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="a : ${rows}">
+              <td><a th:href="@{/accounting/banking/accounts/{id}(id=${a.bankAccountId})}"
+                     th:text="${a.accountNumber}">100</a></td>
+              <td th:text="${a.accountType}">Checking</td>
+              <td th:text="${a.bankName}">First Bank</td>
+              <td th:text="${a.abaNumber}">021000021</td>
+              <td th:text="${(a.city != null ? a.city : '') + (a.city != null and a.stateProvince != null ? ', ' : '') + (a.stateProvince != null ? a.stateProvince : '')}">Springfield, IL</td>
+              <td class="num" th:text="${a.startingCheckNumber}">1</td>
+              <td>
+                <form method="post" style="display:inline"
+                      th:action="@{/accounting/banking/accounts/{id}/delete(id=${a.bankAccountId})}">
+                  <button class="a2k-btn" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="7"><span class="a2k-hint">No bank accounts
+                yet — create one to start the check register.</span></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <hr/>
+        <p><b>Account types</b> <span class="a2k-hint">(frmBankAccounts
+          type combo source, tblCWTypeofAccount)</span></p>
+        <form method="post" th:action="@{/accounting/banking/accounts/types}"
+              class="a2k-fieldrow" id="ba-type-add">
+          <input class="a2k-input" name="typeName" maxlength="50"
+                 aria-label="New account type" required/>
+          <button class="a2k-btn" type="submit">Add type</button>
+        </form>
+        <p th:if="${#lists.isEmpty(types)}"><span class="a2k-hint">No
+          account types maintained.</span></p>
+        <p th:unless="${#lists.isEmpty(types)}">
+          <span th:each="t : ${types}">
+            <span th:text="${t}">Checking</span>
+            <form method="post" style="display:inline"
+                  th:action="@{/accounting/banking/accounts/types/delete}">
+              <input type="hidden" name="typeName" th:value="${t}"/>
+              <button class="a2k-btn" type="submit">Remove</button>
+            </form>
+          </span>
+        </p>
+
+        <hr/>
+        <p><b>Print</b> <span class="a2k-hint">(frmBankPrintDialog)</span></p>
+        <form method="get" th:action="@{/accounting/banking/print/accounts}"
+              class="a2k-fieldrow" id="ba-print">
+          <label class="a2k-label" for="ba-print-mode">Type of print</label>
+          <select class="a2k-input" id="ba-print-mode" name="mode">
+            <option th:each="m : ${printModes}" th:value="${m}"
+                    th:text="${m}">all</option>
+          </select>
+          <label class="a2k-label" for="ba-print-id">Account (current only)</label>
+          <input class="a2k-input" id="ba-print-id" name="id" type="number"
+                 min="1"/>
+          <label class="a2k-label" for="ba-print-t1">First title</label>
+          <input class="a2k-input" id="ba-print-t1" name="title1"
+                 maxlength="50"/>
+          <label class="a2k-label" for="ba-print-t2">Second title</label>
+          <input class="a2k-input" id="ba-print-t2" name="title2"
+                 maxlength="50"/>
+          <button class="a2k-btn" type="submit">Print</button>
+        </form>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

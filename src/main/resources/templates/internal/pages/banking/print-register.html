@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="${title}">Print Checks</title>
+  <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
+</head>
+<body>
+<nav class="doc-actions"><strong>ERRS / Print Checks</strong>
+<button type="button" onclick="window.print()">Print / Save PDF</button>
+<button type="button" onclick="history.back()">Back</button></nav>
+<main class="paper">
+<header class="doc-head">
+<div><h1 th:text="${account.bankName}">First Bank</h1>
+<p th:text="${prefs.get('companyName')}">Shop</p>
+<p th:text="${(prefs.get('street') != null ? prefs.get('street') : '') + (prefs.get('cityStateZip') != null ? ' ' + prefs.get('cityStateZip') : '')}"></p>
+<p th:if="${prefs.get('phoneNumber') != null and !#strings.isEmpty(prefs.get('phoneNumber'))}"
+   th:text="${prefs.get('phoneNumber')}"></p></div>
+<div class="doc-meta"><p><b>Print mode:</b> <span th:text="${mode}">register</span></p>
+<p><b>Account:</b> <span th:text="${account.accountNumber}">100</span></p></div>
+</header>
+<table class="doc-table">
+<thead><tr><th>Check #</th><th>Date</th><th>Type</th><th>Payee</th>
+<th>Amount</th><th th:if="${voucher}">Voucher</th></tr></thead>
+<tbody>
+<tr th:each="t : ${rows}">
+<td class="num" th:text="${t.checkNumber}">101</td>
+<td th:text="${t.checkDate}">2026-12-17</td>
+<td th:text="${t.transType}">Check</td>
+<td th:text="${t.payee}">ACME Parts</td>
+<td class="num" th:text="${t.paymentAmount.signum() > 0} ? ${t.paymentAmount} : ${t.depositAmount}">0.00</td>
+<td th:if="${voucher}" th:text="${t.voucher}"></td>
+</tr>
+<tr th:if="${#lists.isEmpty(rows)}"><td colspan="6">No checks match
+this print selection.</td></tr>
+</tbody>
+</table>
+<th:block th:if="${stub}">
+<h2>Stubs</h2>
+<table class="doc-table" th:each="t : ${rows}">
+<thead><tr><th colspan="2" th:text="'Check ' + ${t.checkNumber} + ' — ' + ${t.payee}">Check 101</th></tr></thead>
+<tbody><tr><td colspan="2" th:text="${t.memo}">memo</td></tr></tbody>
+</table>
+</th:block>
+</main>
+</body>
+</html>

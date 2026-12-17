@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="${title}">Deposit</title>
+  <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
+</head>
+<body>
+<nav class="doc-actions"><strong>ERRS / Deposit</strong>
+<button type="button" onclick="window.print()">Print / Save PDF</button>
+<button type="button" onclick="history.back()">Back</button></nav>
+<main class="paper">
+<header class="doc-head">
+<div><h1>Deposit Detail Information</h1>
+<p th:text="${account.bankName}">First Bank</p>
+<p>Shop <span th:text="${shop}">363</span></p></div>
+<div class="doc-meta"><p><b>Date:</b> <span th:text="${transaction.checkDate}">2026-12-17</span></p>
+<p><b>Total:</b> <span th:text="${transaction.depositAmount}">0.00</span></p></div>
+</header>
+<table class="doc-table">
+<thead><tr><th>Customer</th><th>Payment method</th><th>Amount</th>
+<th>Pay date</th><th>Reference</th></tr></thead>
+<tbody>
+<tr th:each="r : ${rows}">
+<td th:text="${r.get('customer')}">ACME</td>
+<td th:text="${r.get('method')}">Cash</td>
+<td class="num" th:text="${r.get('amount')}">0.00</td>
+<td th:text="${r.get('receivedAt')}">2026-12-17</td>
+<td th:text="${r.get('reference')}"></td>
+</tr>
+</tbody>
+</table>
+<h2>By payment method</h2>
+<table class="doc-total">
+<tr th:each="e : ${totals}"><td th:text="${e.key}">Cash</td>
+<td th:text="${e.value}">0.00</td></tr>
+</table>
+</main>
+</body>
+</html>

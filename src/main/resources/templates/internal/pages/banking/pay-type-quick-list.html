@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Pay Roll Type Quick List')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Pay Roll Type Quick List')}"></div>
+      <div class="a2k-plain">
+        <!-- legacy frmPRTypeQuickList: the double-click picker over
+             tblPRPayType (PayTypeID / PayDesc / ShortName). The ERRS
+             equivalent is the read-only list below; maintenance lives
+             on the Payroll Pay Types page. -->
+        <table class="a2k-grid" aria-label="Pay types quick list">
+          <thead><tr><th>PayTypeID</th><th>PayDesc</th>
+          <th>ShortName</th></tr></thead>
+          <tbody>
+            <tr th:each="t : ${rows}">
+              <td class="num" th:text="${t.payTypeId}">1</td>
+              <td th:text="${t.payDesc}">Regular</td>
+              <td th:text="${t.shortName}">Reg</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="3"><span class="a2k-hint">No pay types
+                maintained yet.</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <p><a class="a2k-btn" th:href="@{/accounting/banking/pay-types}">Back to pay types</a></p>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Deposit Detail Information')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Deposit Detail Information')}"></div>
+      <div class="a2k-plain">
+        <p>Deposit <b th:text="${transaction.checkDate}">2026-12-17</b>
+           to <span th:text="${account.bankName}">First Bank</span> —
+           <b th:text="${transaction.depositAmount}">0.00</b>.</p>
+        <table class="a2k-grid" aria-label="Deposit receipts">
+          <thead>
+            <tr><th>Customer</th><th>Payment method</th><th>Amount</th>
+            <th>Pay date</th><th>Reference</th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td th:text="${r.get('customer')}">ACME</td>
+              <td th:text="${r.get('method')}">Cash</td>
+              <td class="num" th:text="${r.get('amount')}">0.00</td>
+              <td th:text="${r.get('receivedAt')}">2026-12-17</td>
+              <td th:text="${r.get('reference')}"></td>
+            </tr>
+          </tbody>
+        </table>
+        <p><b>By payment method</b> <span class="a2k-hint">(rptDepositPaySub)</span></p>
+        <p th:each="e : ${totals}">
+          <span th:text="${e.key}">Cash</span>:
+          <span th:text="${e.value}">0.00</span></p>
+        <p>
+          <a class="a2k-btn" th:href="@{/accounting/banking/print/deposit/{id}(id=${transaction.transId})}">Print</a>
+          <a class="a2k-btn" th:href="@{/accounting/banking/deposit(account=${account.bankAccountId})}">Back</a>
+        </p>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Check Reconciliation')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmCheckReconciliation + frmCheckRecRegister
+         (corpus 11300-11450). Control semantics reproduced exactly:
+         Checkbook Balance = DSum over non-void rows; Balance
+         Difference = Checkbook Balance - Bank Balance; UnCleared
+         Amount excludes voided checks but NOT voided deposits (the
+         legacy uncleared-asymmetry, kb/08 §8.2); Unresolved
+         Difference = Balance Difference - UnCleared Amount. -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Check Reconciliation')}"></div>
+      <div class="a2k-plain">
+        <p th:if="${account == null}"><span class="a2k-hint">No bank
+          account yet — create one first.</span></p>
+        <th:block th:if="${account != null}">
+          <form method="get" th:action="@{/accounting/banking/recon}"
+                class="a2k-fieldrow" id="recon-form">
+            <label class="a2k-label" for="recon-account">Bank account</label>
+            <select class="a2k-input" id="recon-account" name="account">
+              <option th:each="a : ${accounts}" th:value="${a.bankAccountId}"
+                      th:text="${a.accountNumber + ' — ' + a.bankName}"
+                      th:selected="${a.bankAccountId == account}"></option>
+            </select>
+            <label class="a2k-label" for="recon-balance">Bank balance</label>
+            <input class="a2k-input" id="recon-balance" name="bankBalance"
+                   th:value="${bankBalance}"/>
+            <button class="a2k-btn" type="submit">Reconcile</button>
+            <a class="a2k-btn"
+               th:href="@{/accounting/banking/recon(account=${account},view=all)}"
+               th:if="${unclearedOnly}">Show all</a>
+            <a class="a2k-btn"
+               th:href="@{/accounting/banking/recon(account=${account})}"
+               th:if="${!unclearedOnly}">Uncleared only</a>
+          </form>
+
+          <th:block th:if="${recon != null}">
+            <hr/>
+            <table class="a2k-grid" aria-label="Reconciliation summary">
+              <tbody>
+                <tr><td>Bank Balance</td><td class="num" th:text="${recon.bankBalance}">0.00</td></tr>
+                <tr><td>Checkbook Balance</td><td class="num" th:text="${recon.checkbookBalance}">0.00</td></tr>
+                <tr><td>Balance Difference</td><td class="num" th:text="${recon.balanceDifference}">0.00</td></tr>
+                <tr><td>UnCleared Amount</td><td class="num" th:text="${recon.unClearedAmount}">0.00</td></tr>
+                <tr><td>Unresolved Difference</td><td class="num" th:text="${recon.unresolvedDifference}">0.00</td></tr>
+                <tr><td>Uncleared checks</td><td class="num" th:text="${recon.countUnclearedChecks}">0</td></tr>
+                <tr><td>Uncleared deposits</td><td class="num" th:text="${recon.countUnclearedDeposits}">0</td></tr>
+                <tr><td>Last statement</td><td class="num" th:text="${recon.lastStatementDate != null ? recon.lastStatementDate + ' / ' + recon.lastStatementBalance : '(none)'}">(none)</td></tr>
+              </tbody>
+            </table>
+            <form method="post" th:action="@{/accounting/banking/recon/anchor}"
+                  class="a2k-fieldrow" id="recon-anchor">
+              <input type="hidden" name="bankAccountId" th:value="${account}"/>
+              <label class="a2k-label" for="recon-anchor-date">Last statement date</label>
+              <input class="a2k-input" id="recon-anchor-date"
+                     name="lastStatementDate" type="date"/>
+              <label class="a2k-label" for="recon-anchor-bal">Last statement balance</label>
+              <input class="a2k-input" id="recon-anchor-bal"
+                     name="lastStatementBalance"/>
+              <button class="a2k-btn" type="submit">Save statement anchor</button>
+            </form>
+          </th:block>
+
+          <hr/>
+          <table class="a2k-grid" aria-label="Register (reconciliation view)">
+            <thead>
+              <tr><th>Check #</th><th>Date</th><th>Type</th><th>Payee</th>
+              <th>Payment</th><th>Deposit</th><th>Cleared</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="r : ${rows}">
+                <td class="num" th:text="${r.transaction.checkNumber}">101</td>
+                <td th:text="${r.transaction.checkDate}">2026-12-17</td>
+                <td th:text="${r.transaction.transType}">Check</td>
+                <td th:text="${r.transaction.payee}">ACME</td>
+                <td class="num" th:text="${r.transaction.paymentAmount}">0.00</td>
+                <td class="num" th:text="${r.transaction.depositAmount}">0.00</td>
+                <td th:text="${r.transaction.cleared()} ? 'Y' : 'N'">N</td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(rows)}">
+                <td colspan="7"><span class="a2k-hint">No rows in this
+                  view.</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </th:block>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
