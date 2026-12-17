@@ -640,6 +640,20 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "internal/pages/workorder/print-order";
     }
 
+    /** Legacy frmWOProfit / frmWOProfitAll (corpus 33991-34160 +
+     *  79800 "Profit For Work Order Number"): the per-WO profit
+     *  window opened from the WO detail menu ("View Gross and Net
+     *  Profit"). */
+    @GetMapping("/workorders/{id}/profit")
+    public String profit(@PathVariable long id, Model model) {
+        Map<String, Object> detail = view.detail(id);
+        model.addAttribute("detail", detail);
+        model.addAttribute("profit", view.woProfit(id));
+        model.addAttribute("documentShop", view.documentShop());
+        model.addAttribute("title", "Work Order Profit");
+        return "internal/pages/workorder/profit";
+    }
+
     @GetMapping("/workorders/{id}/invoice")
     public String invoice(@PathVariable long id, Model model) {
         view.invoice(id).forEach((k, v) -> model.addAttribute(k, v));

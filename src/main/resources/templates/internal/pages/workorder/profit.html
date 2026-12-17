@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title th:text="${title}">Work Order Profit</title><link rel="stylesheet" th:href="@{/css/errs-paper.css}"/></head>
+<body><nav class="doc-actions"><strong>ERRS / WORK ORDER PROFIT</strong><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/workorders/{id}(id=${detail.id})}">Back to work order</a></nav>
+<main class="paper"><header class="doc-head"><div><h1>WORK ORDER PROFIT</h1>
+<div th:if="${documentShop != null and documentShop.printHeader}" class="doc-shop-identity">
+  <p th:text="${documentShop.name}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p>
+</div></div><div class="doc-meta"><p>WO # <b th:text="${detail.number}"></b></p><p>Customer: <span th:text="${detail.customer}"></span></p><p>Received: <span th:text="${detail.received}"></span></p></div></header>
+<!-- legacy frmWOProfit field set (corpus 33991-34160): txtPCost,
+     txtPSell, txtLGross, txtEmpCost, txtPartProfit, txtLaborProfit,
+     txtWOProfit, percentages, and the legacy exclusion note. -->
+<p class="doc-note">Note: These Totals Do NOT Include Hazard, Core, or FET Charges. Employee pay (labor cost) has no ERRS schema field — employees carry no pay rate — so labor profit carries labor retail, the same documented consolidation as the Profitability Detail report.</p>
+<table class="doc-total">
+<tr><td>Parts retail (sell)</td><td th:text="${profit.partsRetail == null ? '' : '$' + #numbers.formatDecimal(profit.partsRetail, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Parts cost</td><td th:text="${profit.partsCost == null ? '' : '$' + #numbers.formatDecimal(profit.partsCost, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Parts profit</td><td th:text="${profit.partsProfit == null ? '' : '$' + #numbers.formatDecimal(profit.partsProfit, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Parts profit %</td><td th:text="${#numbers.formatDecimal(profit.partsProfitPct * 100, 1, 'COMMA', 1, 'POINT')} + '%'"></td></tr>
+<tr><td>Labor retail (gross)</td><td th:text="${profit.laborRetail == null ? '' : '$' + #numbers.formatDecimal(profit.laborRetail, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Employee cost</td><td th:text="${profit.laborCost == null ? '' : '$' + #numbers.formatDecimal(profit.laborCost, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Labor profit</td><td th:text="${profit.laborProfit == null ? '' : '$' + #numbers.formatDecimal(profit.laborProfit, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Labor profit %</td><td th:text="${#numbers.formatDecimal(profit.laborProfitPct * 100, 1, 'COMMA', 1, 'POINT')} + '%'"></td></tr>
+<tr><td><b>Work order profit</b></td><td><b th:text="${profit.woProfit == null ? '' : '$' + #numbers.formatDecimal(profit.woProfit, 1, 'COMMA', 2, 'POINT')}"></b></td></tr>
+<tr><td>Overall profit %</td><td th:text="${#numbers.formatDecimal(profit.overallPct * 100, 1, 'COMMA', 1, 'POINT')} + '%'"></td></tr>
+<tr><td>Legacy total (parts + labor retail)</td><td th:text="${profit.legacyTotal == null ? '' : '$' + #numbers.formatDecimal(profit.legacyTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+</table>
+<h2 class="doc-band">Sublets, supplies and charges</h2>
+<table class="doc-total">
+<tr><td>Sublet retail</td><td th:text="${profit.subletRetail == null ? '' : '$' + #numbers.formatDecimal(profit.subletRetail, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Sublet cost</td><td th:text="${profit.subletCost == null ? '' : '$' + #numbers.formatDecimal(profit.subletCost, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Shop supplies (fees)</td><td th:text="${profit.shopSupplies == null ? '' : '$' + #numbers.formatDecimal(profit.shopSupplies, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Discount</td><td th:text="${profit.discount == null ? '' : '$' + #numbers.formatDecimal(profit.discount, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>Sales tax</td><td th:text="${profit.tax == null ? '' : '$' + #numbers.formatDecimal(profit.tax, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+<tr><td>WO grand total</td><td th:text="${profit.grandTotal == null ? '' : '$' + #numbers.formatDecimal(profit.grandTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr>
+</table>
+</main></body>
+</html>

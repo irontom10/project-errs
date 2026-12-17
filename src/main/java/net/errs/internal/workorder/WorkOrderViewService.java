@@ -668,6 +668,67 @@ public class WorkOrderViewService {
         });
     }
 
+    /** Legacy frmWOProfit / frmWOProfitAll (corpus 33991-34160 +
+     *  79800 "Profit For Work Order Number"): the per-WO profit
+     *  window. Field formulas mirror the legacy form exactly:
+     *  PartProfit = PSell - PCost, LaborProfit = LGross - EmpCost,
+     *  WOProfit = PartProfit + LaborProfit, total = PSell + LGross,
+     *  and the legacy note "These Totals Do NOT Include Hazard, Core,
+     *  or FET Charges" (the fee columns are excluded; feesTotal is
+     *  shown separately as shop supplies). Percentages follow the
+     *  legacy IIf(denominator=0, 1, num/den) convention.
+     *  Honest delta: legacy txtEmpCost (employee pay) has no ERRS
+     *  schema home — employees carry no pay rate — so labor cost is 0
+     *  and labor profit carries labor retail (the same documented
+     *  consolidation as the marketing Profitability Detail report).
+     *  Sublet cost has no Totals component; summed here. */
+    public Map<String, Object> woProfit(long woId) {
+        return engines.engine().readTx(conn -> {
+            var t = engines.engine().workOrders().displayTotals(conn, woId);
+            BigDecimal subletCost = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(cost), 0) FROM work_order_sublets"
+                    + " WHERE work_order_id = ?",
+                    rs -> rs.getBigDecimal(1), woId);
+            java.math.BigDecimal zero = java.math.BigDecimal.ZERO;
+            java.math.BigDecimal one = java.math.BigDecimal.ONE;
+            java.math.BigDecimal partsRetail = t.partsTotal();
+            java.math.BigDecimal partsCost = t.partsCostTotal();
+            java.math.BigDecimal partsProfit = partsRetail.subtract(partsCost);
+            java.math.BigDecimal laborRetail = t.laborTotal();
+            java.math.BigDecimal laborCost = zero; // no employee pay in schema
+            java.math.BigDecimal laborProfit = laborRetail.subtract(laborCost);
+            java.math.BigDecimal woProfit = partsProfit.add(laborProfit);
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("partsRetail", partsRetail);
+            m.put("partsCost", partsCost);
+            m.put("partsProfit", partsProfit);
+            m.put("partsProfitPct", pct(partsProfit, partsRetail, one));
+            m.put("laborRetail", laborRetail);
+            m.put("laborCost", laborCost);
+            m.put("laborProfit", laborProfit);
+            m.put("laborProfitPct", pct(laborProfit, laborCost, one));
+            m.put("woProfit", woProfit);
+            m.put("overallPct", pct(woProfit, partsCost.add(laborCost), one));
+            m.put("legacyTotal", partsRetail.add(laborRetail));
+            m.put("subletRetail", t.subletTotal());
+            m.put("subletCost", subletCost == null ? zero : subletCost);
+            m.put("shopSupplies", t.feesTotal());
+            m.put("discount", t.discountTotal());
+            m.put("tax", t.taxAmount());
+            m.put("grandTotal", t.grandTotal());
+            return m;
+        });
+    }
+
+    /** Legacy IIf([den]=0, 1, [num]/[den]) percentage convention. */
+    private static java.math.BigDecimal pct(java.math.BigDecimal num,
+            java.math.BigDecimal den, java.math.BigDecimal fallback) {
+        if (den == null || den.signum() == 0) {
+            return fallback;
+        }
+        return num.divide(den, 4, java.math.RoundingMode.HALF_UP);
+    }
+
     /** Legacy frmWOLaborPrintOrder / frmWOPartsPrintOrder (corpus
      *  33425-33500): per-WO print order grids ("Work Order Print
      *  Order" caption, Print Order button). Legacy selected

@@ -63,7 +63,7 @@
             <span class="off" title="desktop spell check not
                   applicable in ERRS">Run Spell Check</span>
             <a href="/workorders/new">Add New Work Order</a>
-            <a href="/reports/Marketing">View Gross and Net Profit</a>
+            <a th:href="@{/workorders/{id}/profit(id=${id})}">View Gross and Net Profit</a>
             <a href="/ap">Check AP Transactions</a>
             <span class="off" title="no email surface in ERRS">Email Work Order</span>
             <a th:href="@{/workorders/{id}/worksheet(id=${id})}">Print Mechanic Work Sheet</a>
