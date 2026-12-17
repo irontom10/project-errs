@@ -91,6 +91,16 @@ public class CustomerTypeReport implements ReportFamily {
                         + " OR COALESCE(c.last_name, '') LIKE ?)");
             }
         }
+        // Legacy frmCustomerReports "Customer Type Of" dropdown pick:
+        // exact type equality (the dialog combo always carries a
+        // value; the family's own view page keeps the q-only shape).
+        Object typePick = params.filters().get("type");
+        String tv = typePick == null ? null
+                : typePick.toString().trim();
+        if (tv != null && !tv.isEmpty()) {
+            args.add(tv);
+            extra.append(" AND c.customer_type = ?");
+        }
 
         String baseQuery = """
                 SELECT t.customerType AS customerType,

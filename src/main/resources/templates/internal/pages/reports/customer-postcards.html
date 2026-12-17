@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="${title}">Postcards</title>
+  <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
+  <style>
+    /* Customer postcard sheet (legacy rptCustomerPostCards4167 /
+       rptCustomerPostcards5389 over the tblTempCustomerReports feed).
+       Card face: customer address block left, shop return-address
+       block right (legacy tblMCI SetupID 1 feed: company name,
+       address, city/state/zip, phone) with the legacy "Place
+       Postage" line. The Avery 5389/4167 geometry is not resolvable
+       from the compiled MDE corpus (kb/16); the house card grid
+       carries the selected type as metadata. */
+    .postcard-sheet { display:flex; flex-wrap:wrap; gap:10px; }
+    .postcard { width:4.3in; min-height:2.5in; border:1px solid #111;
+                padding:8px 10px; font:9pt Arial,sans-serif;
+                display:flex; justify-content:space-between; gap:10px;
+                break-inside:avoid; overflow-wrap:anywhere; }
+    .postcard-address { flex:1 1 55%; }
+    .postcard-address b { display:block; }
+    .postcard-return { flex:0 1 45%; border-left:1px dashed #999;
+                       padding-left:8px; text-align:right; }
+    .postcard-return b { display:block; }
+    .postcard-place { margin-top:10px; font-style:italic; color:#333; }
+    @media print { .postcard { break-inside:avoid; } }
+  </style>
+</head>
+<body>
+<nav class="doc-actions"><strong>ERRS / CUSTOMER REPORTS — POSTCARDS</strong>
+<button type="button" onclick="window.print()">Print / Save PDF</button>
+<button type="button" onclick="history.back()">Back</button></nav>
+<main class="paper">
+<div class="report-heading"><h1>Postcards</h1>
+<b>Total: <span th:text="${#lists.size(rows)}"></span></b></div>
+<p class="doc-note">Customer Reports criteria: <span th:text="${criteriaLabel}"></span>
+  · <span th:text="${postTypeLabel}"></span></p>
+<div class="postcard-sheet">
+  <div class="postcard" th:each="row : ${rows}">
+    <div class="postcard-address">
+      <b th:text="${row['companyName']}"></b>
+      <div th:text="${row['custName']}"></div>
+      <div th:text="${row['address']}"></div>
+      <div th:text="${row['city'] + (row['region'] == null or #strings.isEmpty(row['region']) ? '' : ', ' + row['region']) + ' ' + row['postalCode']}"></div>
+    </div>
+    <div class="postcard-return">
+      <b th:text="${shop['name']}"></b>
+      <div th:if="${!#strings.isEmpty(shop['address1'])}" th:text="${shop['address1']}"></div>
+      <div th:if="${!#strings.isEmpty(shop['address2'])}" th:text="${shop['address2']}"></div>
+      <div th:text="${shop['city'] + (shop['region'] == null or #strings.isEmpty(shop['region']) ? '' : ', ' + shop['region']) + ' ' + shop['postal']}"></div>
+      <div th:if="${!#strings.isEmpty(shop['phone'])}" th:text="${shop['phone']}"></div>
+      <div class="postcard-place">Place Postage</div>
+    </div>
+  </div>
+</div>
+<p class="doc-note" th:if="${#lists.isEmpty(rows)}">No Records to Print —
+  Sorry, there are no records for this Report.</p>
+<footer class="report-footer" th:text="${printedOn}"></footer>
+</main>
+</body>
+</html>

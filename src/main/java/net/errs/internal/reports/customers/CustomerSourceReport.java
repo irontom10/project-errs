@@ -91,6 +91,16 @@ public class CustomerSourceReport implements ReportFamily {
                         + " OR COALESCE(c.last_name, '') LIKE ?)");
             }
         }
+        // Legacy frmCustomerReports "Customer Source of" dropdown pick:
+        // exact source equality (the dialog combo always carries a
+        // value; the family's own view page keeps the q-only shape).
+        Object sourcePick = params.filters().get("source");
+        String sv = sourcePick == null ? null
+                : sourcePick.toString().trim();
+        if (sv != null && !sv.isEmpty()) {
+            args.add(sv);
+            extra.append(" AND c.customer_source = ?");
+        }
 
         String baseQuery = """
                 SELECT t.customerSource AS source,

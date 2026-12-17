@@ -8,7 +8,10 @@ import net.errs.engine.ErrsException;
  * Shared SQL fragments and parameter helpers for the Marketing report
  * families (Profit Producer).
  *
- * <p>Schema facts these fragments encode (errs_db_2):
+ * <p>Package-private for the Marketing families; the Customer Reports
+ * selector (frmCustomerReports 1-1 remake) reuses the
+ * primary-address join and id-or-name parsing, so those members are
+ * public. Schema facts these fragments encode (errs_db_2):
  * <ul>
  *   <li>{@code customers} is global (no shop_id); shop isolation for
  *       marketing audiences comes from joining shop-scoped
@@ -24,7 +27,7 @@ import net.errs.engine.ErrsException;
  * add matching parameters to the args list in that same order. The count
  * query wraps the base query so both consume identical parameters.
  */
-final class MktSql {
+public final class MktSql {
 
     private MktSql() {}
 
@@ -90,7 +93,7 @@ final class MktSql {
     }
 
     /** Parse a filter value as a long id; non-numeric returns null. */
-    static Long tryLong(Object val) {
+    public static Long tryLong(Object val) {
         if (val == null) return null;
         String s = val.toString().trim();
         if (s.isEmpty()) return null;
@@ -121,7 +124,7 @@ final class MktSql {
      * want the billing address of record). Deterministic ties keep
      * row counts exact.
      */
-    static String primaryContactAddressJoins() {
+    public static String primaryContactAddressJoins() {
         return """
                  LEFT JOIN customer_contacts cc ON cc.contact_id = (
                      SELECT p.contact_id FROM customer_contacts p

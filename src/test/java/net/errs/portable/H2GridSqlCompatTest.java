@@ -13,6 +13,7 @@ import net.errs.common.web.ListGrid;
 import net.errs.internal.accounting.AccountingService;
 import net.errs.internal.customer.CustomerService;
 import net.errs.internal.inspection.InspectionService;
+import net.errs.internal.reports.customers.CustomerReportSelectorService;
 import net.errs.internal.reminders.ReminderService;
 import net.errs.internal.workorder.WorkOrderPageController;
 import net.errs.internal.workorder.WorkOrderViewService;
@@ -788,6 +789,125 @@ class H2GridSqlCompatTest {
                     rs.next();
                     assertEquals(null, rs.getObject(1),
                             "reading-less asset stays NULL on H2");
+                }
+            }
+        }
+    }
+
+    /** frmCustomerReports 1-1 remake: the shared population SQL (the
+     *  legacy tblTempCustomerReports feed) and its seen/notseen date
+     *  window are shared SQL — they must execute on the portable H2
+     *  MODE=MySQL dialect with typed java.sql.Date binds (QA-OFFICE
+     *  F2 shape: bounds computed in Java, plain col < ? binds). */
+    @Test
+    void customerReportPopulationSqlExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE customers (customer_id BIGINT,"
+                    + " company_name VARCHAR(200), first_name VARCHAR(100),"
+                    + " last_name VARCHAR(100), customer_since DATE,"
+                    + " customer_source VARCHAR(64), customer_type VARCHAR(40),"
+                    + " created_at TIMESTAMP, deleted_at TIMESTAMP)");
+            c.createStatement().execute(
+                    "CREATE TABLE customer_contacts (contact_id BIGINT,"
+                    + " customer_id BIGINT, phone VARCHAR(40),"
+                    + " is_primary BOOLEAN)");
+            c.createStatement().execute(
+                    "CREATE TABLE customer_addresses (address_id BIGINT,"
+                    + " customer_id BIGINT, address_kind VARCHAR(16),"
+                    + " address_line1 VARCHAR(200), city VARCHAR(100),"
+                    + " region VARCHAR(40), postal_code VARCHAR(20))");
+            c.createStatement().execute(
+                    "CREATE TABLE work_orders (work_order_id BIGINT,"
+                    + " customer_id BIGINT, shop_id BIGINT,"
+                    + " created_at TIMESTAMP)");
+            c.createStatement().execute(
+                    "INSERT INTO customers VALUES"
+                    + " (1, 'ALPHA TRUCK', 'Ann', 'Alpha', NULL, 'Catalog',"
+                    + " 'Retail', TIMESTAMP '2026-12-17 09:00:00', NULL),"
+                    + " (2, 'BETA HAUL', 'Bob', 'Beta', DATE '2026-12-01',"
+                    + " '', '', TIMESTAMP '2026-12-01 08:00:00', NULL),"
+                    + " (3, 'GONE', NULL, NULL, NULL, NULL, NULL,"
+                    + " TIMESTAMP '2026-01-01 08:00:00',"
+                    + " TIMESTAMP '2026-06-01 08:00:00')");
+            c.createStatement().execute(
+                    "INSERT INTO customer_contacts VALUES"
+                    + " (10, 1, '555-0100', TRUE)");
+            c.createStatement().execute(
+                    "INSERT INTO customer_addresses VALUES"
+                    + " (20, 1, 'service', '10 SERVICE RD', 'SERVICEVILLE',"
+                    + " 'TS', '11111'),"
+                    + " (21, 1, 'billing', '20 BILLING WAY', 'BILLINGVILLE',"
+                    + " 'TS', '22222')");
+            c.createStatement().execute(
+                    "INSERT INTO work_orders VALUES"
+                    + " (30, 1, 7, TIMESTAMP '2026-12-10 10:00:00')");
+
+            String base = CustomerReportSelectorService.populationBase();
+
+            // Seen window [2026-12-01, 2026-12-17]: only customer 1
+            // has shop-7 service inside the window; the billing address
+            // + primary contact phone win over the service address.
+            StringBuilder seenWhere = new StringBuilder();
+            List<Object> seenArgs = new java.util.ArrayList<>();
+            CustomerReportSelectorService.appendSeen(seenWhere,
+                    seenArgs, java.time.LocalDate.of(2026, 12, 1),
+                    java.time.LocalDate.of(2026, 12, 17), true);
+            assertEquals(2, seenArgs.size(),
+                    "seen window binds from + to+1day");
+            try (var ps = c.prepareStatement("SELECT * FROM (" + base
+                    + ") t WHERE 1 = 1" + seenWhere
+                    + " ORDER BY t.companyName, t.custName, t.customerId"
+                    + " LIMIT ?")) {
+                ps.setInt(1, 7);
+                ps.setDate(2, java.sql.Date.valueOf(
+                        java.time.LocalDate.of(2026, 12, 1)));
+                ps.setDate(3, java.sql.Date.valueOf(
+                        java.time.LocalDate.of(2026, 12, 18)));
+                ps.setInt(4, 100);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(1L, rs.getLong(1));
+                    assertEquals("ALPHA TRUCK", rs.getString(2));
+                    assertEquals("Ann Alpha", rs.getString(3));
+                    assertEquals("20 BILLING WAY", rs.getString(4),
+                            "billing-preferred address on H2");
+                    assertEquals("BILLINGVILLE", rs.getString(5));
+                    assertEquals("22222", rs.getString(7));
+                    assertEquals("555-0100", rs.getString(8),
+                            "primary contact phone on H2");
+                    assertFalse(rs.next(),
+                            "never-served customer 2 and the deleted"
+                            + " customer 3 stay out of the seen window");
+                }
+            }
+
+            // Not-seen window: never-served customer 2 is in, the
+            // served customer 1 is out, the deleted customer stays out.
+            StringBuilder notWhere = new StringBuilder();
+            List<Object> notArgs = new java.util.ArrayList<>();
+            CustomerReportSelectorService.appendSeen(notWhere, notArgs,
+                    java.time.LocalDate.of(2026, 12, 1),
+                    java.time.LocalDate.of(2026, 12, 17), false);
+            assertEquals(2, notArgs.size(),
+                    "not-seen window binds from + to+1day");
+            try (var ps = c.prepareStatement("SELECT * FROM (" + base
+                    + ") t WHERE 1 = 1" + notWhere
+                    + " ORDER BY t.companyName, t.custName, t.customerId"
+                    + " LIMIT ?")) {
+                ps.setInt(1, 7);
+                ps.setDate(2, java.sql.Date.valueOf(
+                        java.time.LocalDate.of(2026, 12, 1)));
+                ps.setDate(3, java.sql.Date.valueOf(
+                        java.time.LocalDate.of(2026, 12, 18)));
+                ps.setInt(4, 100);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(2L, rs.getLong(1),
+                            "never-served customer in on H2");
+                    assertEquals("BETA HAUL", rs.getString(2));
+                    assertFalse(rs.next(),
+                            "served customer 1 out, deleted customer 3 out");
                 }
             }
         }
