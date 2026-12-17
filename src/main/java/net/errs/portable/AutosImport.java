@@ -157,6 +157,7 @@ final class AutosImport {
         partAlts(db);
         laborTracks(db);
         cannedLines(db);
+        woSublets(db);
         // The accounting carry-over (GL journal, AR, AP) runs on the
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
@@ -165,7 +166,7 @@ final class AutosImport {
                 "tblGLChartofAccounts", "tblGLTransactions",
                 "tblTypeofPayment", "tblARPaymentHeader",
                 "tblARPaymentDetail", "tblAPHeader", "tblAPDetail",
-                "tblAPPayments",
+                "tblAPPayments", "tblWOSublet",
                 // Consumed as the customer type/source lookup maps,
                 // not imported as tables (the Python reference rule).
                 "tblCustomerTypes", "tblSourceofCustomer");
@@ -691,6 +692,62 @@ final class AutosImport {
         }
         System.out.printf("tblCanedParts/tblCanedLabor: %d mapped,"
                 + " %d retained only in source%n", mapped, count - mapped);
+    }
+
+    /** tblWOSublet -> work_order_sublets: the legacy sublet lines
+     *  (kb/03: LineNo/WorkOrderID/SubletCompany/SubletDesc/
+     *  SubletCost/SubletSell/Taxable — the WO detail's sublet band,
+     *  WorkOrderViewService). SubletCompany is free text: it
+     *  resolves to a vendor only on a trimmed exact CompanyName
+     *  match, first vendor wins (the Python reference importer's
+     *  setdefault rule); a mismatch stays NULL as legacy tolerated.
+     *  The description falls back to the company name
+     *  (SubletDesc or SubletCompany or ''), LineNo carries over
+     *  verbatim and uq_wo_sublet_line holds — F10: a seen-set on
+     *  wo+NUL+LineNo skips exact repeats; a row without a numeric
+     *  LineNo stays in source (the canned-line rule). Rows on a
+     *  work order that did not import (orphan WorkOrderID) stay in
+     *  source. Null costs coalesce to 0 (the reference's money4
+     *  default; sale_price is NOT NULL). No external_record_links
+     *  entries (the part_groups/part_aliases/labor_track_types/
+     *  canned_job_lines precedent). */
+    private void woSublets(Database db) throws SQLException, IOException {
+        Table t = db.getTable("tblWOSublet");
+        if (t == null) return;
+        Map<String,Long> vendorNames = new LinkedHashMap<>();
+        Table vendors = db.getTable("tblVendors");
+        if (vendors != null) {
+            for (Row row : vendors) {
+                String nm = Objects.toString(row.get("CompanyName"), "")
+                        .trim();
+                Long vid = ref("vendors", row.get("VendorID"));
+                if (!nm.isEmpty() && vid != null)
+                    vendorNames.putIfAbsent(nm, vid);
+            }
+        }
+        int count = 0;
+        int mapped = 0;
+        Set<String> seen = new HashSet<>();
+        for (Row row : t) {
+            count++;
+            Long wo = ref("work_orders", row.get("WorkOrderID"));
+            if (wo == null) continue;
+            if (!(row.get("LineNo") instanceof Number ln)) continue;
+            if (!seen.add(wo + "\u0000" + ln)) continue;
+            String comp = Objects.toString(row.get("SubletCompany"), "")
+                    .trim();
+            String desc = Objects.toString(row.get("SubletDesc"), "");
+            exec(c, "INSERT INTO work_order_sublets (work_order_id,"
+                    + " vendor_id, line_number, description, cost,"
+                    + " sale_price, taxable) VALUES (?,?,?,?,?,?,?)",
+                    wo, comp.isEmpty() ? null : vendorNames.get(comp),
+                    ln, desc.isBlank() ? comp : desc,
+                    zero(row.get("SubletCost")), zero(row.get("SubletSell")),
+                    yes(row, "Taxable"));
+            mapped++;
+        }
+        System.out.printf("tblWOSublet: %d mapped, %d retained only in source%n",
+                mapped, count - mapped);
     }
 
     /** A legacy year cell (tblCanedHeader EarlyYear/LateYear): a
