@@ -49,6 +49,23 @@ class WorkOrderPartAliasSearchTest {
         }
     }
 
+    private long partWith(String number, String description)
+            throws Exception {
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement(
+                     "INSERT INTO parts (part_number, description)"
+                     + " VALUES (?, ?)",
+                     java.sql.Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, number);
+            ps.setString(2, description);
+            ps.executeUpdate();
+            try (var keys = ps.getGeneratedKeys()) {
+                keys.next();
+                return keys.getLong(1);
+            }
+        }
+    }
+
     private void alias(long partId, String number, String kind)
             throws Exception {
         try (Connection c = ds.getConnection();
@@ -140,6 +157,39 @@ class WorkOrderPartAliasSearchTest {
                  PreparedStatement ps = c.prepareStatement(
                          "DELETE FROM parts WHERE part_number LIKE ?")) {
                 ps.setString(1, pfx + "%");
+                ps.executeUpdate();
+            }
+        }
+    }
+
+    @Test
+    void numberSubstringOutranksDescriptionOnlyHit() throws Exception {
+        // Jesse, Dec 17: a part number query must never rank a
+        // description-only hit above a number hit. Before the
+        // contains-tier split both tiers shared rank 2 and the
+        // alphabetical part_number tie breaker put the description
+        // part on top ("searching via the description instead of
+        // our part number"). Fixture-tagged (query contains the
+        // nanoTime run) and self-cleaning.
+        String run = String.valueOf(System.nanoTime());
+        String q = "WPQ" + run;
+        long numPart = partWith("ZN" + q, "plain fixture number");
+        long descPart = partWith("ZD-PART-" + run, q + " widget fixture");
+        try {
+            List<Long> order = ids(search(q, 50));
+            assertTrue(order.contains(numPart)
+                            && order.contains(descPart),
+                    "both the number and the description hit match");
+            assertTrue(order.indexOf(numPart) < order.indexOf(descPart),
+                    "part number substring hit must outrank the"
+                    + " description-only hit");
+        } finally {
+            try (Connection c = ds.getConnection();
+                 PreparedStatement ps = c.prepareStatement(
+                         "DELETE FROM parts WHERE part_number LIKE ?"
+                         + " OR description LIKE ?")) {
+                ps.setString(1, "%" + q + "%");
+                ps.setString(2, "%" + q + "%");
                 ps.executeUpdate();
             }
         }

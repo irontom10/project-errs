@@ -79,4 +79,42 @@ class WorkOrderPartSearchCompatTest {
         // Unknown query -> nothing.
         assertTrue(view.partSearch("H2-NOPE", 20).isEmpty());
     }
+
+    @Test
+    void containsTierBeatsDescriptionOnPortableH2() throws Exception {
+        // The contains-tier split (number substring rank 2 ahead of
+        // description-only rank 3) must run on the portable H2
+        // MODE=MySQL dialect exactly as on MySQL: CONCAT('%',?,'%')
+        // + CASE/WHEN only, no MySQL-isms. 'H2-000' sorts ahead of
+        // 'H2-9-H2DESC' alphabetically, so the pre-split tie breaker
+        // would rank the description part first.
+        JdbcDataSource source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:compat_" + UUID.randomUUID()
+                + OPTIONS + ";DB_CLOSE_DELAY=-1");
+        try (Connection c = source.getConnection()) {
+            exec(c, "CREATE TABLE parts ("
+                    + " part_id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                    + " part_number VARCHAR(100) NOT NULL,"
+                    + " description VARCHAR(500) NOT NULL,"
+                    + " stock_item BOOLEAN NOT NULL DEFAULT TRUE,"
+                    + " minimum_quantity DECIMAL(18,4))");
+            exec(c, "CREATE TABLE part_aliases ("
+                    + " alias_id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                    + " part_id BIGINT NOT NULL,"
+                    + " alternate_number VARCHAR(120),"
+                    + " alias_kind VARCHAR(20) NOT NULL"
+                    + " DEFAULT 'alternate')");
+            exec(c, "INSERT INTO parts (part_number, description)"
+                    + " VALUES ('H2-000', 'H2DESC widget')");
+            exec(c, "INSERT INTO parts (part_number, description)"
+                    + " VALUES ('H2-9-H2DESC', 'plain')");
+        }
+        WorkOrderViewService view = new WorkOrderViewService(source, null,
+                null);
+        List<Map<String, Object>> hits = view.partSearch("H2DESC", 20);
+        assertEquals(2, hits.size());
+        assertEquals("H2-9-H2DESC", hits.get(0).get("number"),
+                "number substring hit ranks above the description hit");
+        assertEquals("H2-000", hits.get(1).get("number"));
+    }
 }

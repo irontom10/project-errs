@@ -116,8 +116,11 @@ public class PartService {
     }
 
     /** Exact-match precedence: exact number/alias hits rank 0, prefix
-     *  hits rank 1, description/contains hits rank 2; the part number
-     *  is the deterministic tie breaker inside a rank. */
+     *  hits rank 1, NUMBER substring hits rank 2, description-only
+     *  hits rank 3; the part number is the deterministic tie breaker
+     *  inside a rank. The contains tier splits number from description
+     *  so a part number query never ranks a description hit above a
+     *  number hit (mirrors WorkOrderViewService.partSearchRank). */
     static String listRank() {
         return " CASE WHEN p.part_number = ?"
                 + " OR EXISTS (SELECT 1 FROM part_aliases al"
@@ -127,7 +130,11 @@ public class PartService {
                 + " OR EXISTS (SELECT 1 FROM part_aliases al"
                 + " WHERE al.part_id = p.part_id"
                 + " AND al.alternate_number LIKE CONCAT(?, '%')) THEN 1"
-                + " ELSE 2 END";
+                + " WHEN p.part_number LIKE CONCAT('%', ?, '%')"
+                + " OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alternate_number LIKE CONCAT('%', ?, '%')) THEN 2"
+                + " ELSE 3 END";
     }
 
     /** Query args for {@link #listWhere()} in placeholder order. */
@@ -136,10 +143,13 @@ public class PartService {
     }
 
     /** Rank args for {@link #listRank()} in placeholder order: the
-     *  raw query for the exact tiers and the prefix pattern for the
-     *  prefix tier (contains hits fall to the ELSE tier). */
-    static Object[] listRankArgs(String query, String prefixLike) {
-        return new Object[]{query, query, prefixLike, prefixLike};
+     *  raw query for the exact tiers, the prefix pattern for the
+     *  prefix tier, and the contains pattern for the number/alias
+     *  substring tier (description-only hits fall to the ELSE tier). */
+    static Object[] listRankArgs(String query, String prefixLike,
+                                 String containsLike) {
+        return new Object[]{query, query, prefixLike, prefixLike,
+                containsLike, containsLike};
     }
 
     public Page<PartRow> list(String q, int page, int size) {
@@ -149,7 +159,8 @@ public class PartService {
         int s = Math.min(500, Math.max(1, size));
         String where = listWhere();
         Object[] whereArgs = listWhereArgs(query, like);
-        Object[] rankArgs = listRankArgs(query, escapeLike(query) + "%");
+        Object[] rankArgs = listRankArgs(query, escapeLike(query) + "%",
+                "%" + escapeLike(query) + "%");
         return db.inTx(conn -> {
             Long total = EngineDb.querySingle(conn,
                     "SELECT COUNT(*) FROM parts p" + where,
@@ -299,7 +310,8 @@ public class PartService {
         List<Object> parameters = new ArrayList<>();
         java.util.Collections.addAll(parameters, filterArgs);
         parameters.addAll(filters.args());
-        Object[] rankArgs = listRankArgs(rq, escapeLike(rq) + "%");
+        Object[] rankArgs = listRankArgs(rq, escapeLike(rq) + "%",
+                "%" + escapeLike(rq) + "%");
         return db.inTx(conn -> {
             Long n = EngineDb.querySingle(conn, "SELECT COUNT(*) FROM parts p" + predicate,
                     rs -> rs.getLong(1), parameters.toArray());

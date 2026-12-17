@@ -1174,9 +1174,13 @@ public class WorkOrderViewService {
     }
 
     /** Exact-match precedence (PartService.listRank): exact
-     *  number/alias hits rank 0, prefix hits rank 1, contains/
-     *  description hits rank 2; the part number is the deterministic
-     *  tie breaker inside a rank. */
+     *  number/alias hits rank 0, prefix hits rank 1, NUMBER
+     *  substring hits rank 2, description-only hits rank 3; the
+     *  part number is the deterministic tie breaker inside a rank.
+     *  The contains tier splits number from description so a part
+     *  number query never ranks a description hit above a number hit
+     *  (Jesse, Dec 17: "part number search is searching via the
+     *  description instead of our part number"). */
     static String partSearchRank() {
         return " CASE WHEN p.part_number = ?"
                 + " OR EXISTS (SELECT 1 FROM part_aliases al"
@@ -1186,7 +1190,11 @@ public class WorkOrderViewService {
                 + " OR EXISTS (SELECT 1 FROM part_aliases al"
                 + " WHERE al.part_id = p.part_id"
                 + " AND al.alternate_number LIKE CONCAT(?, '%')) THEN 1"
-                + " ELSE 2 END";
+                + " WHEN p.part_number LIKE CONCAT('%', ?, '%')"
+                + " OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alternate_number LIKE CONCAT('%', ?, '%')) THEN 2"
+                + " ELSE 3 END";
     }
 
     private static String escapeLikePart(String t) {
@@ -1217,11 +1225,14 @@ public class WorkOrderViewService {
         args.add(query);
         args.add(esc + "%");
         args.add("%" + esc + "%");
-        // RANK placeholder order: exact tier, prefix tier.
+        // RANK placeholder order: exact tier, prefix tier, contains
+        // tier (number/alias substring hits).
         args.add(query);
         args.add(query);
         args.add(esc + "%");
         args.add(esc + "%");
+        args.add("%" + esc + "%");
+        args.add("%" + esc + "%");
         args.add(cap);
         try (Connection conn = ds.getConnection()) {
             return EngineDb.queryList(conn,

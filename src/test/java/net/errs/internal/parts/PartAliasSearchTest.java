@@ -48,6 +48,23 @@ class PartAliasSearchTest {
         }
     }
 
+    private long partWith(String number, String description)
+            throws Exception {
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement(
+                     "INSERT INTO parts (part_number, description)"
+                     + " VALUES (?, ?)",
+                     java.sql.Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, number);
+            ps.setString(2, description);
+            ps.executeUpdate();
+            try (var keys = ps.getGeneratedKeys()) {
+                keys.next();
+                return keys.getLong(1);
+            }
+        }
+    }
+
     private void alias(long partId, String number, String kind)
             throws Exception {
         try (Connection c = ds.getConnection();
@@ -119,6 +136,40 @@ class PartAliasSearchTest {
                  PreparedStatement ps = c.prepareStatement(
                          "DELETE FROM parts WHERE part_number LIKE ?")) {
                 ps.setString(1, "ALS-" + run + "%");
+                ps.executeUpdate();
+            }
+        }
+    }
+
+    @Test
+    void catalogContainsTierOutranksDescriptionOnlyHit() throws Exception {
+        // Same precedence rule as the WO picker
+        // (WorkOrderViewService.partSearchRank): on the Part Search
+        // page the rank gates which rows survive the LIMIT — a part
+        // number substring hit must take the page slot ahead of a
+        // description-only hit. Before the contains-tier split both
+        // shared rank 2 and the part_number tie breaker let the
+        // description part win the slot.
+        String run = String.valueOf(System.nanoTime());
+        String q = "ALSQ" + run;
+        long numPart = partWith("ZN" + q, "plain fixture number");
+        long descPart = partWith("ZD-PART-" + run, q + " widget fixture");
+        try {
+            var page = parts.searchPage(java.util.Map.of("q", q),
+                    false, 1, 1);
+            assertEquals(2, page.total(),
+                    "both fixtures match the query");
+            assertEquals(1, page.items().size(), "cap honored");
+            assertEquals(numPart, page.items().get(0).partId(),
+                    "part number substring hit must outrank the"
+                    + " description-only hit under the cap");
+        } finally {
+            try (Connection c = ds.getConnection();
+                 PreparedStatement ps = c.prepareStatement(
+                         "DELETE FROM parts WHERE part_number LIKE ?"
+                         + " OR description LIKE ?")) {
+                ps.setString(1, "%" + q + "%");
+                ps.setString(2, "%" + q + "%");
                 ps.executeUpdate();
             }
         }
