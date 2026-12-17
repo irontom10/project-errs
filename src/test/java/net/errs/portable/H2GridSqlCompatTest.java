@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.errs.common.web.ListGrid;
 import net.errs.internal.accounting.AccountingService;
+import net.errs.internal.customer.CustomerService;
 import org.junit.jupiter.api.Test;
 
 /** QA-OFFICE F2/F3 (2026-15): portable is the DEFAULT profile and runs
@@ -82,6 +83,42 @@ class H2GridSqlCompatTest {
                     rs.next();
                     assertEquals("0-30", rs.getString(1),
                             "NULL issued date ages as zero days");
+                }
+            }
+        }
+    }
+
+    /** Parity D: the customer general-search phone fragment (legacy
+     *  frmCustomerSearchHistory PhoneNumber filter, corpus 84186) is
+     *  shared list/grid SQL — it must execute on the portable H2
+     *  MODE=MySQL dialect as well. */
+    @Test
+    void customerPhoneSearchPredicateExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE customers"
+                    + " (customer_id BIGINT, company_name VARCHAR(200))");
+            c.createStatement().execute(
+                    "CREATE TABLE customer_contacts"
+                    + " (customer_id BIGINT, phone VARCHAR(40))");
+            c.createStatement().execute(
+                    "INSERT INTO customers VALUES (1, 'One'), (2, 'Two')");
+            c.createStatement().execute(
+                    "INSERT INTO customer_contacts VALUES"
+                    + " (2, '555-019-2837')");
+            String sql = "SELECT c.customer_id FROM customers c"
+                    + " WHERE (COALESCE(c.company_name, '') LIKE ?"
+                    + CustomerService.phoneSearchPredicate() + ")"
+                    + " ORDER BY c.customer_id";
+            try (var ps = c.prepareStatement(sql)) {
+                ps.setString(1, "%nomatch%");
+                ps.setString(2, "%2837%");
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(2L, rs.getLong(1),
+                            "phone fragment matches on H2");
+                    assertFalse(rs.next(),
+                            "non-matching customer stays out");
                 }
             }
         }

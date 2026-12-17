@@ -77,11 +77,12 @@ public class CustomerService {
                     + " FROM customers c"
                     + " WHERE c.deleted_at IS NULL"
                     + " AND (c.company_name LIKE ? OR c.last_name LIKE ?"
-                    + " OR c.first_name LIKE ?)"
+                    + " OR c.first_name LIKE ?" + phoneSearchPredicate()
+                    + ")"
                     + orderBy(sort)
                     + " LIMIT ? OFFSET ?",
                     rs -> mapRow(rs),
-                    like, like, like, size,
+                    like, like, like, like, size,
                     (long) Math.max(0, page) * size);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer list failed: " + e.getMessage(), e);
@@ -92,6 +93,19 @@ public class CustomerService {
         return "COALESCE((SELECT a." + field + " FROM customer_addresses a"
                 + " WHERE a.customer_id=c.customer_id ORDER BY (a.address_kind='billing') DESC,"
                 + " a.address_id LIMIT 1),'')";
+    }
+
+    /** Legacy frmCustomerSearchHistory ("Find Customer to View
+     *  History", corpus 14775) filters by Company Name / Last Name /
+     *  PhoneNumber fragments (corpus 82024, 83200, 84186: CompanyName
+     *  Like, ContactLastName Like, PhoneNumber Like). The general
+     *  search covers company/name; this closes the phone fragment
+     *  against the contact phones. Shared by list() and gridPage();
+     *  dialect-neutral on MySQL and H2 MODE=MySQL. */
+    public static String phoneSearchPredicate() {
+        return " OR EXISTS (SELECT 1 FROM customer_contacts ph"
+                + " WHERE ph.customer_id = c.customer_id"
+                + " AND ph.phone LIKE ?)";
     }
 
     private static String gridContact(String field) {
@@ -128,8 +142,10 @@ public class CustomerService {
         String like = "%" + (q == null ? "" : q.trim()) + "%";
         String predicate = " WHERE c.deleted_at IS NULL"
                 + " AND (COALESCE(c.company_name,'') LIKE ? OR COALESCE(c.last_name,'') LIKE ?"
-                + " OR COALESCE(c.first_name,'') LIKE ?)" + filters.sql();
-        var args = new java.util.ArrayList<Object>(List.of(like,like,like));
+                + " OR COALESCE(c.first_name,'') LIKE ?" + phoneSearchPredicate()
+                + ")" + filters.sql();
+        var args = new java.util.ArrayList<Object>(
+                List.of(like, like, like, like));
         args.addAll(filters.args());
         return new EngineDb(ds).inTx(conn -> {
             Long n = EngineDb.querySingle(conn,"SELECT COUNT(*) FROM customers c" + predicate,
