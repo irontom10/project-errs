@@ -75,6 +75,7 @@ public class SystemPageController implements NavMenuContributor {
         tabs.put("utilities", "Utilities");
         tabs.put("import", "Database Import");
         tabs.put("wipe", "Database Wipe");
+        tabs.put("restore", "Database Restore");
         model.addAttribute("tabs", tabs);
         model.addAttribute("tab", tabs.containsKey(tab) ? tab : "utilities");
         model.addAttribute("owner",

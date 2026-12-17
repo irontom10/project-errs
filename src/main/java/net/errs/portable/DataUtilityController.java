@@ -268,19 +268,14 @@ public class DataUtilityController {
             boolean h2 = isH2(c);
             EngineAudit.bind(new EngineAudit.Actor(shop.shopId(), userId,
                     "POST", "/system/data-utilities/wipe"));
-            new EngineDb(ds).inTx(conn -> {
-                toggleReferentialIntegrity(conn, h2, true);
-                try {
-                    for (String table : tables)
-                        EngineDb.exec(conn, "DELETE FROM " + table);
-                    EngineAudit.detail(conn, "DB_WIPE",
-                            "shop/" + shop.shopId(),
-                            "business tables=" + tables.size(),
-                            "backup=" + backup
-                            + "; wiped=" + String.join(",", tables));
-                } finally {
-                    toggleReferentialIntegrity(conn, h2, false);
-                }
+            inTxFkOff(h2, conn -> {
+                for (String table : tables)
+                    EngineDb.exec(conn, "DELETE FROM " + table);
+                EngineAudit.detail(conn, "DB_WIPE",
+                        "shop/" + shop.shopId(),
+                        "business tables=" + tables.size(),
+                        "backup=" + backup
+                        + "; wiped=" + String.join(",", tables));
                 return null;
             });
             List<String> failed = new ArrayList<>();
@@ -325,6 +320,31 @@ public class DataUtilityController {
 
     private static boolean isH2(Connection c) throws SQLException {
         return c.getMetaData().getDatabaseProductName().startsWith("H2");
+    }
+
+    /** One atomic referential-integrity-free unit of work. The
+     *  toggle-back runs on the SUCCESS path only: H2 implicitly
+     *  commits pending work on SET commands, so a toggle in a
+     *  finally block would commit a failed transaction's deletes
+     *  (probe-verified). A failed run repairs the setting from a
+     *  fresh connection — a no-op when the setting is
+     *  session-scoped (MySQL FOREIGN_KEY_CHECKS). */
+    private <T> T inTxFkOff(boolean h2, EngineDb.TxWork<T> work) {
+        try {
+            return new EngineDb(ds).inTx(conn -> {
+                toggleReferentialIntegrity(conn, h2, true);
+                T out = work.run(conn);
+                toggleReferentialIntegrity(conn, h2, false);
+                return out;
+            });
+        } catch (RuntimeException e) {
+            try (Connection fix = ds.getConnection()) {
+                toggleReferentialIntegrity(fix, h2, false);
+            } catch (SQLException repair) {
+                log.warn("referential integrity repair failed", repair);
+            }
+            throw e;
+        }
     }
 
     private static void toggleReferentialIntegrity(Connection c, boolean h2,
@@ -375,6 +395,180 @@ public class DataUtilityController {
             }
         }
         return null;
+    }
+
+    // ---- restore (fail closed, backup first) ------------------------
+
+    /** Owner-only restore from a downloaded H2 snapshot (legacy
+     *  frmRevBkp / frmUpdateData / frmImportArchive parity, kb/15).
+     *  Same gating as the wipe: owner, checkbox + exact WIPE token,
+     *  and a completed fresh backup BEFORE the first DELETE. Data-only
+     *  replay: the deployed schema (owned by migrations) and the seed
+     *  set (shop identity, users, permissions, audit, migrations
+     *  ledger, zip codes, preferences, disposable marker) are kept,
+     *  so the restore never regresses accounts or the migration
+     *  ledger. A non-H2 (shared server) database refuses: restore is
+     *  a portable single-shop operation. Any failure rolls the whole
+     *  replay back — nothing is half-restored. */
+    @PostMapping("/restore")
+    public synchronized String restoreDatabase(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam("snapshot") MultipartFile file,
+            @RequestParam(name = "confirmWipe", required = false)
+                    String confirmWipe,
+            @RequestParam(name = "confirmToken", required = false)
+                    String confirmToken) throws Exception {
+        long userId = requireOwner(user);
+        requireWipeConfirmation(confirmWipe, confirmToken);
+        Path staged = storeSnapshot(file);
+        String backup;
+        int restored;
+        try {
+            try (Connection c = ds.getConnection()) {
+                if (!isH2(c)) {
+                    throw new ErrsException.State(
+                            "Restore is available on the portable"
+                            + " single-shop database only; server-side"
+                            + " restores are an infrastructure operation."
+                            + " Nothing was changed.");
+                }
+                // Backup first: the restore replaces business data, so
+                // the pre-restore state must be recoverable.
+                backup = backupDatabase(c);
+                restored = restoreFrom(c, staged);
+            }
+        } finally {
+            Files.deleteIfExists(staged);
+        }
+        EngineAudit.bind(new EngineAudit.Actor(shop.shopId(), userId,
+                "POST", "/system/data-utilities/restore"));
+        try (Connection c = ds.getConnection()) {
+            EngineAudit.detail(c, "DB_RESTORE", "shop/" + shop.shopId(),
+                    "endpoint=restore",
+                    "snapshot inserts=" + restored + "; backup=" + backup);
+        }
+        return "redirect:/system/data-utilities?tab=restore&restored=1"
+                + "&backup=" + java.net.URLEncoder.encode(
+                        backup, StandardCharsets.UTF_8);
+    }
+
+    /** Replays the snapshot's business rows in ONE transaction: clear
+     *  the business tables, then run every INSERT of the script for a
+     *  non-seed table. Seed-table statements and all DDL are skipped
+     *  (schema and identity stay deployed-owned). Statement splitting
+     *  tracks H2 script comments (';' comment lines) and string
+     *  literals (incl. '' escapes and embedded newlines). */
+    private int restoreFrom(Connection c, Path script) throws Exception {
+        List<String> statements = splitStatements(
+                Files.readString(script, StandardCharsets.UTF_8));
+        boolean h2 = isH2(c);
+        int[] inserted = {0};
+        inTxFkOff(h2, conn -> {
+            for (String table : businessTables(conn))
+                EngineDb.exec(conn, "DELETE FROM " + table);
+            for (String stmt : statements) {
+                if (!stmt.regionMatches(true, 0, "INSERT INTO",
+                        0, "INSERT INTO".length()))
+                    continue;
+                String table = insertTarget(stmt);
+                if (table == null
+                        || ImportController.SEED_TABLES.contains(table))
+                    continue;
+                EngineDb.exec(conn, stmt);
+                inserted[0]++;
+            }
+            return null;
+        });
+        return inserted[0];
+    }
+
+    /** Splits an H2 SCRIPT dump into statements. H2 writes each
+     *  statement terminated by ';'; comment lines start with ';'.
+     *  Single-quoted strings (with '' escapes, newlines included)
+     *  are tracked so ';' inside a value never splits. */
+    static List<String> splitStatements(String script) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean inString = false;
+        boolean atLineStart = true;
+        for (int i = 0; i < script.length(); i++) {
+            char ch = script.charAt(i);
+            if (ch == '\n') {
+                atLineStart = true;
+                cur.append(ch);
+                continue;
+            }
+            if (ch == ' ' || ch == '\t' || ch == '\r') {
+                cur.append(ch);
+                continue;
+            }
+            if (atLineStart && !inString) {
+                atLineStart = false;
+                if (ch == ';'
+                        || (ch == '-' && i + 1 < script.length()
+                                && script.charAt(i + 1) == '-')) {
+                    // H2 comment line ('; ...' or '-- ...'): skip it.
+                    int nl = script.indexOf('\n', i);
+                    i = nl < 0 ? script.length() : nl;
+                    continue;
+                }
+            }
+            if (ch == '\'') {
+                if (inString && i + 1 < script.length()
+                        && script.charAt(i + 1) == '\'') {
+                    cur.append("''");
+                    i++;
+                    continue;
+                }
+                inString = !inString;
+            }
+            cur.append(ch);
+            if (!inString && ch == ';') {
+                String stmt = cur.toString().trim();
+                if (stmt.endsWith(";"))
+                    stmt = stmt.substring(0, stmt.length() - 1).trim();
+                if (!stmt.isEmpty()) out.add(stmt);
+                cur.setLength(0);
+                atLineStart = true;
+            }
+        }
+        String tail = cur.toString().trim();
+        if (tail.endsWith(";"))
+            tail = tail.substring(0, tail.length() - 1).trim();
+        if (!tail.isEmpty()) out.add(tail);
+        return out;
+    }
+
+    /** Table name of an INSERT statement (schema-qualified names are
+     *  reduced to the bare identifier, validated). null when the
+     *  target is not a plain identifier. */
+    static String insertTarget(String stmt) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?i)^INSERT\\s+INTO\\s+([A-Za-z0-9_\".]+)")
+                .matcher(stmt);
+        if (!m.find()) return null;
+        String name = m.group(1);
+        int dot = name.lastIndexOf('.');
+        if (dot >= 0) name = name.substring(dot + 1);
+        name = name.replace("\"", "").replace("`", "").toLowerCase(
+                Locale.ROOT);
+        return name.matches("[a-z0-9_]+") ? name : null;
+    }
+
+    /** Snapshot upload: nonempty file with a .sql suffix (the exact
+     *  artefact the backup download streams). */
+    private static Path storeSnapshot(MultipartFile file)
+            throws IOException {
+        if (file == null || file.isEmpty()
+                || file.getOriginalFilename() == null
+                || !file.getOriginalFilename().toLowerCase(Locale.ROOT)
+                        .endsWith(".sql"))
+            throw new ErrsException.Validation(
+                    "Choose the nonempty .sql snapshot produced by the"
+                    + " backup download.");
+        Path staged = Files.createTempFile("errs-restore-", ".sql");
+        file.transferTo(staged);
+        return staged;
     }
 
     // ---- backup (fail closed) ---------------------------------------

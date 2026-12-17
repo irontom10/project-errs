@@ -18,6 +18,7 @@
       <div class="a2k-plain system-content">
         <p th:if="${param.imported != null}" role="status">Import complete. Historical projections are in the shop; balances, inventory and accounting were not reconciled.</p>
         <p th:if="${param.wiped != null}" role="status">Database wiped. Backup taken first: <b th:text="${param.backup}"></b></p>
+        <p th:if="${param.restored != null}" role="status">Database restored from snapshot. Pre-restore backup kept at: <b th:text="${param.backup}"></b></p>
         <p th:if="${param.counters != null}" role="alert">Warning: some identity counters could not be reset after the wipe. Rows are gone; new records may not start at 1. Check the server log.</p>
 
         <th:block th:if="${tab == 'utilities'}">
@@ -119,6 +120,36 @@
               <label for="wipe-token">Type <b>WIPE</b> to confirm</label>
               <input class="a2k-input" id="wipe-token" name="confirmToken" type="text" required autocomplete="off" style="display:block;margin:4px 0 8px"/>
               <button class="a2k-btn" type="submit">Wipe database</button>
+            </form>
+          </th:block>
+        </th:block>
+        <th:block th:if="${tab == 'restore'}">
+          <div th:unless="${owner}">
+            <p role="alert">The database restore is owner-only. Sign in with an owner account.</p>
+          </div>
+          <th:block th:if="${owner}">
+            <p role="alert"><b>WARNING — DESTRUCTIVE OPERATION.</b> This restores
+              the business data of this shop from a downloaded database
+              snapshot (.sql): every business table is cleared and replayed
+              from the snapshot. Accounts, permissions, audit events and the
+              migration ledger are kept — the restore never regresses them.
+              A fresh backup of the current state is taken <b>before</b>
+              anything is deleted; if no backup can be produced the restore
+              is refused, and any failure rolls the whole replay back.
+              Restore runs on the portable single-shop database only.</p>
+            <form method="post" enctype="multipart/form-data"
+                  th:action="@{/system/data-utilities/restore}">
+              <label for="restore-snapshot">Database snapshot (.sql)</label>
+              <input class="a2k-input" id="restore-snapshot" name="snapshot" type="file" accept=".sql" required style="display:block;margin:8px 0"/>
+              <fieldset style="border:0;margin:8px 0;padding:0">
+                <label style="display:block;margin:4px 0">
+                  <input type="checkbox" name="confirmWipe" value="on" required/>
+                  I understand this replaces every business record in this shop.
+                </label>
+                <label for="restore-token">Type <b>WIPE</b> to confirm</label>
+                <input class="a2k-input" id="restore-token" name="confirmToken" type="text" required autocomplete="off" style="display:block;margin:4px 0 8px"/>
+              </fieldset>
+              <button class="a2k-btn" type="submit">Restore database</button>
             </form>
           </th:block>
         </th:block>
