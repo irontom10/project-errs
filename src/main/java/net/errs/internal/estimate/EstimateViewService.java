@@ -175,7 +175,10 @@ public class EstimateViewService {
                             (Boolean) l.get("taxable")));
                 }
             }
-            return WoCalculator.compute(lines, null,
+            // Display path: legacy estimate rows the strict calculator
+            // refuses sum as stored (same tolerance shape as
+            // WorkOrderService.displayTotals).
+            return WoCalculator.computeTolerant(lines, null,
                     engines.engine().config().taxPolicy());
         } catch (SQLException e) {
             throw new ErrsException.Invariant("estimate total failed", e);

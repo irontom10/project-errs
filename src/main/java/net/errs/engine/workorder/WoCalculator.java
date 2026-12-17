@@ -74,21 +74,43 @@ public final class WoCalculator {
      */
     public static Totals compute(List<? extends Line> lines,
                                  BigDecimal taxRate, TaxPolicy policy) {
+        return computeInternal(lines, taxRate, policy, false);
+    }
+
+    /** Display-path totals that tolerate legacy rows the strict
+     *  calculator refuses: negative quantity/price (return/credit rows,
+     *  the O7 "unsupported legacy" set), negative tax rates, and null
+     *  money fields (treated as zero, matching SQL woTotal's COALESCE).
+     *  Everything sums as stored with the same per-line HALF-UP
+     *  rounding, so list/detail views and the sort expression agree
+     *  instead of one bad legacy row 400ing the whole page. Write paths
+     *  (invoice posting, close-out) keep the strict {@link #compute}. */
+    public static Totals computeTolerant(List<? extends Line> lines,
+                                         BigDecimal taxRate, TaxPolicy policy) {
+        return computeInternal(lines, taxRate, policy, true);
+    }
+
+    private static Totals computeInternal(List<? extends Line> lines,
+                                          BigDecimal taxRate, TaxPolicy policy,
+                                          boolean tolerant) {
         if (lines == null) throw new ErrsException.Validation("lines required");
         BigDecimal labor = Z(), parts = Z(), partsCost = Z(), sublet = Z(),
                 fees = Z(), discount = Z(), taxableGross = Z();
-        for (Line l : lines) {
+        for (Line raw : lines) {
+            // Tolerant mode: null money fields become zero (SQL
+            // woTotal's COALESCE shape); negatives stay as stored.
+            Line l = tolerant ? zeroFill(raw) : raw;
             switch (l) {
                 case LaborLine x -> {
-                    requireNonNeg(x.hours(), "labor hours");
-                    requireNonNeg(x.rate(), "labor rate");
+                    requireNonNeg(x.hours(), "labor hours", tolerant);
+                    requireNonNeg(x.rate(), "labor rate", tolerant);
                     BigDecimal t = Money.product(x.hours(), x.rate());
                     labor = labor.add(t);
                     if (x.taxable()) taxableGross = taxableGross.add(t);
                 }
                 case PartLine x -> {
-                    requireNonNeg(x.quantity(), "part quantity");
-                    requireNonNeg(x.unitPrice(), "part unit price");
+                    requireNonNeg(x.quantity(), "part quantity", tolerant);
+                    requireNonNeg(x.unitPrice(), "part unit price", tolerant);
                     // Round the extended line to cents HERE, not only in
                     // the final aggregation: charge columns are
                     // DECIMAL(19,4) and the API accepts 3-4dp charges.
@@ -112,19 +134,19 @@ public final class WoCalculator {
                     if (x.taxable()) taxableGross = taxableGross.add(sell);
                 }
                 case SubletLine x -> {
-                    requireNonNeg(x.salePrice(), "sublet price");
+                    requireNonNeg(x.salePrice(), "sublet price", tolerant);
                     BigDecimal s = Money.round2(x.salePrice());
                     sublet = sublet.add(s);
                     if (x.taxable()) taxableGross = taxableGross.add(s);
                 }
                 case FeeLine x -> {
-                    requireNonNeg(x.amount(), "fee amount");
+                    requireNonNeg(x.amount(), "fee amount", tolerant);
                     BigDecimal a = Money.round2(x.amount());
                     fees = fees.add(a);
                     if (x.taxable()) taxableGross = taxableGross.add(a);
                 }
                 case DiscountLine x -> {
-                    requireNonNeg(x.amount(), "discount amount");
+                    requireNonNeg(x.amount(), "discount amount", tolerant);
                     discount = discount.add(Money.round2(x.amount()));
                 }
                 default -> throw new ErrsException.Validation("unknown line");
@@ -141,7 +163,11 @@ public final class WoCalculator {
         }
         BigDecimal rate = taxRate == null ? Z() : taxRate;
         if (rate.signum() < 0) {
-            throw new ErrsException.Validation("negative tax rate");
+            if (!tolerant) {
+                throw new ErrsException.Validation("negative tax rate");
+            }
+            // Tolerant display path: a legacy negative tax rate sums
+            // as stored instead of refusing the whole page.
         }
         BigDecimal tax = rate.signum() == 0 ? Z()
                 : Money.product(taxableBase, rate);
@@ -152,11 +178,33 @@ public final class WoCalculator {
                 taxableBase, tax, grand);
     }
 
-    private static void requireNonNeg(BigDecimal v, String what) {
+    private static void requireNonNeg(BigDecimal v, String what, boolean tolerant) {
+        if (tolerant) {
+            // Display path: negatives pass through as stored (zeroFill
+            // nulled them out); the write paths keep the strict guard.
+            return;
+        }
         if (v == null || v.signum() < 0) {
             throw new ErrsException.Validation(what + " must be >= 0");
         }
     }
+
+    /** Tolerant-mode line copy: null money fields become zero, matching
+     *  SQL woTotal's COALESCE(...,0) shape. Negatives stay as stored. */
+    private static Line zeroFill(Line l) {
+        return switch (l) {
+            case LaborLine x -> new LaborLine(nz(x.hours()), nz(x.rate()),
+                    x.taxable());
+            case PartLine x -> new PartLine(nz(x.quantity()), nz(x.unitPrice()),
+                    x.unitCost(), nz(x.coreCharge()), nz(x.hazardousCharge()),
+                    nz(x.fet()), x.taxable());
+            case SubletLine x -> new SubletLine(nz(x.salePrice()), x.taxable());
+            case FeeLine x -> new FeeLine(nz(x.amount()), x.taxable());
+            case DiscountLine x -> new DiscountLine(nz(x.amount()));
+        };
+    }
+
+    private static BigDecimal nz(BigDecimal v) { return v == null ? Z() : v; }
 
     private static BigDecimal Z() { return BigDecimal.ZERO; }
 }

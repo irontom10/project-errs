@@ -420,10 +420,20 @@ public final class WorkOrderService {
                             rs.getBigDecimal("total")), woId, shopId);
             if (historical != null) return historical;
         }
-        return computeTotals(conn,woId);
+        return computeTotals(conn, woId, true);
     }
 
     public WoCalculator.Totals computeTotals(Connection conn, long woId)
+            throws SQLException {
+        return computeTotals(conn, woId, false);
+    }
+
+    /** @param tolerant display-path totals: legacy rows the strict
+     *  calculator refuses (negative quantity/price, negative tax rate)
+     *  sum as stored instead of 400ing the page. Write paths keep
+     *  tolerant=false. */
+    public WoCalculator.Totals computeTotals(Connection conn, long woId,
+                                             boolean tolerant)
             throws SQLException {
         List<WoCalculator.Line> lines = new ArrayList<>();
         BigDecimal effectiveRate = EngineDb.querySingle(conn,
@@ -479,7 +489,9 @@ public final class WorkOrderService {
                 }, woId)) {
             lines.add(r);
         }
-        return WoCalculator.compute(lines, effectiveRate, taxPolicy);
+        return tolerant
+                ? WoCalculator.computeTolerant(lines, effectiveRate, taxPolicy)
+                : WoCalculator.compute(lines, effectiveRate, taxPolicy);
     }
 
     private Request buildCloseRequest(java.util.Map<String, Object> wo,
