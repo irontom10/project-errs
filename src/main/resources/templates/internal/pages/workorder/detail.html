@@ -241,11 +241,21 @@
           </div>
           <div class="a2k-panelbox wo-status">
             <span class="t">Status</span>
-            <div class="a2k-statuscombo" th:text="${status}">Invoice</div>
+            <!-- legacy frmWorkOrderSub Status combo: a dropdown of
+                 the available statuses instead of a read-only label
+                 (the Work placeholder row had no ERRS source). -->
+            <form method="post" class="wo-status-form"
+                  th:action="@{/workorders/{id}/status(id=${id})}">
+              <select class="a2k-select a2k-statuscombo" name="status"
+                      aria-label="Work order status"
+                      onchange="this.form.submit()">
+                <option th:each="s : ${statusOptions}" th:value="${s.value}"
+                        th:text="${s.label}"
+                        th:selected="${s.value == status}"></option>
+              </select>
+            </form>
             <div class="row"><span class="k">Received</span></div>
             <div class="a2k-datedbox" th:text="${received}">r</div>
-            <div class="row"><span class="k">Work</span></div>
-            <div class="a2k-datedbox"></div>
             <div class="row"><span class="k">Required</span></div>
             <div class="a2k-datedbox"
                  th:text="${required_at} ?: ''">r</div>

@@ -416,6 +416,10 @@ public class WorkOrderPageController implements NavMenuContributor {
         model.addAttribute("recBase", "/workorders");
 
         model.addAttribute("linesEditable", linesEditable(model.asMap().get("status")));
+        // legacy frmWorkOrderSub Status combo options (the status card
+        // renders a dropdown of the available statuses).
+        model.addAttribute("statusOptions",
+                net.errs.engine.workorder.WorkOrderService.statusOptions());
         // legacy frmWOLaborPrintOrder / frmWOPartsPrintOrder panes:
         // per-WO print order lines, ordered by line_number.
         view.printOrders(id).forEach((k, v) -> model.addAttribute(k, v));
@@ -681,6 +685,17 @@ public class WorkOrderPageController implements NavMenuContributor {
                           @RequestParam Map<String, String> form) {
         engines.engine().workOrders().changeVehicle(id,
                 blankId(form.get("assetId")));
+        return "redirect:/workorders/" + id;
+    }
+
+    /** Legacy frmWorkOrderSub Status combo: the WO detail status
+     *  card carries a dropdown of the available statuses; the POST
+     *  sets the status directly. The complete/reclose forms remain
+     *  the invoice-posting path. */
+    @PostMapping("/workorders/{id}/status")
+    public String status(@PathVariable long id,
+                         @RequestParam Map<String, String> form) {
+        engines.engine().workOrders().setStatus(id, form.get("status"));
         return "redirect:/workorders/" + id;
     }
 

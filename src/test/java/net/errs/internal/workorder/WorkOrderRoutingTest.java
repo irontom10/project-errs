@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -37,6 +38,8 @@ class WorkOrderRoutingTest {
     CustomerService customers;
     @Autowired
     EngineHolder engines;
+    @Autowired
+    WorkOrderViewService view;
 
     @Test
     void workOrdersRouteIsTheOpenWoWindowWithoutTabs() throws Exception {
@@ -157,5 +160,45 @@ class WorkOrderRoutingTest {
         assertFalse(after.contains("data-delete=\"/workorders/" + id
                         + "/delete\""),
                 "a deleted WO must leave the open list");
+    }
+
+    /** WO detail status card (legacy frmWorkOrderSub Status combo):
+     *  a dropdown of the available statuses replaces the read-only
+     *  label, the Work placeholder row is gone, and the POST sets
+     *  the status directly (garbage is a 400, no write). */
+    @Test
+    void detailStatusComboSetsTheStatus() throws Exception {
+        long customerId = customers.create(Map.of(
+                "customerKind", "business",
+                "companyName", "COMBO TEST " + System.nanoTime()));
+        long id = engines.engine().workOrders().createWo(
+                "WO-COMBO-" + System.nanoTime(), customerId, null, null,
+                null, false, "status combo", null);
+        try {
+            String html = mvc.perform(get("/workorders/" + id))
+                    .andExpect(status().isOk()).andReturn()
+                    .getResponse().getContentAsString();
+            assertTrue(html.contains("a2k-statuscombo"),
+                    "the status card must render the combo");
+            assertTrue(html.contains("In Work"),
+                    "the combo lists the legacy status labels");
+            assertTrue(html.contains("action=\"/workorders/" + id
+                            + "/status\""),
+                    "the combo posts to the status endpoint");
+            assertFalse(html.contains("class=\"k\">Work</span>"),
+                    "the Work placeholder row is gone");
+            mvc.perform(post("/workorders/" + id + "/status")
+                            .param("status", "waiting"))
+                    .andExpect(redirectedUrl("/workorders/" + id));
+            assertEquals("waiting", view.lineWindowStatus(id),
+                    "the combo POST sets the status");
+            mvc.perform(post("/workorders/" + id + "/status")
+                            .param("status", "bogus"))
+                    .andExpect(status().isBadRequest());
+            assertEquals("waiting", view.lineWindowStatus(id),
+                    "a garbage status is a 400 with no write");
+        } finally {
+            engines.engine().workOrders().deleteOpen(id, "test cleanup");
+        }
     }
 }

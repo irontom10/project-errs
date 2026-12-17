@@ -896,6 +896,42 @@ public final class WorkOrderService {
         });
     }
 
+    /** Quick status set from the WO detail status combo (legacy
+     *  frmWorkOrderSub Status field): a direct vocabulary update.
+     *  The complete/reclose forms remain the only paths that post
+     *  the close invoice + GL, and reopen() remains the path out of
+     *  a completed state that reverses it. */
+    public void setStatus(long woId, String status) {
+        if (statusOptions().stream().noneMatch(o -> o.value().equals(status))) {
+            throw new ErrsException.Validation("unknown work order status");
+        }
+        db.inTx(conn -> {
+            lockWo(conn, woId);
+            EngineDb.exec(conn, "UPDATE work_orders SET status = ?"
+                    + " WHERE work_order_id = ? AND shop_id = ?",
+                    status, woId, shopId);
+            return null;
+        });
+    }
+
+    /** One status combo option: the stored ck_work_order_status
+     *  value with the legacy display label. The legacy list's
+     *  Estimate / Parts Ordered / Wty on Cust CB / Special Order
+     *  items have no ERRS status (estimates are their own module;
+     *  the rest fold into In Work / On Hold). */
+    public record StatusOption(String value, String label) {}
+
+    public static List<StatusOption> statusOptions() {
+        return List.of(
+                new StatusOption("open", "Open"),
+                new StatusOption("in_progress", "In Work"),
+                new StatusOption("waiting", "On Hold"),
+                new StatusOption("completed", "Completed"),
+                new StatusOption("invoiced", "Invoice"),
+                new StatusOption("closed", "Closed"),
+                new StatusOption("void", "Void"));
+    }
+
     /**
      * Soft-delete an OPEN wo with compensating inventory reversals for
      * consumed stock lines (corrected vs legacy hard-delete-no-restore).
