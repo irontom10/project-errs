@@ -3,6 +3,7 @@ package net.errs.portable;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.List;
+import net.errs.engine.EngineDb;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -211,6 +212,34 @@ class MigrationRunnerTest {
             }
             MigrationRunner.run(c, 1);
             assertTrue(versions(c).contains("0020_system_interchange"));
+        }
+    }
+
+    /** 0021: errs_audit_events.action widened VARCHAR(16) -> VARCHAR(32)
+      *  so the group vocabulary fits (GROUP_PERMISSIONS = 17,
+      *  GROUP_MEMBER_REMOVE = 19). The empty marker table is the effect
+      *  probe (same pattern as 0018); the insert below is the effect
+      *  itself — a 19-char action fails on the old width. */
+    @Test
+    void auditActionWidenConverges() throws Exception {
+        try (Connection c = freshShop()) {
+            MigrationRunner.run(c, 1);
+            assertTrue(versions(c).contains("0021_audit_action_widen"),
+                    "0021 must be recorded");
+            try (var s = c.createStatement();
+                 var r = s.executeQuery(
+                         "SELECT COUNT(*) FROM _mig_0021_audit_wide")) {
+                assertTrue(r.next());
+                assertEquals(0, r.getInt(1),
+                        "the marker stays empty (emptyShop contract)");
+            }
+            EngineDb.exec(c, "INSERT INTO errs_audit_events"
+                    + " (shop_id, actor_user_id, action, target)"
+                    + " VALUES (1, 1, 'GROUP_MEMBER_REMOVE', 'group/1')");
+            assertEquals("GROUP_MEMBER_REMOVE", EngineDb.querySingle(c,
+                    "SELECT action FROM errs_audit_events"
+                    + " WHERE action = 'GROUP_MEMBER_REMOVE'",
+                    rs -> rs.getString(1)));
         }
     }
 
