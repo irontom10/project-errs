@@ -80,6 +80,61 @@ public final class ReportCriteria {
                     select("rollup", "Account grouping", "detail",
                             choice("detail", "Detail"), choice("parent", "Parent account"),
                             choice("type", "Account type")));
+            // Repair Order selector paths (kb/16 rep_ro1): the
+            // criteria below are exactly the filters the WO families
+            // consume (WoReportSupport filterEqId/filterEq).
+            case "service-writer" -> List.of(
+                    number("writerId", "Writer (employee ID)"),
+                    number("customerId", "Customer ID"));
+            case "ro-totals" -> List.of(
+                    number("customerId", "Customer ID"),
+                    number("writerId", "Writer (employee ID)"),
+                    select("status", "WO status", "",
+                            choice("", "Any status"),
+                            choice("open", "Open"),
+                            choice("in_progress", "In progress"),
+                            choice("waiting", "Waiting"),
+                            choice("completed", "Completed"),
+                            choice("invoiced", "Invoiced"),
+                            choice("closed", "Closed"),
+                            choice("void", "Void")));
+            case "qe-labor-sub", "warranty", "wo-deleted" -> List.of(
+                    number("customerId", "Customer ID"));
+            case "sublet-detail" -> List.of(
+                    number("customerId", "Customer ID"),
+                    number("vendorId", "Vendor ID"));
+            // Profit Producer selector paths (Marketing families).
+            case "profit-detail" -> List.of(
+                    select("scope", "Scope", "all",
+                            choice("all", "Parts and labor"),
+                            choice("parts", "Parts only")),
+                    text("customer", "Customer ID / name"));
+            case "profit-cust-list" -> List.of(
+                    select("segment", "Segment", "all",
+                            choice("all", "All customers"),
+                            choice("com", "Commercial"),
+                            choice("labor", "Labor")));
+            // Vehicle selector paths.
+            case "vehicle-targeting" -> List.of(
+                    text("q", "Search"),
+                    text("make", "Make"),
+                    text("model", "Model"),
+                    text("trans", "Transmission"),
+                    text("axle", "Axle"),
+                    text("air", "Air condition"),
+                    text("manFrom", "Model year from"),
+                    text("manTo", "Model year to"),
+                    text("zipFrom", "ZIP from"),
+                    text("zipTo", "ZIP to"));
+            case "vehicle-service-due" -> List.of(
+                    text("q", "Search"),
+                    number("mileageFrom", "Mileage from"),
+                    number("mileageTo", "Mileage to"));
+            case "vehicle-custom-sub" -> List.of(
+                    number("asset", "Vehicle ID"),
+                    number("customer", "Customer ID"),
+                    text("wo", "WO number"),
+                    text("q", "Search"));
             default -> List.of();
         };
     }

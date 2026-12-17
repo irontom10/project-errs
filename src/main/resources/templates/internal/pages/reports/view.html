@@ -11,7 +11,7 @@
 <label for="to">To <input id="to" class="a2k-input" type="date" name="to" th:value="${params.to != null ? params.to : result.metadata['effectiveTo']}"/></label>
 <label th:if="${reportId == 'customer-list' or reportId == 'new-cust'}">Customer search<input class="a2k-input" name="q" th:value="${params.filters['q']}"/></label>
 <label th:if="${reportId == 'cust-history'}">Customer<input class="a2k-input" name="customerId" th:value="${params.filters['customerId']}"/></label>
-<label th:if="${reportId == 'wo-invoice' or reportId == 'finished-jobs' or reportId == 'ro-totals'}">Customer ID<input class="a2k-input" type="number" min="1" name="customerId" th:value="${params.filters['customerId']}"/></label>
+<label th:if="${reportId == 'wo-invoice' or reportId == 'finished-jobs'}">Customer ID<input class="a2k-input" type="number" min="1" name="customerId" th:value="${params.filters['customerId']}"/></label>
 <label th:if="${reportId == 'cust-targeting'}">Service history<select name="mode" class="a2k-select">
 <option value="within" th:selected="${params.filters['mode'] != 'notwithin'}">Last service within range</option>
 <option value="notwithin" th:selected="${params.filters['mode'] == 'notwithin'}">Last service outside range</option></select></label>

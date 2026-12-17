@@ -12,7 +12,8 @@ class EngineReportCriteriaTest {
     @Test
     void selectorDefaultsAreRealOptions() {
         for (String id : java.util.List.of("inventory-complete-list", "parts-list",
-                "inventory-selector", "ar-aging-detail", "gl-trial-balance")) {
+                "inventory-selector", "ar-aging-detail", "gl-trial-balance",
+                "ro-totals", "profit-detail", "profit-cust-list")) {
             var fields = ReportCriteria.forReport(id);
             assertEquals(fields.size(), fields.stream()
                     .map(ReportCriteria.Field::key).distinct().count());
@@ -29,5 +30,35 @@ class EngineReportCriteriaTest {
         assertEquals(java.util.List.of("part", "q"),
                 ReportCriteria.forReport("inventory-part-history").stream()
                         .map(ReportCriteria.Field::key).toList());
+    }
+    @Test
+    void selectorPathsExposeRealFamilyFilters() {
+        // Repair Order selector paths (kb/16 rep_ro1 criteria):
+        // every field must be a filter the family actually consumes.
+        assertEquals(java.util.List.of("customerId", "writerId", "status"),
+                keys("ro-totals"));
+        assertEquals(java.util.List.of("writerId", "customerId"),
+                keys("service-writer"));
+        assertEquals(java.util.List.of("customerId"), keys("qe-labor-sub"));
+        assertEquals(java.util.List.of("customerId"), keys("warranty"));
+        assertEquals(java.util.List.of("customerId"), keys("wo-deleted"));
+        assertEquals(java.util.List.of("customerId", "vendorId"),
+                keys("sublet-detail"));
+        // Profit Producer selector paths.
+        assertEquals(java.util.List.of("scope", "customer"),
+                keys("profit-detail"));
+        assertEquals(java.util.List.of("segment"), keys("profit-cust-list"));
+        // Vehicle selector paths.
+        assertEquals(java.util.List.of("q", "make", "model", "trans",
+                "axle", "air", "manFrom", "manTo", "zipFrom", "zipTo"),
+                keys("vehicle-targeting"));
+        assertEquals(java.util.List.of("q", "mileageFrom", "mileageTo"),
+                keys("vehicle-service-due"));
+        assertEquals(java.util.List.of("asset", "customer", "wo", "q"),
+                keys("vehicle-custom-sub"));
+    }
+    private static java.util.List<String> keys(String id) {
+        return ReportCriteria.forReport(id).stream()
+                .map(ReportCriteria.Field::key).toList();
     }
 }
