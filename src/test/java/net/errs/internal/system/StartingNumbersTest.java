@@ -13,6 +13,7 @@ import net.errs.engine.ErrsException;
 import net.errs.engine.TestEnv;
 import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
+import net.errs.internal.accounting.PaymentTypesService;
 import net.errs.internal.workorder.WorkOrderViewService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,8 @@ class StartingNumbersTest {
                 new ShopContext(ds, h.shopId()));
         views = new WorkOrderViewService(ds, new EngineHolder(ds,
                 new ShopContext(ds, h.shopId()),
-                new StandardEnvironment(), "REJECT", "ON_GROSS"));
+                new StandardEnvironment(), "REJECT", "ON_GROSS"),
+                new PaymentTypesService(ds, new ShopContext(ds, h.shopId())));
         EngineAudit.bind(new EngineAudit.Actor(h.shopId(), 1L,
                 "POST", "/system/starting-numbers"));
     }
