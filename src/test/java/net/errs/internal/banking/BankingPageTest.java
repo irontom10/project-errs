@@ -68,6 +68,32 @@ class BankingPageTest {
         }
     }
 
+    /** Delete every shop-363 banking fixture row, any marker. */
+    private void clearBankingFixtures() throws Exception {
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c, "DELETE FROM check_stub_lines"
+                    + " WHERE shop_id = 363");
+            EngineDb.exec(c, "DELETE FROM deposit_links"
+                    + " WHERE shop_id = 363");
+            EngineDb.exec(c, "DELETE FROM check_transactions"
+                    + " WHERE shop_id = 363");
+            EngineDb.exec(c, "DELETE FROM customer_payments"
+                    + " WHERE shop_id = 363 AND reference LIKE 'PB%'");
+            EngineDb.exec(c, "DELETE FROM check_payees"
+                    + " WHERE shop_id = 363");
+            EngineDb.exec(c, "DELETE FROM bank_accounts"
+                    + " WHERE shop_id = 363");
+            EngineDb.exec(c, "DELETE FROM bank_account_types"
+                    + " WHERE shop_id = 363");
+            EngineDb.exec(c, "DELETE FROM pay_types"
+                    + " WHERE shop_id = 363");
+            EngineDb.exec(c, "DELETE FROM cash_drawer_days"
+                    + " WHERE shop_id = 363");
+            EngineDb.exec(c, "DELETE FROM check_writer_prefs"
+                    + " WHERE shop_id = 363");
+        }
+    }
+
     private long accountId(String number) throws Exception {
         try (Connection c = ds.getConnection()) {
             return EngineDb.querySingle(c,
@@ -113,6 +139,10 @@ class BankingPageTest {
 
     @Test
     void emptyStatesRenderWithStatusbarAndLegacyPrompts() throws Exception {
+        // The banking tables belong to this lane exclusively: clear
+        // every fixture row (any marker) first so the empty-state
+        // assertions are deterministic, never ambient-dependent.
+        clearBankingFixtures();
         String[][] pages = {
             {"/accounting/banking/accounts", "No bank accounts"},
             {"/accounting/banking/accounts/new", "Account number"},

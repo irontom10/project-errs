@@ -49,9 +49,13 @@ class ReportRegistryTest {
 
     @Test
     void registryMatchesLegacyAndKb12Snapshots() throws IOException {
-        // 1. Family count is frozen at 107 until a deliberate
-        //    registry change updates the snapshots and this number.
-        assertEquals(107, families.size(),
+        // 1. Family count is frozen at 111 until a deliberate
+        //    registry change updates the snapshots and this number
+        //    (111 = 107 + the round-8 banking lane family under
+        //    internal/reports/banking: check register, deposits,
+        //    cash drawer, bank accounts — the legacy names stay
+        //    mapped to their placeholder families, zero duplicates).
+        assertEquals(111, families.size(),
                 "report family bean count changed; update the kb/12 "
                 + "snapshot and ReportRegistryTest if intentional");
 
