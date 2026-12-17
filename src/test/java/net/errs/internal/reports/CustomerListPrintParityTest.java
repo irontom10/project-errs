@@ -30,7 +30,10 @@ class CustomerListPrintParityTest {
 
     @Test
     void printRouteCarriesLegacyTitleColumnsAndFooter() throws Exception {
-        String html = mvc.perform(get("/reports/print/customer-list"))
+        // q=1 -> customer_id 1: bounded rows so the 10k export cap
+        // never depends on ambient customer-table growth.
+        String html = mvc.perform(get("/reports/print/customer-list")
+                .param("q", "1"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         // legacy title band + Total (kb/16: "Complete Customer List",

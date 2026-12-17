@@ -48,13 +48,17 @@ class PrintLayoutTest {
 
     @Test
     void listFamiliesKeepThePlainTableLayout() throws Exception {
-        mvc.perform(get("/reports/print/customer-list"))
+        // q=1 -> customer_id 1: bounded rows so the 10k export cap
+        // never depends on ambient customer-table growth.
+        mvc.perform(get("/reports/print/customer-list")
+                .param("q", "1"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("printLayout",
                         org.hamcrest.Matchers.nullValue()))
                 .andExpect(model().attribute("labelCols",
                         org.hamcrest.Matchers.nullValue()));
-        String html = mvc.perform(get("/reports/print/customer-list"))
+        String html = mvc.perform(get("/reports/print/customer-list")
+                .param("q", "1"))
                 .andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString();
         assertTrue(html.contains("doc-table"),
