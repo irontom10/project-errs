@@ -27,7 +27,9 @@ Verification: 92 new tests across 16 new test files (13+3 interchange,
 runner), each increment red-green before its commit; the full locked
 suite `flock -w 7200 /tmp/errs-tests.lock ./mvnw test` is **610/610
 green** (BUILD SUCCESS, no failure-hiding pipes), re-run after the
-final template fix. Real-browser probes (headless Chromium 159 driven
+final template fix and re-verified at the final code state (19d3fae):
+610 tests, 0 failures, 0 errors, exit 0 —
+`/tmp/opencode/full-suite-r8sys-final.log`. Real-browser probes (headless Chromium 159 driven
 over CDP) against the private dev instance on port 8096 (loopback-only):
 **24/24 PASS** plus a dedicated record-navigation probe (prev/next
 links render and follow on WO detail pages). Zero JS console errors:
@@ -40,7 +42,26 @@ and parsed in-page (233,006 bytes, 282 `TRNS` lines == 282 exported
 WOs, `!TRNS`/`!ENDTRNS` envelopes present); the attachment round trip
 was sha256-compared byte-for-byte (upload → download → delete, 48/48
 bytes, identical digest). Probe script
-`~/.hermes/cache/scratch/r8sys-browser.mjs`; results below.
+`~/.hermes/cache/scratch/r8sys-browser.mjs`; results below. A second,
+independent probe (`/tmp/opencode/probe-parity-system.js`, results +
+screenshots in `~/.hermes/cache/scratch/opencode/parity-system-shots/`)
+drove the same surface end-to-end and finished **37/37 PASS**: settings
+interfaces-tab field render + save, company-policy tabs, group
+create/member-add (302 + row verified)/permission-grant (checkbox
+persists), the full clerk authz matrix (owner-only pages 403;
+`/customers` 200 while the group grant exists, 403 again after member
+removal — inheritance revoke; page and API agree), group member-remove
++ group-delete (POST 302 + block gone), QB export with programmatic IIF
+validation (header rows, CRLF, 941 TRNS / 4,705 SPL lines, every
+transaction balanced, WO 17948 docnum present), undo, peach TSV
+(943 lines), attachment upload → byte-exact download (69 bytes,
+sha256-compared) → delete (row gone), starting-number save (500),
+screen-sort save, backup 409 refusal, restore tab render, record nav
+(prev+next), and **zero console errors** under URL-attributed capture
+(the only benign entry was Chromium's implicit `/favicon.ico` request,
+a pre-existing app-wide delta). Together the probes caught the two
+template bugs fixed in 19d3fae (hardcoded peach-page `<head>` title;
+literal-rendering export-file link).
 
 ## FORM STATUS
 
@@ -246,18 +267,25 @@ shared qb-export/peach-export page hardcoded the `<head>` title to
 "Export To QuickBooks", and the Export Files download link rendered
 literally through a broken Thymeleaf URL expression — both fixed and
 re-verified by real link-driven downloads with byte validation (IIF +
-peach TSV).
+peach TSV). The second, broader 37/37 probe (authz matrix incl.
+inheritance revoke, IIF structural validation, settings save, restore
+tab, record nav, zero-console-errors capture) is detailed in the
+Verification section above.
 
-## CLEANUP (shared dev DB 33080 / shop 363)
+## CLEANUP (shared dev DB 33080 / shop 363 + local artifacts)
 
-Removed, all verified zero afterwards: this lane's 5 QBExport `.iif`
-files; browser-fixture groups 93/94 (+ members/permissions); the
-`r8browser` fixture user (831); 35 audit rows (actor 831).
-`starting_numbers` / `screen_sorts` hold no fixture rows; attachment
-rows and storage directory are empty; this lane's QB marks are undone.
-A concurrent lane's live verification was running against the same
-8096 instance during the final probes (their R8SYS-Owner/Clerk users,
-peach sent-marks and export files) — those fixtures were intentionally
-left untouched, and the 8096 instance was left running because it is
-not solely this lane's. The Chromium probe browser is stopped. The
+Final state after both lanes' browser verification, all verified zero
+by post-cleanup queries: probe users R8SYS-Owner/Clerk (829/830) and
+the `r8browser` fixture (831) removed; all R8SYS/r8-browser groups with
+their members and permissions removed (groups 93/94/101–113 across
+probe runs); 104 audit rows (actors 829/830) and 35 (actor 831)
+removed; every `export_marks` row for shop 363 removed (QB marks had
+been undone, peach has no undo surface — marks cleared directly); the
+16 `qb*` `shop_preferences` keys the settings probe planted removed;
+all attachment rows removed and the on-disk storage directory empty;
+`starting_numbers` / `screen_sorts` hold no fixture rows. All 14
+probe-generated export artifacts (8 QBExport `.iif`, 6 PeachExport
+`.txt`) were deleted from the worktree `exports/` directory. The
+private 8096 dev instance (loopback-only, both relaunches) is stopped
+and no listener remains. The Chromium probe browsers are stopped. The
 working tree is clean; nothing was pushed.
