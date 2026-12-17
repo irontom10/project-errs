@@ -100,7 +100,10 @@ public class MigrationRunner implements InitializingBean {
                     "SELECT id FROM _mig_0021_audit_wide LIMIT 1"),
             new Migration("0022_banking",
                     "/db/banking-migration-0022.sql",
-                    "SELECT bank_account_id FROM bank_accounts LIMIT 1"));
+                    "SELECT bank_account_id FROM bank_accounts LIMIT 1"),
+            new Migration("0023_commission_alt",
+                    "/db/commission-alt-migration-0023.sql",
+                    "SELECT lcomp FROM work_order_labor LIMIT 1"));
 
     private final javax.sql.DataSource dataSource;
     private final long shopId;

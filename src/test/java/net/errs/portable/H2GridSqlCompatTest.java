@@ -2,6 +2,7 @@ package net.errs.portable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.sql.DriverManager;
 import java.util.List;
@@ -271,6 +272,119 @@ class H2GridSqlCompatTest {
                             "line 2 (text) second on H2");
                     assertFalse(rs.next());
                 }
+            }
+        }
+    }
+
+    /** Parity wave G (0023): the real migration file must execute on
+     *  the portable H2 MODE=MySQL dialect against a pre-0023 shape —
+     *  the errs_db_2 convergence path (one ALTER per column, the
+     *  parts employee FK and the customer_alts create). The H2
+     *  baseline bakes the same effects (MigrationRunnerTest.
+     *  commissionAltConverges proves the record-without-rerun path). */
+    @Test
+    void commissionAltMigrationSqlExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            // Pre-0023 shape: baseline tables WITHOUT the commission
+            // columns and no customer_alts (errs_db_2-like).
+            c.createStatement().execute(
+                    "CREATE TABLE employees (employee_id BIGINT"
+                    + " AUTO_INCREMENT PRIMARY KEY)");
+            c.createStatement().execute(
+                    "CREATE TABLE customers (customer_id BIGINT"
+                    + " AUTO_INCREMENT PRIMARY KEY)");
+            c.createStatement().execute(
+                    "CREATE TABLE work_orders (work_order_id BIGINT"
+                    + " PRIMARY KEY, shop_id BIGINT NOT NULL)");
+            c.createStatement().execute(
+                    "CREATE TABLE work_order_labor (work_order_labor_id"
+                    + " BIGINT AUTO_INCREMENT PRIMARY KEY, work_order_id"
+                    + " BIGINT NOT NULL, line_number INT NOT NULL,"
+                    + " description TEXT NOT NULL, hourly_rate"
+                    + " DECIMAL(19,4) NOT NULL)");
+            c.createStatement().execute(
+                    "CREATE TABLE work_order_parts (work_order_part_id"
+                    + " BIGINT AUTO_INCREMENT PRIMARY KEY, work_order_id"
+                    + " BIGINT NOT NULL, line_number INT NOT NULL,"
+                    + " description VARCHAR(500) NOT NULL, quantity"
+                    + " DECIMAL(18,4) NOT NULL, unit_price"
+                    + " DECIMAL(19,4) NOT NULL)");
+            String ddl;
+            try (var in = getClass().getResourceAsStream(
+                    "/db/commission-alt-migration-0023.sql")) {
+                ddl = new String(in.readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+            }
+            StringBuilder stripped = new StringBuilder();
+            for (String line : ddl.split("\n")) {
+                String trimmed = line.trim();
+                if (!trimmed.startsWith("--")) {
+                    stripped.append(line).append('\n');
+                }
+            }
+            for (String statement : stripped.toString().split(";")) {
+                String trimmed = statement.trim();
+                if (!trimmed.isEmpty()) {
+                    c.createStatement().execute(trimmed);
+                }
+            }
+            // The ALTERs landed: columns parse, defaults hold.
+            c.createStatement().execute(
+                    "INSERT INTO employees (employee_id) VALUES (5)");
+            c.createStatement().execute(
+                    "INSERT INTO customers (customer_id) VALUES (9)");
+            c.createStatement().execute(
+                    "INSERT INTO work_orders VALUES (1, 7)");
+            c.createStatement().execute(
+                    "INSERT INTO work_order_labor (work_order_id,"
+                    + " line_number, description, hourly_rate)"
+                    + " VALUES (1, 1, 'R and R', 80)");
+            c.createStatement().execute(
+                    "INSERT INTO work_order_parts (work_order_id,"
+                    + " line_number, description, quantity, unit_price)"
+                    + " VALUES (1, 1, 'HOSE', 1, 72.77)");
+            try (var rs = c.createStatement().executeQuery(
+                    "SELECT lcomp, lcomp_date FROM work_order_labor")) {
+                rs.next();
+                assertFalse(rs.getBoolean(1),
+                        "lcomp defaults FALSE on the ALTER path");
+                assertEquals(null, rs.getTimestamp(2),
+                        "lcomp_date defaults NULL");
+            }
+            try (var rs = c.createStatement().executeQuery(
+                    "SELECT pcomp, pcomp_date, employee_id"
+                    + " FROM work_order_parts")) {
+                rs.next();
+                assertFalse(rs.getBoolean(1),
+                        "pcomp defaults FALSE on the ALTER path");
+                assertEquals(null, rs.getTimestamp(2),
+                        "pcomp_date defaults NULL");
+                assertEquals(null, rs.getObject(3),
+                        "employee_id defaults NULL");
+            }
+            // The parts employee FK holds (0023 effect).
+            c.createStatement().execute(
+                    "UPDATE work_order_parts SET employee_id = 5");
+            try (var ps = c.prepareStatement(
+                    "UPDATE work_order_parts SET employee_id = ?"
+                    + " WHERE work_order_part_id = 1")) {
+                ps.setLong(1, 99L);
+                assertThrows(java.sql.SQLException.class,
+                        ps::executeUpdate,
+                        "unknown employee violates fk_wo_part_employee");
+            }
+            // customer_alts exists with the customer contact shape.
+            c.createStatement().execute(
+                    "INSERT INTO customer_alts (customer_id, company_name,"
+                    + " contact_first_name, contact_last_name,"
+                    + " phone_number) VALUES (9, 'Alt Co', 'Chief',"
+                    + " 'Sullivan', '2293193454')");
+            try (var rs = c.createStatement().executeQuery(
+                    "SELECT company_name, phone_number FROM customer_alts"
+                    + " WHERE customer_id = 9")) {
+                rs.next();
+                assertEquals("Alt Co", rs.getString(1));
+                assertEquals("2293193454", rs.getString(2));
             }
         }
     }
