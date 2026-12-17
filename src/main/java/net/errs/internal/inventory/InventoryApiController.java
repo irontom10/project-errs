@@ -52,6 +52,24 @@ public class InventoryApiController {
         return inventory.movements(q, page, size);
     }
 
+    @GetMapping("/backorder")
+    public InventoryService.BackorderSummary backorder(
+            @RequestParam java.util.Map<String, String> form) {
+        return inventory.backorderPage(
+                Integer.parseInt(form.getOrDefault("page", "1")),
+                Integer.parseInt(form.getOrDefault("size", "50")),
+                form);
+    }
+
+    @GetMapping("/worth")
+    public InventoryService.WorthSummary worth(
+            @RequestParam java.util.Map<String, String> form) {
+        return inventory.worthPage(
+                Integer.parseInt(form.getOrDefault("page", "1")),
+                Integer.parseInt(form.getOrDefault("size", "50")),
+                form);
+    }
+
     @PostMapping("/adjustments")
     public AdjustResponse adjust(@RequestBody AdjustRequest req) {
         if (req.partId() == null) {
