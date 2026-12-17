@@ -130,7 +130,7 @@
               <tr th:each="r : ${detail.results}">
                 <td th:text="${r.label}">label</td>
                 <td th:text="${r.booleanValue != null and r.booleanValue} ? 'yes'
-                            : (${r.numberValue != null} ? (${r.numberValue} + (${r.unit != null and !r.unit.isEmpty()} ? ' ' + ${r.unit} : ''))
+                            : (${r.numberValue != null} ? (${r.numberValue.stripTrailingZeros().toPlainString()} + (${r.unit != null and !r.unit.isEmpty()} ? ' ' + ${r.unit} : ''))
                             : (${r.conditionCode != null} ? ${r.conditionCode}
                             : (${r.textValue != null} ? ${r.textValue} : '')))">value</td>
               </tr>
