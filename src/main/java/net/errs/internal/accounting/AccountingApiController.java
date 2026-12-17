@@ -144,6 +144,22 @@ public class AccountingApiController {
         return Map.of("id", id);
     }
 
+    /** Legacy period close (frmGLyGeneralLedgerCloseDialog): zeroes all
+     *  posted revenue/expense activity in [from, to] into the equity
+     *  account via one balanced gl_close entry. Body: from, to
+     *  (YYYY-MM-DD), equityAccountId. Closing the same period twice is
+     *  a 409 Duplicate (idempotency key CLOSE-<from>-<to>). */
+    @PostMapping("/close")
+    public Map<String, Object> closePeriod(
+            @RequestBody Map<String, Object> b) {
+        java.time.LocalDate from = Boundary.date(b.get("from"), "from");
+        java.time.LocalDate to = Boundary.date(b.get("to"), "to");
+        long equity = Boundary.id(b.get("equityAccountId"),
+                "equityAccountId");
+        long id = accounting.closePeriod(from, to, equity);
+        return Map.of("id", id);
+    }
+
     @GetMapping("/chart")
     public Map<String, Object> chart() {
         return Map.of("rows", accounting.chart());

@@ -50,6 +50,7 @@ public class AccountingPageController implements NavMenuContributor {
                 new NavItem("AP Payments", "/ap/payments"),
                 new NavItem("GL Transactions", "/accounting/gl"),
                 new NavItem("GL Adjustments", "/accounting/adjustments"),
+                new NavItem("Period Close", "/accounting/close"),
                 new NavItem("Chart of Accounts", "/accounting/chart"),
                 new NavItem("GL Account Setup", "/accounting/setup"),
                 new NavItem("Trial Balance", "/accounting/trial"),
@@ -366,6 +367,25 @@ public class AccountingPageController implements NavMenuContributor {
     private static String pick(List<String> values, int i) {
         return values != null && i < values.size() && values.get(i) != null
                 ? values.get(i).trim() : "";
+    }
+
+    // ---- Period Close (legacy frmGLyGeneralLedgerCloseDialog) ----
+
+    @GetMapping("/accounting/close")
+    public String closeForm(Model model) {
+        model.addAttribute("equityAccounts", accounting.equityOptions());
+        model.addAttribute("title", "Period Close");
+        return "internal/pages/accounting/close-period";
+    }
+
+    @PostMapping("/accounting/close")
+    public String closePost(@RequestParam String from,
+                            @RequestParam String to,
+                            @RequestParam String equityAccount) {
+        long id = accounting.closePeriod(
+                Boundary.date(from, "from"), Boundary.date(to, "to"),
+                Boundary.id(equityAccount, "equity account"));
+        return "redirect:/accounting/gl/" + id;
     }
 
     @GetMapping("/accounting/trial")

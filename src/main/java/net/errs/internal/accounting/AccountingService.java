@@ -1064,4 +1064,146 @@ public class AccountingService {
         return engines.engine().readTx(conn ->
                 poster.post(conn, request));
     }
+
+    // ---- Period Close (legacy frmGLyGeneralLedgerCloseDialog,
+    // kb/07-vm-lab): a From/To period plus a required equity (Retained
+    // Earnings) account. Legacy "rolls all transactions into the
+    // beginning balances" by zeroing Revenue (Account Type 3) and
+    // Expense (Account Type 4) accounts into the equity account. ERRS
+    // balances are derived from immutable journal lines, so the closing
+    // entry IS the roll-forward: one balanced gl_close entry that
+    // zeroes every revenue/expense account with posted activity in the
+    // period into the equity account. The legacy destructive utilities
+    // (Clear GL Transaction Records, Zero Beginning Balances, Erase
+    // Chart) have no ERRS equivalent and are deliberately NOT
+    // implemented (PARITY-ACCOUNTING.md). ----
+
+    /** Active equity accounts for the close dialog's combo (legacy
+     *  "RE Acct Sub ID": the query filters Account Type = equity). */
+    public List<Map<String, Object>> equityOptions() {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT a.ledger_account_id, a.account_code, a.name"
+                + " FROM ledger_accounts a WHERE a.shop_id = ?"
+                + " AND a.account_type = 'equity' AND a.active"
+                + " ORDER BY a.account_code",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("code", rs.getString(2));
+                    m.put("name", rs.getString(3));
+                    return m;
+                }, engines.engine().config().shopId()));
+    }
+
+    /**
+     * Close a period: post one balanced gl_close entry that zeroes all
+     * posted revenue/expense activity in [from, to] into the equity
+     * account. Validation mirrors the legacy dialog: the equity account
+     * is required, must exist, be active and be an equity account
+     * ("You did not select a Retained Earnings Account"); a period with
+     * no revenue/expense activity is a validation error, not an empty
+     * entry.
+     *
+     * <p>Idempotent per period: source_reference "CLOSE-&lt;from&gt;-
+     * &lt;to&gt;" — closing the same period twice raises
+     * {@link ErrsException.Duplicate} (409).
+     *
+     * @return journal_entry_id of the closing entry
+     */
+    public long closePeriod(LocalDate from, LocalDate to,
+                            long equityAccountId) {
+        if (from == null || to == null) {
+            throw new ErrsException.Validation(
+                    "from and to dates required");
+        }
+        Boundary.dateRange(from, to);
+        long shopId = engines.engine().config().shopId();
+        Map<String, Object> eq = engines.engine().readTx(conn ->
+                EngineDb.queryRow(conn,
+                        "SELECT account_type, active FROM ledger_accounts"
+                        + " WHERE shop_id = ? AND ledger_account_id = ?",
+                        shopId, equityAccountId));
+        if (eq == null) {
+            throw new ErrsException.Validation("equity account "
+                    + equityAccountId + " is not in the served shop");
+        }
+        Object active = eq.get("active");
+        boolean isActive = active instanceof Boolean b ? b
+                : active instanceof Number n ? n.intValue() != 0
+                : false;
+        if (!isActive) {
+            throw new ErrsException.Validation("equity account "
+                    + equityAccountId + " is not active");
+        }
+        if (!"equity".equals(eq.get("account_type"))) {
+            throw new ErrsException.Validation("equity account "
+                    + equityAccountId + " is not an equity account"
+                    + " (legacy requires a Retained Earnings account)");
+        }
+        // Legacy targets Account Type 3 (Revenue) and 4 (Expense);
+        // per-account posted net (debits - credits) over the period.
+        List<Map<String, Object>> nets = engines.engine().readTx(conn ->
+                EngineDb.queryList(conn,
+                        "SELECT l.ledger_account_id, a.account_type,"
+                        + " COALESCE(SUM(l.debit), 0)"
+                        + " - COALESCE(SUM(l.credit), 0) AS net"
+                        + " FROM journal_lines l"
+                        + " JOIN journal_entries j"
+                        + " ON j.journal_entry_id = l.journal_entry_id"
+                        + " JOIN ledger_accounts a"
+                        + " ON a.ledger_account_id = l.ledger_account_id"
+                        + " WHERE j.shop_id = ? AND j.status = 'posted'"
+                        + " AND j.entry_date >= ? AND j.entry_date <= ?"
+                        + " AND a.account_type IN ('revenue', 'expense')"
+                        + " GROUP BY l.ledger_account_id, a.account_type",
+                        rs -> {
+                            Map<String, Object> m = new LinkedHashMap<>();
+                            m.put("id", rs.getLong(1));
+                            m.put("type", rs.getString(2));
+                            m.put("net", rs.getBigDecimal(3));
+                            return m;
+                        }, shopId, from, to));
+        List<JournalPoster.Line> lines = new ArrayList<>();
+        BigDecimal equitySigned = BigDecimal.ZERO;
+        for (var row : nets) {
+            BigDecimal net = (BigDecimal) row.get("net");
+            if (net.signum() == 0) {
+                continue; // nothing to zero
+            }
+            equitySigned = equitySigned.add(net);
+            long acctId = ((Number) row.get("id")).longValue();
+            // Zero the account on the opposite side of its net
+            // balance: debit a credit-balance account, credit a
+            // debit-balance one.
+            if (net.signum() > 0) {
+                lines.add(JournalPoster.Line.cr(acctId, net,
+                        "period close"));
+            } else {
+                lines.add(JournalPoster.Line.dr(acctId, net.negate(),
+                        "period close"));
+            }
+        }
+        if (lines.isEmpty()) {
+            throw new ErrsException.Validation(
+                    "no revenue or expense activity to close in the"
+                    + " period " + from + " to " + to);
+        }
+        // One equity line offsets the account lines and carries the
+        // period's net income (credit) or net loss (debit).
+        if (equitySigned.signum() != 0) {
+            if (equitySigned.signum() > 0) {
+                lines.add(JournalPoster.Line.dr(equityAccountId,
+                        equitySigned, "period close"));
+            } else {
+                lines.add(JournalPoster.Line.cr(equityAccountId,
+                        equitySigned.negate(), "period close"));
+            }
+        }
+        String reference = "CLOSE-" + from + "-" + to;
+        JournalPoster.Request request = new JournalPoster.Request(
+                to, "gl_close", reference,
+                "Period close " + from + " to " + to, lines);
+        return engines.engine().readTx(conn ->
+                engines.engine().journal().post(conn, request));
+    }
 }
