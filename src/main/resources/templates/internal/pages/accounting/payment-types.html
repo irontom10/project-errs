@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Payment Types')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmPaymentTypes / frmPaymentTypeSub (tblTypeofPayment,
+         kb/03-db-schema-raw.sql:1054): the payment-terms datasheet the
+         WO detail terms select draws from. The legacy form is an ORPHAN
+         (kb/15-parity-matrix.md:317 — no mapped menu path), so this
+         page hangs off the WO detail terms select instead of a menu
+         slot. UNRESOLVED legacy columns (no ERRS consumer, no corpus
+         form definition — reported, not invented): TypeofPayment
+         (display name), DiscountPercent, DiscountDays, Days,
+         UseWithAR. The maintained list lives in shop_preferences
+         (migrations forbidden in this lane); invoices keep historical
+         values, so rename/delete never rewrite history. -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Payment Types')}"></div>
+      <div class="a2k-plain">
+        <p class="a2k-hint">Payment terms offered by the work-order
+          completion dialog. While this list is empty the terms seen on
+          invoices are offered instead.</p>
+
+        <hr/>
+        <p><b>Add a payment term</b></p>
+        <form method="post" th:action="@{/accounting/payment-types}"
+              class="a2k-fieldrow" id="pt-add">
+          <label class="a2k-label" for="pt-code">Term</label>
+          <input class="a2k-input" id="pt-code" name="code" maxlength="50"
+                 required/>
+          <button class="a2k-btn" type="submit">Save</button>
+        </form>
+
+        <hr/>
+        <p><b>Maintained terms</b></p>
+        <table class="a2k-grid" aria-label="Payment terms">
+          <thead>
+            <tr>
+              <th>Term</th>
+              <th>Default</th>
+              <th>Invoice usage</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="t, st : ${rows}">
+              <td>
+                <form method="post"
+                      th:action="@{/accounting/payment-types/{i}(i=${st.index})}"
+                      class="a2k-fieldrow wo-inline-form">
+                  <input class="a2k-input" name="code" maxlength="50"
+                         th:value="${t}" required
+                         th:aria-label="'Payment term ' + ${st.count}"/>
+                  <button class="a2k-btn" type="submit">Save</button>
+                </form>
+              </td>
+              <td>
+                <span th:if="${t == defaultCode}">&#10004;</span>
+              </td>
+              <td class="num"
+                  th:text="${usage.containsKey(t) ? usage.get(t) : 0}">0</td>
+              <td>
+                <form method="post" style="display:inline"
+                      th:action="@{/accounting/payment-types/{i}/delete(i=${st.index})}"
+                      class="wo-inline-form">
+                  <button class="a2k-btn" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="4"><span class="a2k-hint">No maintained
+                terms yet — the invoice-derived terms below are
+                offered.</span></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <hr/>
+        <p><b>Terms seen on invoices</b>
+          <span class="a2k-hint">(reference — the fallback list)</span></p>
+        <p th:if="${#lists.isEmpty(invoiceTerms)}">
+          <span class="a2k-hint">No invoiced terms yet.</span></p>
+        <p th:unless="${#lists.isEmpty(invoiceTerms)}">
+          <span th:each="t, st : ${invoiceTerms}"
+                th:text="${t} + (${st.last} ? '' : ', ')">13</span>
+        </p>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -22,11 +22,16 @@ public class WorkOrderViewService {
 
     private final DataSource ds;
     private final net.errs.engine.EngineHolder engines;
+    private final net.errs.internal.accounting.PaymentTypesService
+            paymentTypes;
 
-    public WorkOrderViewService(DataSource ds,
-                                net.errs.engine.EngineHolder engines) {
+    public WorkOrderViewService(
+            DataSource ds,
+            net.errs.engine.EngineHolder engines,
+            net.errs.internal.accounting.PaymentTypesService paymentTypes) {
         this.ds = ds;
         this.engines = engines;
+        this.paymentTypes = paymentTypes;
     }
 
     public record WoRow(long id, String number, String status,
@@ -1225,21 +1230,21 @@ public class WorkOrderViewService {
         }
     }
 
-    /** Payment terms available at completion (legacy terms list). */
+    /** Payment terms available at completion (legacy terms list):
+     *  the shop-maintained list (PaymentTypesService, legacy
+     *  frmPaymentTypes over tblTypeofPayment — round-8 item 4), with
+     *  the invoice-derived DISTINCT invoices.payment_terms terms as
+     *  the fallback while none is maintained. The row contract
+     *  ({code}) and the complete()/reclose() "13" AR gate are
+     *  unchanged. */
     public List<Map<String, Object>> terms() {
-        try (Connection conn = ds.getConnection()) {
-            return EngineDb.queryList(conn,
-                    "SELECT DISTINCT payment_terms FROM invoices"
-                    + " WHERE shop_id = ? AND payment_terms IS NOT NULL"
-                    + " ORDER BY payment_terms",
-                    rs -> {
-                        Map<String, Object> m = new LinkedHashMap<>();
-                        m.put("code", rs.getString(1));
-                        return m;
-                    }, engines.engine().config().shopId());
-        } catch (SQLException e) {
-            throw new ErrsException.Invariant("terms failed", e);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (String code : paymentTypes.effective()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("code", code);
+            out.add(m);
         }
+        return out;
     }
 
     /** Employees for technician assignment. */

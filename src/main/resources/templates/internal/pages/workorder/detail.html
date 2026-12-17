@@ -188,6 +188,12 @@
                     th:selected="${t.code == companyPrefs['paymentTerms']}"
                     th:text="${t.code}">13</option>
           </select>
+          <!-- legacy frmPaymentTypes is an ORPHAN form (no menu path,
+               kb/15-parity-matrix.md:317); the maintenance page hangs
+               off the point of use instead (round-8 item 4). -->
+          <a class="a2k-label" style="text-decoration:underline;"
+             th:href="@{/accounting/payment-types}"
+             title="Maintain the payment terms list">Terms&#8230;</a>
           <button class="a2k-toolbtn" type="submit"
                   th:text="${invoice == null ? 'Complete' : 'Re-close'}">Complete</button>
         </form>

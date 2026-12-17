@@ -60,7 +60,8 @@ class WorkOrderPartSearchCompatTest {
                     + " alternate_number, alias_kind)"
                     + " VALUES (1, 'H2-SKU', 'sku')");
         }
-        WorkOrderViewService view = new WorkOrderViewService(source, null);
+        WorkOrderViewService view = new WorkOrderViewService(source, null,
+                null);
         // Exact alias hit resolves the host exactly once, ranked ahead
         // of the prefix decoy (H2-XYZ prefix-matches H2-ALIAS? no —
         // the decoy only matches through the contains tiers; either
