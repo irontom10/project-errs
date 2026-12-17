@@ -120,6 +120,20 @@ public class AccountingApiController {
         return Map.of("rows", accounting.chart());
     }
 
+    /** Legacy Update Chart of Accounts dialog (corpus 16748+). */
+    @PostMapping("/chart")
+    public Map<String, Object> saveChart(@RequestBody Map<String, Object> b) {
+        Long id = b.get("id") == null ? null
+                : Boundary.id(b.get("id"), "id");
+        Long parentId = b.get("parentId") == null ? null
+                : Boundary.id(b.get("parentId"), "parentId");
+        boolean active = !Boolean.FALSE.equals(b.get("active"));
+        long saved = accounting.saveAccount(id,
+                Boundary.text(b.get("code")), Boundary.text(b.get("name")),
+                Boundary.text(b.get("type")), parentId, active);
+        return Map.of("id", saved);
+    }
+
     @GetMapping("/trial")
     public Map<String, Object> trial(
             @RequestParam(required = false) String from,

@@ -701,4 +701,162 @@ public class AccountingService {
             return new ListGrid.Page<>(rows, total, actual, limit);
         });
     }
+
+    // ---- Chart of accounts maintenance (legacy "Update Chart of
+    // Accounts" + frmGLzChartofAccountsEdit dialog; corpus 16748+) ----
+
+    /** The legacy account types (tblGLChartofAccountTypes). ERRS keeps
+     *  the same five and adds asset as a first-class type (legacy
+     *  parked inventory cost in Checking — kb/08 §5.4 correction). */
+    public static final List<String> ACCOUNT_TYPES = List.of(
+            "asset", "liability", "equity", "revenue", "expense");
+
+    /** Parent choices for the edit dialog: the served shop's accounts,
+     *  ordered by code (legacy cboAcct* bound tblGLChartofAccounts). */
+    public List<Map<String, Object>> parentOptions() {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT a.ledger_account_id, a.account_code, a.name"
+                + " FROM ledger_accounts a WHERE a.shop_id = ?"
+                + " ORDER BY a.account_code",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("code", rs.getString(2));
+                    m.put("name", rs.getString(3));
+                    return m;
+                }, engines.engine().config().shopId()));
+    }
+
+    /** One account for the edit dialog; null when the id is not the
+     *  served shop's (shop isolation). */
+    public Map<String, Object> accountForEdit(long id) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> m = EngineDb.queryRow(conn,
+                    "SELECT a.ledger_account_id, a.account_code, a.name,"
+                    + " a.account_type, a.active, a.parent_account_id"
+                    + " FROM ledger_accounts a WHERE a.shop_id = ?"
+                    + " AND a.ledger_account_id = ?",
+                    engines.engine().config().shopId(), id);
+            if (m == null) return null;
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("id", m.get("ledger_account_id"));
+            out.put("code", m.get("account_code"));
+            out.put("name", m.get("name"));
+            out.put("type", m.get("account_type"));
+            out.put("active", m.get("active"));
+            out.put("parentId", m.get("parent_account_id"));
+            return out;
+        });
+    }
+
+    /**
+     * Create or update one chart-of-accounts row. Validation mirrors
+     * the legacy dialog fields: code + name required (column widths
+     * 40/200), type from the legacy set, optional parent within the
+     * served shop with a cycle guard. Duplicate code within the shop
+     * is a {@link ErrsException.Duplicate}; a foreign-shop or missing
+     * parent is a {@link ErrsException.Validation}.
+     *
+     * <p>Legacy dialog fields with NO ERRS column (lane owns no
+     * migrations): Beginning Balance, Group Sequence, Group Type —
+     * recorded in PARITY-ACCOUNTING.md.
+     *
+     * @return ledger_account_id
+     */
+    public long saveAccount(Long id, String code, String name,
+                            String type, Long parentId, boolean active) {
+        String c = code == null ? "" : code.trim();
+        String n = name == null ? "" : name.trim();
+        String t = type == null ? "" : type.trim();
+        if (c.isEmpty()) {
+            throw new ErrsException.Validation("account code required");
+        }
+        if (c.length() > 40) {
+            throw new ErrsException.Validation(
+                    "account code exceeds 40 characters");
+        }
+        if (n.isEmpty()) {
+            throw new ErrsException.Validation("account name required");
+        }
+        if (n.length() > 200) {
+            throw new ErrsException.Validation(
+                    "account name exceeds 200 characters");
+        }
+        if (!ACCOUNT_TYPES.contains(t)) {
+            throw new ErrsException.Validation(
+                    "account type must be one of " + ACCOUNT_TYPES);
+        }
+        long shopId = engines.engine().config().shopId();
+        return engines.engine().readTx(conn -> {
+            Long parent = null;
+            if (parentId != null && parentId != 0) {
+                parent = requireParent(conn, shopId, parentId, id);
+            }
+            Long dup = EngineDb.querySingle(conn,
+                    "SELECT ledger_account_id FROM ledger_accounts"
+                    + " WHERE shop_id = ? AND account_code = ?"
+                    + " AND (ledger_account_id <> ? OR ? IS NULL)",
+                    rs -> rs.getLong(1), shopId, c, id, id);
+            if (dup != null) {
+                throw new ErrsException.Duplicate(
+                        "account code already in use: " + c);
+            }
+            if (id == null) {
+                return EngineDb.insertReturnKey(conn,
+                        "INSERT INTO ledger_accounts (shop_id,"
+                        + " account_code, name, account_type,"
+                        + " parent_account_id, active)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)",
+                        shopId, c, n, t, parent, active);
+            }
+            Map<String, Object> existing = EngineDb.queryRow(conn,
+                    "SELECT ledger_account_id FROM ledger_accounts"
+                    + " WHERE shop_id = ? AND ledger_account_id = ?",
+                    shopId, id);
+            if (existing == null) {
+                throw new ErrsException.NotFound(
+                        "account " + id + " not in the served shop");
+            }
+            EngineDb.exec(conn,
+                    "UPDATE ledger_accounts SET account_code = ?,"
+                    + " name = ?, account_type = ?, parent_account_id = ?,"
+                    + " active = ? WHERE shop_id = ?"
+                    + " AND ledger_account_id = ?",
+                    c, n, t, parent, active, shopId, id);
+            return id;
+        });
+    }
+
+    /** Parent must exist in the served shop, not be the account
+     *  itself, and not sit above it in the existing chain (cycle
+     *  guard; the legacy model was flat so cycles could not occur). */
+    private static Long requireParent(Connection conn, long shopId,
+                                      long parentId, Long selfId)
+            throws SQLException {
+        long self = selfId == null ? 0 : selfId;
+        long seen = parentId;
+        int hops = 0;
+        while (seen != 0) {
+            if (seen == self) {
+                throw new ErrsException.Validation(
+                        "an account cannot be its own parent");
+            }
+            Map<String, Object> row = EngineDb.queryRow(conn,
+                    "SELECT parent_account_id FROM ledger_accounts"
+                    + " WHERE shop_id = ? AND ledger_account_id = ?",
+                    shopId, seen);
+            if (row == null) {
+                throw new ErrsException.Validation(
+                        "parent account " + seen
+                        + " is not in the served shop");
+            }
+            if (++hops > 20) {
+                throw new ErrsException.Invariant(
+                        "account parent chain too deep");
+            }
+            Object next = row.get("parent_account_id");
+            seen = next == null ? 0 : ((Number) next).longValue();
+        }
+        return parentId;
+    }
 }

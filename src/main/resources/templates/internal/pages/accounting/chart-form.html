@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Chart of Accounts Edit')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Chart of Accounts Edit')}"></div>
+
+      <!-- legacy frmGLzChartofAccountsEdit "Chart of Accounts Edit
+           Dialog" (corpus 16748+). Legacy Beginning Balance / Group
+           Sequence / Group Type have no ERRS columns (this lane owns
+           no migrations) — Beginning Balance renders disabled with an
+           honest note; see PARITY-ACCOUNTING.md. -->
+      <form method="post" th:action="@{/accounting/chart}" style="padding:8px;"
+            id="chart-edit-form">
+        <input type="hidden" name="id" th:value="${account != null ? account.id : null}"/>
+        <div class="a2k-fieldrow">
+          <label class="a2k-label" for="acct-code">Account</label>
+          <input class="a2k-input" id="acct-code" name="code" required
+                 maxlength="40"
+                 th:value="${account != null ? account.code : ''}"/>
+          <label class="a2k-label" for="acct-name">Account Description</label>
+          <input class="a2k-input" id="acct-name" name="name" required
+                 maxlength="200"
+                 th:value="${account != null ? account.name : ''}"/>
+        </div>
+        <div class="a2k-fieldrow">
+          <label class="a2k-label" for="acct-type">Account Type</label>
+          <select class="a2k-input" id="acct-type" name="type" required>
+            <option th:each="t : ${types}" th:value="${t}" th:text="${t}"
+                    th:selected="${account != null and account.type == t}">asset</option>
+          </select>
+          <label class="a2k-label" for="acct-parent">Sub Account (parent)</label>
+          <select class="a2k-input" id="acct-parent" name="parentId">
+            <option value="">(none)</option>
+            <option th:each="p : ${parents}" th:value="${p.id}"
+                    th:text="${p.code + ' - ' + p.name}"
+                    th:selected="${account != null and account.parentId != null
+                        and account.parentId == p.id}">p</option>
+          </select>
+        </div>
+        <div class="a2k-fieldrow">
+          <label class="a2k-label" for="acct-begin">Beginning Balance</label>
+          <input class="a2k-input" id="acct-begin" disabled
+                 title="No ERRS column — legacy Beginning Balance is not persisted (lane owns no migrations; see PARITY-ACCOUNTING.md)"
+                 placeholder="no ERRS column"/>
+          <label class="a2k-label" for="acct-active">Active</label>
+          <input type="checkbox" id="acct-active" name="active" value="on"
+                 th:checked="${account == null or account.active}"/>
+          <!-- trailing marker: unchecked submits "off" (checkbox is
+               submitted first when checked, so the first value wins) -->
+          <input type="hidden" name="active" value="off"/>
+        </div>
+        <div class="a2k-note">Balances stay sums of posted journal
+          lines; an account code must stay unique per shop. Existing
+          journal lines keep referencing the account after an edit.</div>
+        <div style="margin-top:10px; display:flex; gap:6px;">
+          <button class="a2k-btn" type="submit">Continue</button>
+          <a class="a2k-btn" href="/accounting/chart">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -241,6 +241,44 @@ public class AccountingPageController implements NavMenuContributor {
         return "internal/pages/accounting/chart";
     }
 
+    @GetMapping("/accounting/chart/new")
+    public String chartNew(Model model) {
+        model.addAttribute("account", null);
+        model.addAttribute("parents", accounting.parentOptions());
+        model.addAttribute("types", AccountingService.ACCOUNT_TYPES);
+        model.addAttribute("title", "Chart of Accounts Edit");
+        return "internal/pages/accounting/chart-form";
+    }
+
+    @GetMapping("/accounting/chart/{id}/edit")
+    public String chartEdit(@PathVariable long id, Model model) {
+        var account = accounting.accountForEdit(id);
+        if (account == null) {
+            throw new ErrsException.NotFound("account " + id
+                    + " is not in the served shop");
+        }
+        model.addAttribute("account", account);
+        model.addAttribute("parents", accounting.parentOptions());
+        model.addAttribute("types", AccountingService.ACCOUNT_TYPES);
+        model.addAttribute("title", "Chart of Accounts Edit");
+        return "internal/pages/accounting/chart-form";
+    }
+
+    @PostMapping("/accounting/chart")
+    public String chartSave(@RequestParam(required = false) Long id,
+                            @RequestParam String code,
+                            @RequestParam String name,
+                            @RequestParam String type,
+                            @RequestParam(required = false) Long parentId,
+                            @RequestParam(required = false) String active) {
+        // Legacy default is active: absent (API-style) means active;
+        // the form pairs the checkbox with a trailing hidden "off"
+        // (checkbox first, hidden second) so unchecked submits "off".
+        accounting.saveAccount(id, code, name, type, parentId,
+                active == null || "on".equals(active));
+        return "redirect:/accounting/chart";
+    }
+
     @GetMapping("/accounting/trial")
     public String trial(@RequestParam(required = false) String from,
                         @RequestParam(required = false) String to,
