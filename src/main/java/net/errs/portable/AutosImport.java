@@ -55,7 +55,17 @@ final class AutosImport {
         // map, so they land in the dedicated cannedLines() block
         // after the loop.
         new Mapping("tblCanedHeader","CanedID","canned_jobs","canned_job_id",
-                "description","Desc","name","Name","manufacturer","Make","model","Model")
+                "description","Desc","name","Name","manufacturer","Make","model","Model"),
+        // Employee notes (ReminderService: tblInternalReminders ->
+        // internal_reminders, the legacy "reminders" feature's employee
+        // note board). emp_id is the legacy free-form employee code
+        // text (ReminderService.internalColumns), NOT a resolved
+        // employee reference. shop_id/ir_date/ir_time land through the
+        // projection: the shop scoping is the importer's, and the two
+        // datetime cells do not round-trip through the export sync's
+        // string comparison (the text-only editable rule).
+        new Mapping("tblInternalReminders","ReminderID","internal_reminders",
+                "internal_reminder_id","emp_id","EmpID","notes","IRNotes")
     );
 
     private final Connection c;
@@ -436,6 +446,16 @@ final class AutosImport {
                 if (customer==null) return false;
                 f.put("customer_id",customer);
                 f.put("vehicle_id",ref("assets",r.get("VehicleID")));
+            }
+            case "internal_reminders" -> {
+                // Shop-scoped employee notes (ReminderService: legacy
+                // tblInternalReminders -> internal_reminders). The
+                // datetime cells land as timestamps (jackcess hands
+                // SHORT_DATE_TIME over as LocalDateTime); nulls stay
+                // null (the Python import_reminders.py dt() rule).
+                f.put("shop_id",shopId);
+                f.put("ir_date",timestamp(r.get("IRDate")));
+                f.put("ir_time",timestamp(r.get("IRTime")));
             }
             default -> throw new IllegalStateException(table);
         }
