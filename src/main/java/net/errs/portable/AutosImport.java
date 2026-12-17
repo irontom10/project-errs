@@ -177,7 +177,14 @@ final class AutosImport {
             }
             case "vendors" -> f.put("name",Objects.toString(r.get("CompanyName"),key));
             case "parts" -> {
-                f.put("part_number",key);
+                // Trim the legacy PartID for the search/resolve field:
+                // three shop rows carry a leading tab (one also a
+                // zero-width mark), and an untrimmed number can never
+                // match a trimmed lookup query (EnginePartsTest's
+                // historical-imported-row read proved it). The raw key
+                // still drives external_record_links and the duplicate
+                // map above.
+                f.put("part_number",key.trim());
                 f.put("description",Objects.toString(r.get("PartDescription"),""));
                 f.put("stock_item",yes(r,"Stock"));
                 f.put("is_tire",yes(r,"IsTire"));
