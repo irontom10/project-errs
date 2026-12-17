@@ -79,7 +79,8 @@ public class SystemPageController implements NavMenuContributor {
         return submenu(model, "Utilities Programs", List.of(
                 new NavItem("User Management", "/system/users"),
                 new NavItem("Internal Reminders", "/reminders/internal"),
-                new NavItem("Preferences Report", "/reports/view/preferences")));
+                new NavItem("Preferences Report", "/reports/view/preferences"),
+                new NavItem("Un-Check Quick Books Export", "/system/qb-uncheck")));
     }
 
     @GetMapping("/system/dropdown-lists")
