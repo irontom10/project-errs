@@ -63,11 +63,57 @@ class EngineArApTest {
     @Test
     void overAllocationRejected() {
         Completion comp = openWo("WO-AROVER");
-        assertThrows(ErrsException.Invariant.class, () ->
+        // Caller error, same class as the AP ceiling (9c91dcb) and the
+        // intra-payment duplicate: Validation (400), not Invariant (500).
+        // Unique reference: the shared disposable DB persists across runs.
+        String ref = "AROVER-" + System.nanoTime();
+        assertThrows(ErrsException.Validation.class, () ->
                 engine.ar().postPayment(h.customerId(), d("150.00"), "CHECK",
-                        LocalDateTime.now(), "RCT-2",
+                        LocalDateTime.now(), ref,
                         List.of(new net.errs.engine.ar.ArService.Allocation(comp.invoiceId(),
                                 d("150.00")))));
+        // Rollback: the failed payment must leave no trace — no payment
+        // row, no allocation, no half journal entry.
+        assertEquals(0, TestEnv.queryLong(engine.db().dataSource(),
+                "SELECT COUNT(*) FROM customer_payments WHERE reference = ?",
+                ref));
+        assertEquals(0, TestEnv.queryLong(engine.db().dataSource(),
+                "SELECT COUNT(*) FROM journal_entries WHERE source_reference = ?",
+                "PAYMENT-" + ref));
+    }
+
+    @Test
+    void arReferenceWidthCapExactlyAtWidthAccepted() {
+        // QA-3 width contract: the derived journal key is
+        // "PAYMENT-" + reference (8 chars) into VARCHAR(120) — a
+        // 112-char reference fits exactly and must post.
+        Completion comp = openWo("WO-ARWIDTH");
+        String suffix = String.valueOf(System.nanoTime());
+        String ref = "R".repeat(112 - suffix.length()) + suffix;
+        assertEquals(112, ref.length());
+        engine.ar().postPayment(h.customerId(), d("100.00"), "CHECK",
+                LocalDateTime.now(), ref,
+                List.of(new net.errs.engine.ar.ArService.Allocation(
+                        comp.invoiceId(), d("100.00"))));
+        assertEquals(1, TestEnv.queryLong(engine.db().dataSource(),
+                "SELECT COUNT(*) FROM customer_payments WHERE reference = ?",
+                ref));
+    }
+
+    @Test
+    void arReferenceOverWidthIsValidation() {
+        // 113 chars + "PAYMENT-" would overflow source_reference
+        // VARCHAR(120): reject at entry as Validation, not a DB
+        // Invariant 500 (mirrors AP's 105 cap, 8-char key).
+        Completion comp = openWo("WO-ARWIDE");
+        assertThrows(ErrsException.Validation.class, () ->
+                engine.ar().postPayment(h.customerId(), d("100.00"), "CHECK",
+                        LocalDateTime.now(), "R".repeat(113),
+                        List.of(new net.errs.engine.ar.ArService.Allocation(
+                                comp.invoiceId(), d("100.00")))));
+        assertEquals(0, TestEnv.queryLong(engine.db().dataSource(),
+                "SELECT COUNT(*) FROM customer_payments"
+                + " WHERE LENGTH(reference) > 112"));
     }
 
     @Test

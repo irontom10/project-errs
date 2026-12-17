@@ -70,11 +70,11 @@ class EnginePaymentIsolationTest {
                 + "payment_method,amount,received_at) VALUES(2,1,'receipt','CHECK',30,CURRENT_TIMESTAMP)");
         for (boolean vendor : List.of(false, true)) {
             pay(1, 60, "first", vendor);
-            // AP's over-allocation ceiling is Validation (9c91dcb);
-            // AR's is still Invariant (FIXES-AP SUSPECTED).
-            var expected = vendor ? ErrsException.Validation.class
-                    : ErrsException.Invariant.class;
-            var failure = assertThrows(expected, () -> pay(1, 50, "over", vendor));
+            // Both ceilings are caller errors: Validation on AR and AP
+            // (AP reclassified in 9c91dcb, AR matched after FIXES-AP
+            // SUSPECTED verification).
+            var failure = assertThrows(ErrsException.Validation.class,
+                    () -> pay(1, 50, "over", vendor));
             assertTrue(failure.getMessage().contains("exceeds remaining balance"));
             pay(1, 40, "last", vendor);
         }
