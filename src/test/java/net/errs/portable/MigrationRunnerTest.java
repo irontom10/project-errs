@@ -194,6 +194,58 @@ class MigrationRunnerTest {
         }
     }
 
+    /** 0022 (banking lane, round-8 wave C): the bank/check/cash/pay-
+     *  type tables converge on a fresh database and their effect
+     *  probes parse and succeed on the empty tables (the legacy
+     *  population carried zero-to-few rows — probes must not assume
+     *  rows). */
+    @Test
+    void bankingTablesConverge() throws Exception {
+        try (Connection c = freshShop()) {
+            for (String t : List.of("bank_accounts", "bank_account_types",
+                    "check_transactions", "check_stub_lines",
+                    "check_payees", "check_writer_prefs",
+                    "cash_drawer_days", "deposit_links", "pay_types")) {
+                assertFalse(table(c, t), t + " must not pre-exist");
+            }
+            MigrationRunner.run(c, 1);
+            for (String t : List.of("bank_accounts", "bank_account_types",
+                    "check_transactions", "check_stub_lines",
+                    "check_payees", "check_writer_prefs",
+                    "cash_drawer_days", "deposit_links", "pay_types")) {
+                assertTrue(table(c, t), t + " must exist after 0022");
+            }
+            assertTrue(versions(c).contains("0022_banking"));
+            // Effect probes parse and succeed on the empty tables.
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT bank_account_id FROM bank_accounts LIMIT 1",
+                    rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT trans_id FROM check_transactions LIMIT 1",
+                    rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT drawer_id FROM cash_drawer_days LIMIT 1",
+                    rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT pay_type_id FROM pay_types LIMIT 1", rs -> 1));
+        }
+    }
+
+    /** 0022 hand-applied convergence: hand-created banking tables
+     *  (no ledger row) record the version without re-running DDL. */
+    @Test
+    void bankingHandAppliedIsRecordedWithoutRerun() throws Exception {
+        try (Connection c = freshShop()) {
+            try (var s = c.createStatement()) {
+                s.execute("CREATE TABLE bank_accounts (bank_account_id"
+                        + " BIGINT NOT NULL, shop_id BIGINT NOT NULL,"
+                        + " account_number VARCHAR(50) NOT NULL)");
+            }
+            MigrationRunner.run(c, 1);
+            assertTrue(versions(c).contains("0022_banking"));
+        }
+    }
+
     /** 0020 hand-applied convergence: a database where the tables were
      *  created by hand (no ledger row) records the version without
      *  re-running the DDL. */
