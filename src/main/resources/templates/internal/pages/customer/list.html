@@ -40,7 +40,7 @@
                 border-bottom:1px solid var(--a2k-chrome-dark);">
         <form method="get" th:action="@{/customers}" id="cl-sort" data-live-list="true">
           <div th:replace="~{internal/fragments/a2k/list-grid :: controls('cl-sort',${pagination},${sort},@{/customers})}"></div>
-          <div class="errs-list-controls"><label>General search <input class="a2k-input" name="q" th:value="${q}"/></label></div>
+          <div class="errs-list-controls"><label>General search <input class="a2k-input" name="q" th:value="${q}" placeholder="company, name or phone"/></label></div>
         </form>
         <div style="font-weight:bold; font-size:12px; margin-top:2px;">
           Select customers using the checkboxes, then choose Delete selected.

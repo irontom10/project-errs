@@ -1,5 +1,7 @@
 package net.errs.internal.reminders;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -369,5 +371,115 @@ public class ReminderService {
                     params.toArray());
             return new ListGrid.Page<>(rows, total, actual, limit);
         });
+    }
+
+    /** Legacy frmCRCreateLabor/frmCRLaborSub ("Custom Labor
+     *  Reminders", corpus 12398-12445): the labor-type reminder rule
+     *  (tblCRLabor: LaborID/Days/Miles/AtWith/Run) generating the
+     *  per-vehicle reminder set (tblRemindersSet). The rule hosts on
+     *  the existing plan/reminder tables — the labor code binds
+     *  through the plan name, Days/Miles through interval_days/
+     *  interval_miles, Run through active — so generation needs no
+     *  migration. AtWith has no column yet (migration sketch in
+     *  PARITY-CUSTOMER-DIALOGS.md). */
+    public record LaborReminderRequest(long laborCodeId, long customerId,
+                                       Integer days, Integer miles,
+                                       boolean run) {}
+
+    /** Plan lookup by the labor-bound name (shared SQL, H2-proven). */
+    public static String planNameLookupSql() {
+        return "SELECT maintenance_plan_id FROM maintenance_plans"
+                + " WHERE name = ? ORDER BY maintenance_plan_id LIMIT 1";
+    }
+
+    /** Last known odometer of a vehicle (shared SQL, H2-proven);
+     *  void and deleted work orders do not count. */
+    public static String lastOdometerSql() {
+        return "SELECT COALESCE(MAX(odometer_out), 0) FROM work_orders"
+                + " WHERE asset_id = ? AND status <> 'void'"
+                + " AND deleted_at IS NULL";
+    }
+
+    /** "<code> <title>", the plan name binding (name column cap 200). */
+    public static String laborPlanName(String code, String title) {
+        String name = (code == null ? "" : code.trim()) + " "
+                + (title == null ? "" : title.trim());
+        return name.length() > 200 ? name.substring(0, 200) : name;
+    }
+
+    /** Generate labor reminders for every vehicle linked to the
+     *  customer: one plan per labor code (reused across runs,
+     *  intervals and active refreshed from the form), one instance
+     *  per vehicle (legacy tblRemindersSet rows). Returns the
+     *  instance count. */
+    public int createLaborReminders(LaborReminderRequest req) {
+        if (req.days() == null && req.miles() == null) {
+            throw new ErrsException.Validation("days or miles required");
+        }
+        long plan;
+        List<Long> assets;
+        try (Connection conn = dataSource.getConnection()) {
+            String[] codeTitle = EngineDb.querySingle(conn,
+                    "SELECT code, title FROM labor_codes"
+                    + " WHERE labor_code_id = ?",
+                    rs -> new String[] {rs.getString(1), rs.getString(2)},
+                    req.laborCodeId());
+            if (codeTitle == null) {
+                throw new ErrsException.Validation(
+                        "unknown labor type " + req.laborCodeId());
+            }
+            Long cust = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM customers"
+                    + " WHERE customer_id = ? AND deleted_at IS NULL",
+                    rs -> rs.getLong(1), req.customerId());
+            if (cust == null || cust == 0) {
+                throw new ErrsException.Validation(
+                        "unknown customer " + req.customerId());
+            }
+            String name = laborPlanName(codeTitle[0], codeTitle[1]);
+            Long found = EngineDb.querySingle(conn, planNameLookupSql(),
+                    rs -> rs.getLong(1), name);
+            if (found == null) {
+                plan = EngineDb.insertReturnKey(conn,
+                        "INSERT INTO maintenance_plans (name,"
+                        + " interval_days, interval_miles, active,"
+                        + " shop_id) VALUES (?,?,?,?,?)",
+                        name, req.days(), req.miles(), req.run(), shopId);
+            } else {
+                plan = found;
+                EngineDb.exec(conn,
+                        "UPDATE maintenance_plans SET interval_days = ?,"
+                        + " interval_miles = ?, active = ?"
+                        + " WHERE maintenance_plan_id = ?",
+                        req.days(), req.miles(), req.run(), plan);
+            }
+            assets = EngineDb.queryList(conn,
+                    "SELECT l.asset_id FROM asset_customer_links l"
+                    + " JOIN assets a ON a.asset_id = l.asset_id"
+                    + " WHERE l.customer_id = ? AND a.deleted_at IS NULL"
+                    + " ORDER BY l.link_id",
+                    rs -> rs.getLong(1), req.customerId());
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant(
+                    "labor reminder generation failed", e);
+        }
+        LocalDate today = LocalDate.now();
+        int made = 0;
+        for (long asset : assets) {
+            long odo;
+            try (Connection conn = dataSource.getConnection()) {
+                Long o = EngineDb.querySingle(conn, lastOdometerSql(),
+                        rs -> rs.getLong(1), asset);
+                odo = o == null ? 0 : o;
+            } catch (SQLException e) {
+                throw new ErrsException.Invariant(
+                        "odometer lookup failed", e);
+            }
+            create(plan, req.customerId(), asset, today,
+                    req.days() == null ? null : today.plusDays(req.days()),
+                    req.miles() == null ? null : odo + req.miles());
+            made++;
+        }
+        return made;
     }
 }

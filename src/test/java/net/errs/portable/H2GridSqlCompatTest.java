@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.UUID;
 import net.errs.common.web.ListGrid;
 import net.errs.internal.accounting.AccountingService;
+import net.errs.internal.customer.CustomerService;
+import net.errs.internal.reminders.ReminderService;
 import org.junit.jupiter.api.Test;
 
 /** QA-OFFICE F2/F3 (2026-15): portable is the DEFAULT profile and runs
@@ -82,6 +84,85 @@ class H2GridSqlCompatTest {
                     rs.next();
                     assertEquals("0-30", rs.getString(1),
                             "NULL issued date ages as zero days");
+                }
+            }
+        }
+    }
+
+    /** Parity D: the customer general-search phone fragment (legacy
+     *  frmCustomerSearchHistory PhoneNumber filter, corpus 84186) is
+     *  shared list/grid SQL — it must execute on the portable H2
+     *  MODE=MySQL dialect as well. */
+    @Test
+    void customerPhoneSearchPredicateExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE customers"
+                    + " (customer_id BIGINT, company_name VARCHAR(200))");
+            c.createStatement().execute(
+                    "CREATE TABLE customer_contacts"
+                    + " (customer_id BIGINT, phone VARCHAR(40))");
+            c.createStatement().execute(
+                    "INSERT INTO customers VALUES (1, 'One'), (2, 'Two')");
+            c.createStatement().execute(
+                    "INSERT INTO customer_contacts VALUES"
+                    + " (2, '555-019-2837')");
+            String sql = "SELECT c.customer_id FROM customers c"
+                    + " WHERE (COALESCE(c.company_name, '') LIKE ?"
+                    + CustomerService.phoneSearchPredicate() + ")"
+                    + " ORDER BY c.customer_id";
+            try (var ps = c.prepareStatement(sql)) {
+                ps.setString(1, "%nomatch%");
+                ps.setString(2, "%2837%");
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(2L, rs.getLong(1),
+                            "phone fragment matches on H2");
+                    assertFalse(rs.next(),
+                            "non-matching customer stays out");
+                }
+            }
+        }
+    }
+
+    /** Parity D: the labor-reminder generation SQL (frmCRCreateLabor:
+     *  plan-name lookup by the labor-bound name; last-odometer scalar
+     *  excluding void/deleted work orders) is shared SQL and must
+     *  execute on the portable H2 MODE=MySQL dialect. */
+    @Test
+    void laborReminderSqlExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE maintenance_plans"
+                    + " (maintenance_plan_id BIGINT, name VARCHAR(200))");
+            c.createStatement().execute(
+                    "CREATE TABLE work_orders (asset_id BIGINT,"
+                    + " odometer_out BIGINT, status VARCHAR(20),"
+                    + " deleted_at TIMESTAMP)");
+            c.createStatement().execute(
+                    "INSERT INTO maintenance_plans VALUES (7, 'Z1 Alpha')");
+            c.createStatement().execute(
+                    "INSERT INTO work_orders VALUES (3, 500, 'open', NULL),"
+                    + " (3, NULL, 'void', NULL),"
+                    + " (3, 900, 'open', CURRENT_TIMESTAMP)");
+            try (var ps = c.prepareStatement(
+                    ReminderService.planNameLookupSql())) {
+                ps.setString(1, "Z1 Alpha");
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(7L, rs.getLong(1),
+                            "plan name lookup matches on H2");
+                    assertFalse(rs.next());
+                }
+            }
+            try (var ps = c.prepareStatement(
+                    ReminderService.lastOdometerSql())) {
+                ps.setLong(1, 3L);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(500L, rs.getLong(1),
+                            "void and deleted work orders do not raise"
+                            + " the last odometer on H2");
                 }
             }
         }

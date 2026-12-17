@@ -50,6 +50,17 @@
                  th:value="${pq}"/>
           <button class="a2k-toolbtn" type="submit">Find</button>
         </form>
+        <!-- legacy frmQELaborTypeSearch (corpus 19856-19990): Labor
+             Type fragment search narrows the labor picker below -->
+        <form method="get"
+              th:action="@{/estimates/{id}(id=${id})}"
+              style="display:flex; gap:4px; align-items:center;">
+          <input type="hidden" name="pq" th:value="${pq}"/>
+          <label class="a2k-label">Labor search:</label>
+          <input class="a2k-input" style="width:140px" name="lq"
+                 th:value="${lq}"/>
+          <button class="a2k-toolbtn" type="submit">Find</button>
+        </form>
       </div>
 
       <!-- legacy frmCannedSelectQE: apply a canned job's lines -->
@@ -94,10 +105,13 @@
             <option value="part">Part</option>
           </select>
           <!-- legacy frmQELaborTypeQuickList/frmQELaborTypeSearch:
-               labor-type picker (engine addLine accepts laborCodeId) -->
+               labor-type picker (engine addLine accepts laborCodeId);
+               lq= narrows the list (frmQELaborTypeSearch) -->
           <label class="a2k-label">Labor type</label>
           <select class="a2k-select" style="width:170px" name="laborCodeId">
             <option value="">(free text)</option>
+            <option th:if="${!#strings.isEmpty(lq) and #lists.isEmpty(laborCodes)}"
+                    value="" disabled>(no labor type matches)</option>
             <option th:each="c : ${laborCodes}"
                     th:value="${c.laborCodeId}"
                     th:text="${c.code} + ' ' + ${c.title}">code</option>

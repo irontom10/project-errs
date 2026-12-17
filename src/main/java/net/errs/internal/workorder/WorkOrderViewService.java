@@ -1248,6 +1248,41 @@ public class WorkOrderViewService {
         }
     }
 
+    /** Legacy frmRecSub opened from frmWODetail (~sq_cfrmWODetail~
+     *  sq_cfrmRecSub, objects tsv 1938) is the "Previous
+     *  Recommendations" list (corpus 26521: SELECT tblWorkorders
+     *  .WorkorderID, tblWorkorders.Recomandation FROM tblWorkorders
+     *  WHERE VehicleID = the WO's vehicle). Same vehicle, other work
+     *  orders, recommendation note only; most recent first. */
+    public List<Map<String, Object>> previousRecommendations(long woId) {
+        try (Connection conn = ds.getConnection()) {
+            return EngineDb.queryList(conn,
+                    "SELECT w.work_order_number,"
+                    + " COALESCE(CONCAT('', w.completed_at), ''),"
+                    + " COALESCE(w.recommendations, '')"
+                    + " FROM work_orders w"
+                    + " WHERE w.shop_id = ? AND w.deleted_at IS NULL"
+                    + " AND w.asset_id IS NOT NULL AND w.asset_id ="
+                    + " (SELECT w2.asset_id FROM work_orders w2"
+                    + " WHERE w2.work_order_id = ? AND w2.shop_id = ?)"
+                    + " AND w.work_order_id <> ?"
+                    + " AND COALESCE(w.recommendations, '') <> ''"
+                    + " ORDER BY w.work_order_id DESC LIMIT 20",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("number", rs.getString(1));
+                        m.put("date", rs.getString(2));
+                        m.put("recommendations", rs.getString(3));
+                        return m;
+                    },
+                    engines.engine().config().shopId(), woId,
+                    engines.engine().config().shopId(), woId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant(
+                    "previous recommendations failed", e);
+        }
+    }
+
     /** Payment terms available at completion (legacy terms list):
      *  the shop-maintained list (PaymentTypesService, legacy
      *  frmPaymentTypes over tblTypeofPayment — round-8 item 4), with

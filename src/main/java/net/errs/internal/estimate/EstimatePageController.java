@@ -107,6 +107,7 @@ public class EstimatePageController implements NavMenuContributor {
     @GetMapping("/estimates/{id}")
     public String detail(@PathVariable long id,
                          @RequestParam(required = false) String pq,
+                         @RequestParam(required = false) String lq,
                          Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
         // frmPrevRec parity: Previous/Next record navigation.
@@ -124,8 +125,13 @@ public class EstimatePageController implements NavMenuContributor {
         model.addAttribute("pq", pq == null ? "" : pq);
         // legacy frmQELaborTypeQuickList/frmQELaborTypeSearch: the
         // labor-type picker on the QE line form (engine addLine has
-        // always accepted laborCodeId — the form never exposed it)
-        model.addAttribute("laborCodes", labor.allCodes());
+        // always accepted laborCodeId — the form never exposed it);
+        // lq= is the frmQELaborTypeSearch fragment search (corpus
+        // 19856-19990), empty = full catalog
+        model.addAttribute("laborCodes", lq == null || lq.isBlank()
+                ? labor.allCodes()
+                : labor.codeSearch(lq, 50));
+        model.addAttribute("lq", lq == null ? "" : lq);
         // legacy frmCannedSelectQE: canned job picker on the QE detail
         model.addAttribute("cannedJobs", canned.list("", 100));
         model.addAttribute("title", "Estimate " + id);

@@ -31,14 +31,17 @@ public class ReminderPageController {
     private final WorkOrderViewService wo;
     private final NavRegistry nav;
     private final ShopContext shop;
+    private final net.errs.internal.labor.LaborService labor;
 
     public ReminderPageController(ReminderService reminders,
                                   WorkOrderViewService wo, NavRegistry nav,
-                                  ShopContext shop) {
+                                  ShopContext shop,
+                                  net.errs.internal.labor.LaborService labor) {
         this.reminders = reminders;
         this.wo = wo;
         this.nav = nav;
         this.shop = shop;
+        this.labor = labor;
     }
 
     @GetMapping("/reminders")
@@ -93,6 +96,37 @@ public class ReminderPageController {
                 date(form.get("lastServiceAt")), date(form.get("nextDueOn")),
                 num(form.get("nextDueMileage"), null));
         return "redirect:/reminders/" + id;
+    }
+
+    /** Legacy frmCRCreateLabor/frmCRLaborSel ("Custom Labor
+     *  Reminders", corpus 12398-12445): labor-type picker (cboLaborID
+     *  over the labor types) + Days/Miles/Run (cboRun), generating one
+     *  reminder instance per linked vehicle. */
+    @GetMapping("/reminders/labor")
+    public String laborForm(@RequestParam(required = false) String q,
+                            @RequestParam(required = false) Long customerId,
+                            Model model) {
+        shell(model);
+        model.addAttribute("laborCodes", labor.allCodes());
+        model.addAttribute("customers", wo.customerSearch(q, 50));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("customerId", customerId);
+        model.addAttribute("title", "Custom Labor Reminders");
+        return "internal/pages/reminders/labor";
+    }
+
+    @PostMapping("/reminders/labor")
+    public String laborCreate(@RequestParam Map<String, String> form) {
+        Long days = num(form.get("days"), null);
+        Long miles = num(form.get("miles"), null);
+        reminders.createLaborReminders(new ReminderService
+                .LaborReminderRequest(
+                num(form.get("laborCodeId"), "labor type required"),
+                num(form.get("customerId"), "customer required"),
+                days == null ? null : days.intValue(),
+                miles == null ? null : miles.intValue(),
+                Boolean.parseBoolean(form.get("run"))));
+        return "redirect:/reminders";
     }
 
     /** Legacy frmCRViewSub: one instance with its Sent action. */

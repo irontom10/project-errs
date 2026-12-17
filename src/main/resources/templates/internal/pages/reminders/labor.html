@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Custom Labor Reminders')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Custom Labor Reminders')}"></div>
+
+      <!-- legacy frmCRLaborSel toolbar: find the customer, then
+           generate the labor reminder set (corpus 12398-12445) -->
+      <div class="a2k-toolbar">
+        <form method="get" action="/reminders/labor"
+              style="display:flex; gap:4px; align-items:center;">
+          <label class="a2k-label">Find (name/company):</label>
+          <input class="a2k-input" style="width:200px" name="q"
+                 th:value="${q}"/>
+          <button class="a2k-toolbtn" type="submit">Search</button>
+        </form>
+        <a class="a2k-toolbtn" th:href="@{/reminders}">Reminders</a>
+      </div>
+
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead><tr><th>Select</th><th>Company</th><th>Name</th>
+            <th>Phone</th></tr></thead>
+          <tbody>
+            <tr th:each="c : ${customers}">
+              <td>
+                <a class="a2k-link"
+                   th:href="@{/reminders/labor(customerId=${c.id}, q=${q})}">
+                   Choose</a></td>
+              <td th:text="${c.company}">co</td>
+              <td th:text="${c.first} + ' ' + ${c.last}">n</td>
+              <td th:text="${c.phone}">p</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(customers)}">
+              <td colspan="4">No customers.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div th:if="${customerId != null}">
+        <div class="a2k-maroon-band">New Labor Reminder</div>
+        <div class="a2k-plain">
+          <!-- legacy frmCRLaborSel fields: cboLaborID (labor types),
+               Miles:/Days (tblCRLabor Miles/Days), cboRun Yes/No;
+               generation adds one reminder per linked vehicle -->
+          <form method="post" th:action="@{/reminders/labor}" class="a2k-fieldrow">
+            <input type="hidden" name="customerId" th:value="${customerId}"/>
+            <label class="a2k-label">Labor type</label>
+            <select class="a2k-select" name="laborCodeId">
+              <option th:each="c : ${laborCodes}" th:value="${c.laborCodeId}"
+                      th:text="${c.code} + ' ' + ${c.title}">code</option>
+            </select>
+            <label class="a2k-label">Days</label>
+            <input class="a2k-input" style="width:80px" name="days"/>
+            <label class="a2k-label">Miles</label>
+            <input class="a2k-input" style="width:80px" name="miles"/>
+            <label class="a2k-label">Run</label>
+            <select class="a2k-select" name="run">
+              <option value="true">Yes</option>
+              <option value="false">No</option>
+            </select>
+            <button class="a2k-btn" type="submit">Generate</button>
+          </form>
+          <div class="a2k-cap">One reminder per linked vehicle; the
+            labor type binds a reminder plan by name and Run deactivates
+            it.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

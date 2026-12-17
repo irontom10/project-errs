@@ -638,4 +638,22 @@ public class LaborService {
                         rs.getBoolean(7), null, null)));
     }
 
+    /** Legacy frmQELaborTypeSearch (corpus 19856-19990: txtLaborType
+     *  "Labor Type ID" / txtTitle "Labor Type Search By" + cmdSearch
+     *  over lstMatches): the in-flow labor-type fragment search on the
+     *  QE line form. An empty fragment keeps the full catalog. */
+    public java.util.List<CodeRow> codeSearch(String q, int limit) {
+        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        return db.inTx(conn -> net.errs.engine.EngineDb.queryList(conn,
+                "SELECT labor_code_id, code, title, description,"
+                + " default_hours, taxable, active FROM labor_codes"
+                + " WHERE (? = '' OR code LIKE ? OR title LIKE ?)"
+                + " ORDER BY code LIMIT ?",
+                rs -> new CodeRow(rs.getLong(1), rs.getString(2),
+                        rs.getString(3), rs.getString(4),
+                        rs.getBigDecimal(5), rs.getBoolean(6),
+                        rs.getBoolean(7), null, null),
+                like, like, like, limit));
+    }
+
 }

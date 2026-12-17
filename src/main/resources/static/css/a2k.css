@@ -511,3 +511,8 @@ html, body {
 .errs-list-footer { display:flex; align-items:center; gap:6px; padding:4px; background:var(--a2k-body); }
 .errs-list tr[data-href]:focus { outline:1px dotted currentColor; outline-offset:-2px; }
 @media print { .errs-list-footer,.errs-list thead tr:nth-child(2),.a2k-toolbar,.a2k-menubar { display:none!important; } }
+/* frmRecSub: previous work-order recommendation notes on the WO
+   detail (parity D, legacy frmWODetail subform) */
+.wo-prevrecs { margin-top:6px; border-top:1px dotted var(--a2k-chrome-dark); padding-top:4px; }
+.wo-prevrec { font-size:12px; margin-top:2px; }
+.wo-prevrec b { margin-right:4px; }
