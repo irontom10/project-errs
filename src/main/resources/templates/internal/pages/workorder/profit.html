@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title th:text="${title}">Work Order Profit</title><link rel="stylesheet" th:href="@{/css/errs-paper.css}"/></head>
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title th:text="${title}">Work Order Profit</title><link rel="icon" type="image/png" th:href="@{/icons/favicon.png}"/><link rel="stylesheet" th:href="@{/css/errs-paper.css}"/></head>
 <body><nav class="doc-actions"><strong>ERRS / WORK ORDER PROFIT</strong><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/workorders/{id}(id=${detail.id})}">Back to work order</a></nav>
 <main class="paper"><header class="doc-head"><div><h1>WORK ORDER PROFIT</h1>
 <div th:if="${documentShop != null and documentShop.printHeader}" class="doc-shop-identity">
