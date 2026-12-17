@@ -4,6 +4,7 @@ import com.healthmarketscience.jackcess.*;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.*;
+import java.time.LocalDateTime;
 import java.util.*;
 import static net.errs.engine.EngineDb.*;
 import static net.errs.engine.Money.fitWidth;
@@ -143,11 +144,14 @@ final class AutosImport {
         partAlts(db);
         laborTracks(db);
         cannedLines(db);
+        estimates(db);
         // The accounting carry-over (GL journal, AR, AP) runs on the
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
         Set<String> dedicated = Set.of("tblPartGroup", "tblPartsAlt",
                 "tblLaborTrackTypes", "tblCanedParts", "tblCanedLabor",
+                "tblQEstimate", "tblQEstimateCustomers", "tblQEParts",
+                "tblQELabor",
                 "tblGLChartofAccounts", "tblGLTransactions",
                 "tblTypeofPayment", "tblARPaymentHeader",
                 "tblARPaymentDetail", "tblAPHeader", "tblAPDetail",
@@ -640,6 +644,143 @@ final class AutosImport {
         }
         System.out.printf("tblCanedParts/tblCanedLabor: %d mapped,"
                 + " %d retained only in source%n", mapped, count - mapped);
+    }
+
+    /** tblQEstimate + tblQEstimateCustomers + tblQEParts/tblQELabor ->
+     *  estimates / estimate_lines: the Quick-Estimate family (the
+     *  frmQEDetail screen, qryQEOpenTickets' Open Estimates tab). The
+     *  header carries NO status column (kb/03), so imported estimates
+     *  land 'draft' — the schema default and the status the All Open
+     *  Tickets grid shows. tblQEstimateCustomers is the legacy form's
+     *  customer/vehicle snapshot keyed by the header's ECustomerID;
+     *  its SCustomerID/SVehicleID are the form's own pointers into the
+     *  mapped masters, and an estimate whose customer does not resolve
+     *  (the walk-in shape — the snapshot is the only copy) stays in
+     *  source. F10: a case-folded seen-set on EstimateID skips repeats
+     *  — estimate_number is utf8mb4_unicode_ci and uq_estimate_number
+     *  would trip mid-transaction (the laborTracks rule). DateReceived
+     *  carries to created_at (NOT NULL, CURRENT_TIMESTAMP(6) default);
+     *  DateRequired stays out — a required-by date is not a validity
+     *  date. Legacy carries no line numbers: parts land first, then
+     *  labor, numbered per estimate (uq_est_line_number). ck_est_line_
+     *  qty (quantity > 0) keeps zero/null-quantity and zero-EstTime
+     *  lines out (the tblWOParts zero-skip rule, checked before the
+     *  line counter so skips leave no gap) and unit_price is NOT NULL,
+     *  so a null Price/LaborRate stays in source too. 'Est' free-text
+     *  PartID/LaborTypeID resolve to NULL FKs as legacy tolerated.
+     *  The header carries an external_record_links entry (the generic-
+     *  loop convention); lines carry none (the canned-lines precedent). */
+    private void estimates(Database db) throws SQLException, IOException {
+        // The snapshot's own pointers into the mapped master tables.
+        Map<Long, Long> customers = new HashMap<>();
+        Map<Long, Long> vehicles = new HashMap<>();
+        Table snap = db.getTable("tblQEstimateCustomers");
+        if (snap != null)
+            for (Row row : snap)
+                if (row.get("ECustomerID") instanceof Number n) {
+                    customers.put(n.longValue(),
+                            row.get("SCustomerID") instanceof Number s
+                                    ? s.longValue() : null);
+                    vehicles.put(n.longValue(),
+                            row.get("SVehicleID") instanceof Number v
+                                    ? v.longValue() : null);
+                }
+        int count = 0;
+        int mapped = 0;
+        Map<String, Long> estIds = new LinkedHashMap<>();
+        Set<String> seen = new HashSet<>();
+        Table header = db.getTable("tblQEstimate");
+        if (header != null)
+            for (Row row : header) {
+                count++;
+                String eid = Objects.toString(row.get("EstimateID"), "")
+                        .trim();
+                if (eid.isEmpty()) continue;
+                String fold = eid.toLowerCase(Locale.ROOT);
+                if (!seen.add(fold)) continue;
+                Long ekey = row.get("ECustomerID") instanceof Number n
+                        ? n.longValue() : null;
+                Long customer = ekey == null ? null
+                        : ref("customers", customers.get(ekey));
+                if (customer == null) continue;
+                Long asset = ekey == null ? null
+                        : ref("assets", vehicles.get(ekey));
+                Map<String, Object> f = new LinkedHashMap<>();
+                f.put("estimate_number", eid);
+                f.put("shop_id", shopId);
+                f.put("customer_id", customer);
+                if (asset != null) f.put("asset_id", asset);
+                f.put("status", "draft");
+                if (row.get("Problem") != null)
+                    f.put("problem", row.get("Problem"));
+                // created_at is NOT NULL with a CURRENT_TIMESTAMP(6)
+                // default: DateReceived carries when present, the
+                // default covers the rest.
+                if (row.get("DateReceived") instanceof LocalDateTime received)
+                    f.put("created_at", received);
+                String sql = "INSERT INTO estimates("
+                        + String.join(",", f.keySet()) + ") VALUES ("
+                        + String.join(",",
+                                Collections.nCopies(f.size(), "?")) + ")";
+                long id = insertReturnKey(c, sql, f.values().toArray());
+                estIds.put(fold, id);
+                mapped++;
+                exec(c, "INSERT INTO external_record_links"
+                        + "(external_system_id,entity_type,local_id,"
+                        + "external_table,external_id) VALUES(1,?,?,?,?)",
+                        "estimate", id, "tblQEstimate", eid);
+            }
+        System.out.printf("tblQEstimate: %d mapped,"
+                + " %d retained only in source%n", mapped, count - mapped);
+        // Lines: per-estimate numbering, parts first then labor.
+        Map<String, Integer> lineNo = new HashMap<>();
+        int lineCount = 0;
+        int lineMapped = 0;
+        Table parts = db.getTable("tblQEParts");
+        if (parts != null)
+            for (Row row : parts) {
+                lineCount++;
+                String fold = Objects.toString(row.get("EstimateID"), "")
+                        .trim().toLowerCase(Locale.ROOT);
+                Long est = estIds.get(fold);
+                if (est == null) continue;
+                if (!(row.get("Quantity") instanceof Number q)
+                        || q.doubleValue() <= 0) continue;
+                if (!(row.get("Price") instanceof Number p)) continue;
+                exec(c, "INSERT INTO estimate_lines (estimate_id,"
+                        + " line_number, line_kind, part_id, description,"
+                        + " quantity, unit_price, taxable)"
+                        + " VALUES (?, ?, 'part', ?, ?, ?, ?, ?)",
+                        est, lineNo.merge(fold, 1, Integer::sum),
+                        ref("parts", row.get("PartID")),
+                        Objects.toString(row.get("PartDescription"), ""),
+                        q, p, yes(row, "PartTaxable"));
+                lineMapped++;
+            }
+        Table labor = db.getTable("tblQELabor");
+        if (labor != null)
+            for (Row row : labor) {
+                lineCount++;
+                String fold = Objects.toString(row.get("EstimateID"), "")
+                        .trim().toLowerCase(Locale.ROOT);
+                Long est = estIds.get(fold);
+                if (est == null) continue;
+                if (!(row.get("EstTime") instanceof Number q)
+                        || q.doubleValue() <= 0) continue;
+                if (!(row.get("LaborRate") instanceof Number p)) continue;
+                exec(c, "INSERT INTO estimate_lines (estimate_id,"
+                        + " line_number, line_kind, labor_code_id,"
+                        + " description, quantity, unit_price, taxable)"
+                        + " VALUES (?, ?, 'labor', ?, ?, ?, ?, ?)",
+                        est, lineNo.merge(fold, 1, Integer::sum),
+                        ref("labor_codes", row.get("LaborTypeID")),
+                        Objects.toString(row.get("Description"), ""),
+                        q, p, yes(row, "LaborTaxable"));
+                lineMapped++;
+            }
+        System.out.printf("tblQEParts/tblQELabor: %d mapped,"
+                + " %d retained only in source%n", lineMapped,
+                lineCount - lineMapped);
     }
 
     /** A legacy year cell (tblCanedHeader EarlyYear/LateYear): a
