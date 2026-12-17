@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('GL Adjustments')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('GL Adjustments')}"></div>
+
+      <!-- legacy frmGLzGLAdjustments (corpus 17030+): a reason plus a
+           datasheet of G/L account lines, each a single Debit Amount OR
+           Credit Amount, with a Total Debits / Total Credits footer.
+           Posted through the engine JournalPoster as a balanced
+           gl_adjustment entry. -->
+      <form method="post" th:action="@{/accounting/adjustments}"
+            style="padding:8px;" id="adj-form">
+        <div class="a2k-fieldrow">
+          <label class="a2k-label" for="adj-date">Date</label>
+          <input class="a2k-input" id="adj-date" type="date" name="date"
+                 required/>
+          <label class="a2k-label" for="adj-reason">Reason</label>
+          <input class="a2k-input" id="adj-reason" name="reason" required
+                 maxlength="200"
+                 placeholder="Reason for this adjustment"/>
+        </div>
+
+        <div class="a2k-maroon-band">Select the General Ledger Accounts
+          for this Transaction</div>
+        <table class="a2k-grid errs-list-grid" id="adj-grid">
+          <thead>
+            <tr>
+              <th>Account</th>
+              <th class="num">Debit Amount</th>
+              <th class="num">Credit Amount</th>
+              <th>Description</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="adj-lines">
+            <tr th:each="i : ${#numbers.sequence(1,3)}">
+              <td>
+                <select class="a2k-input" name="acct">
+                  <option value="">-- account --</option>
+                  <option th:each="p : ${parents}" th:value="${p.id}"
+                          th:text="${p.code + ' - ' + p.name}">1000 - Checking</option>
+                </select>
+              </td>
+              <td><input class="a2k-input num" name="debit" size="10"
+                         inputmode="decimal"/></td>
+              <td><input class="a2k-input num" name="credit" size="10"
+                         inputmode="decimal"/></td>
+              <td><input class="a2k-input" name="desc"/></td>
+              <td><button type="button" class="a2k-btn adj-remove"
+                          title="Remove line">x</button></td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2" style="text-align:right;">
+                <b>Total Debits:</b> <span id="tot-dr">$0.00</span>
+              </td>
+              <td colspan="2" style="text-align:right;">
+                <b>Total Credits:</b> <span id="tot-cr">$0.00</span>
+              </td>
+              <td><span id="adj-balanced"></span></td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <div style="margin-top:8px; display:flex; gap:6px;
+                    align-items:center;">
+          <button class="a2k-btn" type="button" id="adj-add">Add line</button>
+          <span class="a2k-hint-onblack">Each line is a debit OR a
+            credit; total debits must equal total credits.</span>
+          <span style="margin-left:auto; display:flex; gap:6px;">
+            <button class="a2k-btn" type="submit">Continue</button>
+            <a class="a2k-btn" href="/accounting/gl">Cancel</a>
+          </span>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+<script>
+(function () {
+  var tbody = document.getElementById('adj-lines');
+  function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function fmt(n) {
+    return '$' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function updateTotals() {
+    var dr = 0, cr = 0;
+    tbody.querySelectorAll('tr').forEach(function (tr) {
+      dr += num(tr.querySelector('[name=debit]').value);
+      cr += num(tr.querySelector('[name=credit]').value);
+    });
+    document.getElementById('tot-dr').textContent = fmt(dr);
+    document.getElementById('tot-cr').textContent = fmt(cr);
+    var bal = document.getElementById('adj-balanced');
+    if (dr > 0 && Math.abs(dr - cr) < 0.005) {
+      bal.textContent = 'Balanced'; bal.style.color = '';
+    } else {
+      bal.textContent = dr > 0 ? 'Unbalanced' : '';
+      bal.style.color = '#c00';
+    }
+  }
+  document.getElementById('adj-add').addEventListener('click', function () {
+    var rows = tbody.querySelectorAll('tr');
+    var row = rows[rows.length - 1].cloneNode(true);
+    row.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+    row.querySelector('select').selectedIndex = 0;
+    tbody.appendChild(row);
+    updateTotals();
+  });
+  tbody.addEventListener('click', function (ev) {
+    if (ev.target.classList.contains('adj-remove')
+        && tbody.querySelectorAll('tr').length > 1) {
+      ev.target.closest('tr').remove();
+      updateTotals();
+    }
+  });
+  tbody.addEventListener('input', updateTotals);
+  updateTotals();
+})();
+</script>
+</body>
+</html>

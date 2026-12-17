@@ -115,6 +115,35 @@ public class AccountingApiController {
         return accounting.glEntry(entryId);
     }
 
+    /** Legacy GL Adjustments (frmGLzGLAdjustments): a balanced manual
+     *  entry. Body: date (YYYY-MM-DD), reason, lines[{accountId,
+     *  amount, debit (true=debit side), description?}]. Total debits
+     *  must equal total credits (the engine enforces the balance). */
+    @PostMapping("/adjustments")
+    public Map<String, Object> postAdjustment(
+            @RequestBody Map<String, Object> b) {
+        java.time.LocalDate date = Boundary.date(b.get("date"), "date");
+        String reason = Boundary.requiredText(b.get("reason"), "reason");
+        List<AccountingService.AdjustmentLine> lines = new ArrayList<>();
+        Object raw = b.get("lines");
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new ErrsException.Validation("lines[] required");
+        }
+        for (Object o : list) {
+            if (!(o instanceof Map<?, ?> m)) {
+                throw new ErrsException.Validation(
+                        "adjustment line must be an object");
+            }
+            lines.add(new AccountingService.AdjustmentLine(
+                    Boundary.id(m.get("accountId"), "line accountId"),
+                    Boundary.money(m.get("amount"), "line amount"),
+                    Boolean.TRUE.equals(m.get("debit")),
+                    Boundary.text(m.get("description"))));
+        }
+        long id = accounting.postAdjustment(date, reason, lines);
+        return Map.of("id", id);
+    }
+
     @GetMapping("/chart")
     public Map<String, Object> chart() {
         return Map.of("rows", accounting.chart());

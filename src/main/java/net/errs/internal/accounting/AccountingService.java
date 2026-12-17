@@ -15,6 +15,7 @@ import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import net.errs.engine.ar.ArService;
+import net.errs.engine.gl.JournalPoster;
 import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Service;
 
@@ -958,5 +959,109 @@ public class AccountingService {
             return null;
         });
         engines.invalidate();
+    }
+
+    // ---- GL Adjustments (legacy frmGLzGLAdjustments / zGLAdjustments,
+    // corpus 17030+): a balanced manual journal entry — reason plus G/L
+    // account lines, each a single debit OR credit, total debits equal
+    // total credits. Posted through the engine JournalPoster (no raw GL
+    // writes), so the entry is immutable, numbered, idempotency-keyed
+    // and reversible like every other journal entry. ----
+
+    /** One adjustment line: an account and an amount on one side only
+     *  (the legacy Debit Amount / Credit Amount columns, exactly one
+     *  filled per row — ck_journal_line_sides). */
+    public record AdjustmentLine(long ledgerAccountId, BigDecimal amount,
+                                 boolean debit, String description) {}
+
+    /**
+     * Post a balanced manual GL adjustment. Validation mirrors the
+     * legacy form: a reason is required, at least two lines, each line
+     * a positive amount on one side against an account that exists and
+     * is active in the served shop; the engine enforces the balance
+     * (total debits == total credits) and rejects zero/negative or
+     * both-sides lines.
+     *
+     * <p>source_kind is {@code gl_adjustment}; each posting gets a
+     * fresh unique source_reference so distinct adjustments are
+     * distinct entries.
+     *
+     * @return journal_entry_id
+     */
+    public long postAdjustment(LocalDate date, String reason,
+                               List<AdjustmentLine> lines) {
+        if (date == null) {
+            throw new ErrsException.Validation("entry date required");
+        }
+        String desc = reason == null ? "" : reason.trim();
+        if (desc.isEmpty()) {
+            throw new ErrsException.Validation(
+                    "reason required (legacy Reason field)");
+        }
+        if (lines == null || lines.size() < 2) {
+            throw new ErrsException.Validation(
+                    "an adjustment requires at least two lines");
+        }
+        long shopId = engines.engine().config().shopId();
+        var poster = engines.engine().journal();
+        List<JournalPoster.Line> posterLines = new ArrayList<>();
+        for (AdjustmentLine l : lines) {
+            if (l == null) {
+                throw new ErrsException.Validation(
+                        "adjustment line required");
+            }
+            if (l.amount() == null || l.amount().signum() <= 0) {
+                throw new ErrsException.Validation(
+                        "line amount must be greater than zero");
+            }
+            Map<String, Object> acct = engines.engine().readTx(conn ->
+                    EngineDb.queryRow(conn,
+                            "SELECT ledger_account_id, active"
+                            + " FROM ledger_accounts"
+                            + " WHERE shop_id = ? AND ledger_account_id = ?",
+                            shopId, l.ledgerAccountId()));
+            if (acct == null) {
+                throw new ErrsException.Validation("account "
+                        + l.ledgerAccountId()
+                        + " is not in the served shop");
+            }
+            Object active = acct.get("active");
+            boolean isActive = active instanceof Boolean b ? b
+                    : active instanceof Number n ? n.intValue() != 0
+                    : false;
+            if (!isActive) {
+                throw new ErrsException.Validation("account "
+                        + l.ledgerAccountId() + " is not active");
+            }
+            String lineDesc = l.description() == null
+                    || l.description().isBlank() ? desc : l.description();
+            posterLines.add(l.debit()
+                    ? JournalPoster.Line.dr(l.ledgerAccountId(),
+                            l.amount(), lineDesc)
+                    : JournalPoster.Line.cr(l.ledgerAccountId(),
+                            l.amount(), lineDesc));
+        }
+        // Legacy footer invariant: Total Debits == Total Credits. The
+        // engine re-checks (Invariant), but a client-side imbalance is
+        // a 400 here, not a 500.
+        BigDecimal dr = BigDecimal.ZERO;
+        BigDecimal cr = BigDecimal.ZERO;
+        for (AdjustmentLine l : lines) {
+            if (l.debit()) {
+                dr = dr.add(l.amount());
+            } else {
+                cr = cr.add(l.amount());
+            }
+        }
+        if (dr.compareTo(cr) != 0) {
+            throw new ErrsException.Validation(
+                    "unbalanced entry: total debits " + dr
+                    + " != total credits " + cr);
+        }
+        String reference = "ADJ-" + System.nanoTime();
+        JournalPoster.Request request = new JournalPoster.Request(
+                date, "gl_adjustment", reference, desc, posterLines);
+        return engines.engine().readTx(conn ->
+                poster.post(conn, request));
     }
 }

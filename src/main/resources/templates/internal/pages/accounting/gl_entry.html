@@ -10,6 +10,10 @@
       <div class="a2k-toolbar">
         <span class="a2k-label">Date:</span><span th:text="${date}">d</span>
         <span class="a2k-label">Status:</span><span th:text="${status}">s</span>
+        <span th:if="${kind != ''}">
+          <span class="a2k-label">Source:</span><span th:text="${kind}">k</span></span>
+        <span th:if="${ref != ''}">
+          <span class="a2k-label">Reference:</span><span th:text="${ref}">r</span></span>
         <span th:if="${reverses != null}">
           <span class="a2k-label">Reverses:</span>
           <a class="a2k-link" th:href="@{/accounting/gl/{id}(id=${reverses})}"

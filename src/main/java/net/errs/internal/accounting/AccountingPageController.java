@@ -49,6 +49,7 @@ public class AccountingPageController implements NavMenuContributor {
                 new NavItem("Accounts Payable", "/ap"),
                 new NavItem("AP Payments", "/ap/payments"),
                 new NavItem("GL Transactions", "/accounting/gl"),
+                new NavItem("GL Adjustments", "/accounting/adjustments"),
                 new NavItem("Chart of Accounts", "/accounting/chart"),
                 new NavItem("GL Account Setup", "/accounting/setup"),
                 new NavItem("Trial Balance", "/accounting/trial"),
@@ -303,6 +304,68 @@ public class AccountingPageController implements NavMenuContributor {
         }
         accounting.saveSetup(codes);
         return "redirect:/accounting/setup";
+    }
+
+    // ---- GL Adjustments (legacy frmGLzGLAdjustments) ----
+
+    @GetMapping("/accounting/adjustments")
+    public String adjustForm(Model model) {
+        model.addAttribute("parents", accounting.parentOptions());
+        model.addAttribute("title", "GL Adjustments");
+        return "internal/pages/accounting/gl-adjust";
+    }
+
+    @PostMapping("/accounting/adjustments")
+    public String adjustPost(@RequestParam String date,
+                             @RequestParam String reason,
+                             @RequestParam(required = false)
+                             List<String> acct,
+                             @RequestParam(required = false)
+                             List<String> debit,
+                             @RequestParam(required = false)
+                             List<String> credit,
+                             @RequestParam(required = false)
+                             List<String> desc) {
+        // Each rendered row contributes acct[i]/debit[i]/credit[i]/
+        // desc[i] in DOM order; rows with no account are ignored.
+        List<AccountingService.AdjustmentLine> lines = new ArrayList<>();
+        if (acct != null) {
+            for (int i = 0; i < acct.size(); i++) {
+                String a = acct.get(i) == null ? "" : acct.get(i).trim();
+                if (a.isEmpty()) {
+                    continue;
+                }
+                String d = pick(debit, i);
+                String c = pick(credit, i);
+                boolean isDebit;
+                BigDecimal amount;
+                if (!d.isEmpty() && !c.isEmpty()) {
+                    throw new ErrsException.Validation(
+                            "a line cannot carry both a debit and a"
+                            + " credit");
+                } else if (!d.isEmpty()) {
+                    isDebit = true;
+                    amount = Boundary.money(d, "debit");
+                } else if (!c.isEmpty()) {
+                    isDebit = false;
+                    amount = Boundary.money(c, "credit");
+                } else {
+                    throw new ErrsException.Validation(
+                            "a line requires an amount");
+                }
+                lines.add(new AccountingService.AdjustmentLine(
+                        Boundary.id(a, "account"), amount, isDebit,
+                        pick(desc, i)));
+            }
+        }
+        long id = accounting.postAdjustment(
+                Boundary.date(date, "date"), reason, lines);
+        return "redirect:/accounting/gl/" + id;
+    }
+
+    private static String pick(List<String> values, int i) {
+        return values != null && i < values.size() && values.get(i) != null
+                ? values.get(i).trim() : "";
     }
 
     @GetMapping("/accounting/trial")
