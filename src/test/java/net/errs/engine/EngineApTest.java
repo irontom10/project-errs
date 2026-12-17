@@ -159,9 +159,12 @@ class EngineApTest {
         assertEquals("paid", detail.get("status"));
         assertEquals(0, BigDecimal.ZERO.compareTo(vendorBalance(vendor)),
                 "balance must net to zero");
-        assertTrue(ap.bills("", "paid", 0, 100).stream()
+        // The paid list is oldest-first and page-capped, so with a
+        // grown shared DB today's bill can fall outside the first
+        // page; scope the search by its unique invoice instead.
+        assertTrue(ap.bills(invoice, "paid", 0, 10).stream()
                 .anyMatch(b -> b.id() == billId));
-        assertTrue(ap.bills("", "open", 0, 100).stream()
+        assertTrue(ap.bills(invoice, "open", 0, 10).stream()
                 .noneMatch(b -> b.id() == billId));
     }
 
