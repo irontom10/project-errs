@@ -838,8 +838,9 @@ public class PartService {
             throw new ErrsException.Validation(
                     "alternate number required");
         }
-        String alt = alternateNumber.trim();
-        String k = kind == null || kind.isBlank() ? "alternate" : kind.trim();
+        String alt = cap(alternateNumber.trim(), 120, "alternate number");
+        String k = cap(kind == null || kind.isBlank() ? "alternate"
+                : kind.trim(), 20, "alias kind");
         return db.inTx(conn -> {
             requirePart(conn, partId);
             Long existing = EngineDb.querySingle(conn,
@@ -897,7 +898,8 @@ public class PartService {
                         "last unit cost must be >= 0");
             }
         }
-        String vpn = vendorPartNumber.trim();
+        String vpn = cap(vendorPartNumber.trim(), 120,
+                "vendor part number");
         return db.inTx(conn -> {
             requirePart(conn, partId);
             Long vendor = EngineDb.querySingle(conn,
