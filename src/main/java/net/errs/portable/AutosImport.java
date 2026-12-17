@@ -46,7 +46,16 @@ final class AutosImport {
         new Mapping("tblWOParts","WorkOrderPartID","work_order_parts","work_order_part_id"),
         new Mapping("tblCustomersAlt","AltCustomerID","customer_alts","customer_alt_id",
                 "company_name","CompanyName","contact_first_name","ContactFirstName",
-                "contact_last_name","ContactLastName","phone_number","PhoneNumber")
+                "contact_last_name","ContactLastName","phone_number","PhoneNumber"),
+        // Canned jobs (kb/03: tblCanedHeader CanedID/Desc/Name/
+        // Make/Model/EarlyYear/LateYear -> canned_jobs). The legacy
+        // 'Quick Code' field IS Name (frmCannedListSub labels,
+        // corpus:10079); code carries the CanedID verbatim (the
+        // labor_codes.code rule). The lines need this header's ids
+        // map, so they land in the dedicated cannedLines() block
+        // after the loop.
+        new Mapping("tblCanedHeader","CanedID","canned_jobs","canned_job_id",
+                "description","Desc","name","Name","manufacturer","Make","model","Model")
     );
 
     private final Connection c;
@@ -133,11 +142,12 @@ final class AutosImport {
         groups(db);
         partAlts(db);
         laborTracks(db);
+        cannedLines(db);
         // The accounting carry-over (GL journal, AR, AP) runs on the
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
         Set<String> dedicated = Set.of("tblPartGroup", "tblPartsAlt",
-                "tblLaborTrackTypes",
+                "tblLaborTrackTypes", "tblCanedParts", "tblCanedLabor",
                 "tblGLChartofAccounts", "tblGLTransactions",
                 "tblTypeofPayment", "tblARPaymentHeader",
                 "tblARPaymentDetail", "tblAPHeader", "tblAPDetail",
@@ -338,6 +348,30 @@ final class AutosImport {
                     f.put("employee_id",ref("employees",r.get("EmployeeID")));
                 }
             }
+            case "canned_jobs" -> {
+                // canned_jobs.code carries the legacy CanedID
+                // verbatim (the labor_codes.code rule: the grids
+                // search code OR name). Name is NOT NULL — the
+                // legacy frmCannedJobs add form requires a
+                // Description AND a Name (corpus:78097), so a
+                // blank name keeps the row in source.
+                f.put("code", key);
+                if (Objects.toString(r.get("Name"), "").trim().isEmpty())
+                    return false;
+                // EarlyYear/LateYear: legacy stores 0 for "no
+                // year" (snap20: 3 of 9 headers) — zero stays
+                // unset (the laborPrices zero-tier rule), and an
+                // inverted range would trip ck_canned_job_year
+                // mid-transaction, so the row stays in source.
+                Integer from = yearOrNull(r.get("EarlyYear"));
+                Integer to = yearOrNull(r.get("LateYear"));
+                if (from != null && to != null && to < from) return false;
+                if (from != null) f.put("year_from", from);
+                if (to != null) f.put("year_to", to);
+                // Legacy carries no Active flag; imported jobs are
+                // active (the labor_codes rule).
+                f.put("active", true);
+            }
             case "customer_alts" -> {
                 // 0023: alternate customer contacts (tblCustomersAlt;
                 // qryCustomersAltCustomer / ~sq_cfrmCustomerAltSub).
@@ -537,6 +571,87 @@ final class AutosImport {
         }
         System.out.printf("tblLaborTrackTypes: %d mapped, %d retained only in source%n",
                 mapped, count - mapped);
+    }
+
+    /** tblCanedParts + tblCanedLabor -> canned_job_lines: the
+     *  legacy line-kind split (kb/03; the frmCannedJobs subforms
+     *  frmCanedParts/frmCanedLabor, corpus:1686-1689). Part lines
+     *  carry Quantity/Price/PartDescription; labor lines carry
+     *  EstTime (the hours CannedJobsService.copyToWorkOrder feeds
+     *  to addLabor)/LaborRate/Description. The legacy LineNo is a
+     *  single global sequence shared by BOTH tables (snap20: parts
+     *  42–69 and labor 58–77 interleave; zero (CanedID, LineNo)
+     *  collisions), so it carries over verbatim and
+     *  uq_canned_job_line holds. F10: a seen-set on job+NUL+LineNo
+     *  skips exact repeats — the guard also covers a per-job
+     *  LineNo convention where the two tables could collide on one
+     *  line number (the tblPartsAlt uq_part_alias precedent).
+     *  Rows without a mapped header stay in source; ck_canned_job_
+     *  line_qty (quantity > 0) keeps zero/negative/null-quantity
+     *  lines out (the tblWOParts zero-skip rule). part_id/
+     *  labor_code_id resolve through the parts/labor_codes maps;
+     *  a dangling ref stays NULL as legacy tolerated. No
+     *  external_record_links entries (the part_groups/
+     *  part_aliases/labor_track_types precedent). */
+    private void cannedLines(Database db) throws SQLException, IOException {
+        Set<String> seen = new HashSet<>();
+        int count = 0;
+        int mapped = 0;
+        Table parts = db.getTable("tblCanedParts");
+        if (parts != null) {
+            for (Row row : parts) {
+                count++;
+                Long job = ref("canned_jobs", row.get("CanedID"));
+                if (job == null) continue;
+                if (!(row.get("LineNo") instanceof Number ln)) continue;
+                if (!(row.get("Quantity") instanceof Number q)
+                        || q.doubleValue() <= 0) continue;
+                if (!seen.add(job + "\u0000" + ln)) continue;
+                exec(c, "INSERT INTO canned_job_lines (canned_job_id,"
+                        + " line_number, line_kind, part_id, description,"
+                        + " quantity, unit_price_override)"
+                        + " VALUES (?, ?, 'part', ?, ?, ?, ?)",
+                        job, ln, ref("parts", row.get("PartID")),
+                        Objects.toString(row.get("PartDescription"), ""),
+                        q, row.get("Price"));
+                mapped++;
+            }
+        }
+        Table labor = db.getTable("tblCanedLabor");
+        if (labor != null) {
+            for (Row row : labor) {
+                count++;
+                Long job = ref("canned_jobs", row.get("CanedID"));
+                if (job == null) continue;
+                if (!(row.get("LineNo") instanceof Number ln)) continue;
+                if (!(row.get("EstTime") instanceof Number q)
+                        || q.doubleValue() <= 0) continue;
+                if (!seen.add(job + "\u0000" + ln)) continue;
+                exec(c, "INSERT INTO canned_job_lines (canned_job_id,"
+                        + " line_number, line_kind, labor_code_id,"
+                        + " description, quantity, unit_price_override)"
+                        + " VALUES (?, ?, 'labor', ?, ?, ?, ?)",
+                        job, ln,
+                        ref("labor_codes", row.get("LaborTypeID")),
+                        Objects.toString(row.get("Description"), ""),
+                        q, row.get("LaborRate"));
+                mapped++;
+            }
+        }
+        System.out.printf("tblCanedParts/tblCanedLabor: %d mapped,"
+                + " %d retained only in source%n", mapped, count - mapped);
+    }
+
+    /** A legacy year cell (tblCanedHeader EarlyYear/LateYear): a
+     *  Number in 1..9999 maps to the SMALLINT year column; 0/negative/null
+     *  stays unset — legacy's zero is its "no year" marker (the
+     *  laborPrices zero-tier rule). */
+    private static Integer yearOrNull(Object v) {
+        if (v instanceof Number n) {
+            int y = n.intValue();
+            if (y >= 1 && y <= 9999) return y;
+        }
+        return null;
     }
 
     /** tblLaborTypes LaborRateA–D -> labor_prices tiers A–D against
