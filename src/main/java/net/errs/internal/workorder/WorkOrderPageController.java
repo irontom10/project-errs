@@ -223,9 +223,20 @@ public class WorkOrderPageController implements NavMenuContributor {
         // value still wins: the WO detail's Edit dialog and API
         // callers keep Boolean.parseBoolean semantics.
         String exemptIn = form.get("taxExempt");
-        boolean taxExempt = exemptIn != null
-                ? Boolean.parseBoolean(exemptIn)
-                : customers.get(customerId).taxExempt();
+        boolean taxExempt = false;
+        if (exemptIn != null) {
+            taxExempt = Boolean.parseBoolean(exemptIn);
+        } else {
+            try {
+                taxExempt = customers.get(customerId).taxExempt();
+            } catch (ErrsException.NotFound missing) {
+                // FIXES-WONEW handoff: a nonexistent customerId must
+                // keep the engine's canonical 400 Validation contract —
+                // the inheritance lookup defers to requireRef instead
+                // of pre-empting it with a 404 NotFound.
+                taxExempt = false;
+            }
+        }
         long id = engines.engine().workOrders().createWo(
                 number,
                 customerId,
