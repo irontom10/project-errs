@@ -157,6 +157,29 @@ CREATE TABLE employees (
   phone VARCHAR(40),
   hire_date DATE,
   termination_date DATE,
+  -- 0024: legacy frmEmployees parity columns (fx-employee-parity);
+  -- baked here so the H2 baseline converges with the MySQL ALTERs
+  -- (the effect probe records 0024 without re-running). pay_type_id
+  -- carries no FK in the baseline: pay_types is created by migration
+  -- 0022 after this script, so the constraint lives on the ALTER side.
+  middle_name VARCHAR(20),
+  supervisor VARCHAR(100),
+  address_line1 VARCHAR(80),
+  address_line2 VARCHAR(80),
+  city VARCHAR(50),
+  state VARCHAR(10),
+  zip VARCHAR(20),
+  home_phone VARCHAR(40),
+  pay_type_id BIGINT,
+  pay DECIMAL(19,4),
+  ssn VARCHAR(18),
+  birth_date DATE,
+  last_review DATE,
+  next_review DATE,
+  emerg_notify VARCHAR(200),
+  current_status VARCHAR(16),
+  comments TEXT,
+  sex_male BOOLEAN,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   CONSTRAINT ck_employee_dates CHECK (termination_date IS NULL OR hire_date IS NULL OR termination_date >= hire_date),
   UNIQUE KEY uq_employee_code (employee_code)

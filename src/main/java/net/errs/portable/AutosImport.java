@@ -106,6 +106,11 @@ final class AutosImport {
         // legacy RetailPrice A–D data: seed the shop's price levels
         // first so part_prices rows have somewhere to land.
         seedPriceLevels();
+        // 0024: the pay-type master lands BEFORE the TABLES loop —
+        // the employees case resolves pay_type_id through this
+        // mapping (the legacy frmEmployees Pay Type combo reads
+        // tblPRPayType.PayDesc, ~sq_cfrmEmployees~sq_ccboPayTypeID).
+        payTypes(db);
         for (Mapping m : TABLES) {
             lines.clear();
             var map = new HashMap<String,Long>();
@@ -150,6 +155,7 @@ final class AutosImport {
         new AutosAccountingImport(c, db, ids, shopId).run();
         Set<String> dedicated = Set.of("tblPartGroup", "tblPartsAlt",
                 "tblLaborTrackTypes", "tblCanedParts", "tblCanedLabor",
+                "tblPRPayType",
                 "tblQEstimate", "tblQEstimateCustomers", "tblQEParts",
                 "tblQELabor",
                 "tblGLChartofAccounts", "tblGLTransactions",
@@ -210,6 +216,43 @@ final class AutosImport {
                 f.put("first_name",Objects.toString(r.get("Firstname"),""));
                 f.put("last_name",Objects.toString(r.get("Lastname"),""));
                 f.put("active",yes(r,"Active"));
+                // 0024: the frmEmployees detail-form parity fields
+                // (employee-detail-form-legacy.png; corpus control
+                // names txtMiddlename/txtSupervisor/txtAddr1/
+                // txtAddr2/txtCity/txtState/txtZip/txtHomePhone/
+                // txtSSN/txtBirthDate/... and the tblEmployees
+                // jackcess census). phone stays the editable Office
+                // Phone column; Officephone/fax and /data, SearchKey,
+                // EEOClass and country are documented source gaps
+                // (0024 header). ck_employee_dates keeps an inverted
+                // hire/term pair in source instead of tripping the
+                // constraint mid-transaction (the canned year rule).
+                java.sql.Date hire = dateOrNull(r.get("HireDate"));
+                java.sql.Date term = dateOrNull(r.get("TerminationDate"));
+                if (hire != null && term != null && term.before(hire))
+                    return false;
+                f.put("middle_name",r.get("Middlename"));
+                f.put("supervisor",r.get("Supervisor"));
+                f.put("address_line1",r.get("Addr1"));
+                f.put("address_line2",r.get("Addr2"));
+                f.put("city",r.get("City"));
+                f.put("state",r.get("State"));
+                f.put("zip",r.get("Zip"));
+                f.put("home_phone",r.get("HomePhone"));
+                f.put("ssn",r.get("SSNNo"));
+                f.put("birth_date",dateOrNull(r.get("BirthDate")));
+                f.put("hire_date",hire);
+                f.put("termination_date",term);
+                f.put("last_review",dateOrNull(r.get("LastReview")));
+                f.put("next_review",dateOrNull(r.get("NextReview")));
+                f.put("emerg_notify",r.get("EmergNotify"));
+                f.put("current_status",r.get("CurrentStatus"));
+                f.put("comments",r.get("Comments"));
+                f.put("sex_male",r.get("SexMale"));
+                if (r.get("Pay") != null) f.put("pay",r.get("Pay"));
+                // The Pay Type combo (tblPRPayType -> pay_types,
+                // landed above the loop); an unmapped id stays NULL.
+                f.put("pay_type_id",ref("pay_types",r.get("PayTypeID")));
             }
             case "vendors" -> f.put("name",Objects.toString(r.get("CompanyName"),key));
             case "labor_codes" -> {
@@ -404,6 +447,73 @@ final class AutosImport {
                             + " (shop_id, code, description) VALUES (?, ?, ?)",
                             shopId, code, "Price " + code));
         }
+    }
+
+    /** Legacy SHORT_DATE_TIME -> java.sql.Date: the DATE columns
+      *  carry calendar days and the time part is noise; null stays
+      *  null (never read as zero). Jackcess hands back LocalDateTime
+      *  for SHORT_DATE_TIME columns. */
+    private static java.sql.Date dateOrNull(Object v) {
+        if (v instanceof java.time.LocalDateTime dt)
+            return java.sql.Date.valueOf(dt.toLocalDate());
+        if (v instanceof java.sql.Date d) return d;
+        if (v instanceof java.util.Date d)
+            return new java.sql.Date(d.getTime());
+        return null;
+    }
+
+    /** tblPRPayType -> pay_types: the legacy payroll pay-type master
+      *  (frmPRPayType maintenance and the frmEmployees Pay Type combo
+      *  source, ~sq_cfrmEmployees~sq_ccboPayTypeID:
+      *  tblPRPayType.PayDesc ORDER BY PayDesc; snap20: 11 rows).
+      *  pay_types (migration 0022) mirrors the table 1:1 but was
+      *  never imported — the Pay Type dropdown had no source and
+      *  employees.pay_type_id (0024) had nothing to resolve against.
+      *  Rows land through insertReturnKey + the ids map; a repeated
+      *  PayDesc stays in source (uq_pay_type_desc, the partAlts
+      *  seen-set rule), a blank or >20-char PayDesc stays in source
+      *  (pay_desc VARCHAR(20) NOT NULL), and an over-wide ShortName
+      *  drops just the field (short_name VARCHAR(8); snap20 carries
+      *  none over 8). OTPayTypeID/DefaultExpAcct are legacy id
+      *  spaces ERRS cannot reuse (0024 header) — source gaps. No
+      *  external_record_links entry (the part_groups /
+      *  labor_track_types precedent: BankingService owns pay_types
+      *  maintenance and its own ids). */
+    private void payTypes(Database db) throws SQLException, IOException {
+        // The ids map exists even without the source table: the
+        // employees case resolves pay_type_id through it on every MDB.
+        Map<String, Long> map = new HashMap<>();
+        ids.put("pay_types", map);
+        Table t = db.getTable("tblPRPayType");
+        if (t == null) return;
+        int count = 0;
+        int mapped = 0;
+        Set<String> seen = new HashSet<>();
+        for (Row row : t) {
+            count++;
+            String desc = Objects.toString(row.get("PayDesc"), "").trim();
+            if (desc.isEmpty() || desc.length() > 20
+                    || !seen.add(desc)) continue;
+            String shortName = Objects.toString(row.get("ShortName"), "")
+                    .trim();
+            long id = insertReturnKey(c, "INSERT INTO pay_types (shop_id,"
+                    + " pay_desc, short_name, frequency, hours_per_unit,"
+                    + " sys_pay_type, w2_box_code, ot_enabled,"
+                    + " ot_quantity, ot_rate) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    shopId, desc,
+                    shortName.isEmpty() || shortName.length() > 8
+                            ? null : shortName,
+                    row.get("Frequency"), row.get("HoursPerUnit"),
+                    row.get("SysPayType"), row.get("W2BoxCode"),
+                    yes(row, "OTEnabled"), row.get("OTQuantity"),
+                    row.get("OTRate"));
+            String key = Objects.toString(row.get("PayTypeID"), "");
+            if (map.put(key, id) != null)
+                throw new IOException("Duplicate key in " + t.getName());
+            mapped++;
+        }
+        System.out.printf("tblPRPayType: %d mapped, %d retained only in source%n",
+                mapped, count - mapped);
     }
 
     /** Vendor link, retail prices and the opening on-hand quantity
