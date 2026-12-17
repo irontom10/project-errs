@@ -716,6 +716,9 @@ pre-fix (uq_part_alias; importer fixed in 89a3f73) and the shop was
 never re-imported (mdb_source/part_aliases/external_record_links all 0);
 remaining 5 = transient full-suite collisions (green alone).
 
+
+- **Direct fix (integrator session)**: AR list opens sorted by balance highest first — `customerGridPage` gained a defaultSort overload, ListGrid.sort accepts key:dir fallbacks, the AR controller passes balance:desc (Jesse Dec 17: "when opening the ar list we should automatically sort by price highest first"). RED-GREEN via ArGridTest.arListDefaultsToHighestBalanceFirst; statements keep the name default. Commit 2123a05.
+
 ## OPEN (FX-1)
 
 - Shop 363 is empty pending the owner's Wipe & Import re-run (the
