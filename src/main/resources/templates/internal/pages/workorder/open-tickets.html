@@ -32,7 +32,6 @@
     <form method="get" th:action="${tab == 'estimates'} ? @{/estimates} : (${tab == 'counter'} ? @{/workorders/tickets(tab='counter')} : (${showTabs == false} ? @{/workorders} : @{/workorders/tickets}))" id="tickets-search" data-live-list="true">
       <input th:if="${tab == 'counter'}" type="hidden" name="tab" value="counter"/>
       <div th:replace="~{internal/fragments/a2k/list-grid :: controls('tickets-search',${pagination},${sort},${tab == 'estimates' ? '/estimates' : tab == 'counter' ? '/workorders/tickets?tab=counter' : (showTabs == false ? '/workorders' : '/workorders/tickets')})}"></div>
-      <div class="errs-list-controls"><label>General search <input class="a2k-input" type="search" name="q" th:value="${q}"/></label></div>
     </form>
     <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region" aria-label="Open tickets">
       <table id="errs-list" class="a2k-grid errs-list-grid">
