@@ -167,10 +167,21 @@ public class PartGroupService {
         if (id.isEmpty()) {
             throw new ErrsException.Validation("group id required");
         }
-        if (id.length() > 50) {
-            throw new ErrsException.Validation(
-                    "group id must be 50 characters or fewer");
+        // FX-sweep-parts F4: widths are identical in errs_db_2 and
+        // portable-v1.sql (group_id/description VARCHAR(50)); the
+        // numeric bands/prices carry DECIMAL(9,4)/(19,4) column widths.
+        cap(id, 50, "group id");
+        String desc = trim(description);
+        cap(desc, 50, "group description");
+        String[] kind = {"min", "max", "percent"};
+        for (int i = 0; i < 5; i++) {
+            capWidth(bands[i * 3], RANGE_MAX, kind[0] + (i + 1));
+            capWidth(bands[i * 3 + 1], RANGE_MAX, kind[1] + (i + 1));
+            capWidth(bands[i * 3 + 2], PCT_MAX, kind[2] + (i + 1));
         }
+        capWidth(bPrice, PCT_MAX, "b price");
+        capWidth(cPrice, PCT_MAX, "c price");
+        capWidth(dPrice, PCT_MAX, "d price");
         db.inTx(conn -> {
             EngineDb.exec(conn,
                 "INSERT INTO part_groups (group_id, shop_id, description,"
@@ -191,7 +202,7 @@ public class PartGroupService {
                 + " min5=VALUES(min5), max5=VALUES(max5),"
                 + " percent5=VALUES(percent5), b_price=VALUES(b_price),"
                 + " c_price=VALUES(c_price), d_price=VALUES(d_price)",
-                id, shopId, trim(description), updateFlag, useMarkup,
+                id, shopId, desc, updateFlag, useMarkup,
                 bands[0], bands[1], bands[2], bands[3], bands[4],
                 bands[5], bands[6], bands[7], bands[8], bands[9],
                 bands[10], bands[11], bands[12], bands[13], bands[14],
@@ -225,5 +236,30 @@ public class PartGroupService {
 
     private static String trim(String s) {
         return s == null ? "" : s.trim();
+    }
+
+    /** FX-sweep-parts F4: exactly-at-width is accepted; over-width is a
+     *  Validation (MariaDB strict mode would raise 1406 -> Invariant). */
+    private static String cap(String s, int max, String field) {
+        if (s != null && s.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+        return s;
+    }
+
+    /** FX-sweep-parts F4 numeric column widths: min/max bands are
+     *  DECIMAL(19,4), percent bands and ABCD prices DECIMAL(9,4); the
+     *  comparison is on the absolute value (both signs overflow the
+     *  signed columns). Exactly-at-max stays accepted. */
+    private static final BigDecimal PCT_MAX = new BigDecimal("99999.9999");
+    private static final BigDecimal RANGE_MAX =
+            new BigDecimal("999999999999999.9999");
+
+    private static void capWidth(BigDecimal v, BigDecimal max, String field) {
+        if (v != null && v.abs().compareTo(max) > 0) {
+            throw new ErrsException.Validation(
+                    field + " too large (max " + max.toPlainString() + ")");
+        }
     }
 }
