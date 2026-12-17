@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Connection;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -306,5 +308,122 @@ class VehicleWritePathTest {
                 .andExpect(status().isNotFound());
         mvc.perform(get("/vehicles"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void pageEndpointsWireTransferAndEndThroughHttp() throws Exception {
+        // fx-probe-vehicles: the form-encoded page wiring for the
+        // transfer/end surfaces (the service-level twins above prove
+        // the edge classes; these prove the controller paths).
+        long owner = fixtureCustomer("wire-owner");
+        long newOwner = fixtureCustomer("wire-new");
+        long asset = fixtureAsset("QA8PV-WIRE", "QA8PV-WIREVIN");
+        try {
+            long operatorLink = vehicles.addLink(asset, newOwner,
+                    "operator", "2026-02-01", null);
+            mvc.perform(post("/vehicles/" + asset + "/links/" + operatorLink
+                            + "/end").param("until", "2026-06-01"))
+                    .andExpect(status().isFound());
+            assertEquals("2026-06-01",
+                    vehicles.links(asset).get(0).get("until"));
+            // foreign link through this asset's URL -> 404
+            mvc.perform(post("/vehicles/" + asset + "/links/999999999/end")
+                            .param("until", "2026-07-01"))
+                    .andExpect(status().isNotFound());
+            // legacy frmVehicleTransfer parity through the page route
+            mvc.perform(post("/vehicles/" + asset + "/transfer")
+                            .param("customerId", String.valueOf(owner))
+                            .param("from", "2026-09-01"))
+                    .andExpect(status().isFound());
+            var links = vehicles.links(asset);
+            assertEquals(2, links.size());
+            int open = 0;
+            for (var l : links) {
+                if (l.get("until") == null) {
+                    open++;
+                    assertEquals("QA8PV wire-owner", l.get("who"));
+                }
+            }
+            assertEquals(1, open, "the transfer opens exactly one owner link");
+            // rejected transfer leaves the open link untouched
+            mvc.perform(post("/vehicles/" + asset + "/transfer")
+                            .param("customerId", "999999999")
+                            .param("from", "2026-10-01"))
+                    .andExpect(status().isBadRequest());
+            open = 0;
+            for (var l : vehicles.links(asset)) {
+                if (l.get("until") == null) {
+                    open++;
+                }
+            }
+            assertEquals(1, open, "a rejected transfer ends nothing");
+        } finally {
+            cleanup(List.of(asset), List.of(owner, newOwner));
+        }
+    }
+
+    @Test
+    void apiSurfaceRoundTripsJson() throws Exception {
+        // fx-probe-vehicles: the /api/v1/vehicles JSON family (CONVENTIONS
+        // §4) — create/get/history/link/end/update plus the edge classes;
+        // form-encoded reads as 415 (harness artifact, documented).
+        long customer = fixtureCustomer("api");
+        String unit = "QA8PV-API";
+        String created = mvc.perform(post("/api/v1/vehicles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"unitNumber\":\"" + unit
+                                + "\",\"vin\":\"QA8PV-APIVIN\"}"))
+                .andExpect(status().isCreated()).andReturn()
+                .getResponse().getContentAsString();
+        long asset = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(created).get("vehicleId").asLong();
+        try {
+            assertTrue(asset > 0);
+            String one = mvc.perform(get("/api/v1/vehicles/" + asset))
+                    .andExpect(status().isOk()).andReturn()
+                    .getResponse().getContentAsString();
+            assertTrue(one.contains("\"id\":" + asset));
+            mvc.perform(get("/api/v1/vehicles/" + asset + "/history"))
+                    .andExpect(status().isOk());
+            String linked = mvc.perform(post("/api/v1/vehicles/" + asset
+                            + "/links").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"customerId\":" + customer
+                            + ",\"kind\":\"owner\",\"from\":\"2026-01-01\"}"))
+                    .andExpect(status().isCreated()).andReturn()
+                    .getResponse().getContentAsString();
+            long linkId = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readTree(linked).get("linkId").asLong();
+            mvc.perform(post("/api/v1/vehicles/" + asset + "/links/" + linkId
+                            + "/end").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"until\":\"2026-12-31\"}"))
+                    .andExpect(status().isOk());
+            assertEquals("2026-12-31",
+                    vehicles.links(asset).get(0).get("until"));
+            mvc.perform(put("/api/v1/vehicles/" + asset)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"unitNumber\":\"" + unit
+                                    + "\",\"year\":\"2003\"}"))
+                    .andExpect(status().isOk());
+            assertEquals("2003", vehicles.get(asset).year());
+            // edge classes
+            mvc.perform(post("/api/v1/vehicles")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"make\":\"NoIdentifiers\"}"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(put("/api/v1/vehicles/" + asset)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"year\":\"abc\"}"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(get("/api/v1/vehicles/999999999"))
+                    .andExpect(status().isNotFound());
+            // content-type artifact: the API family takes JSON only
+            mvc.perform(post("/api/v1/vehicles/" + asset + "/links/" + linkId
+                            + "/end")
+                            .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                            .content("until=2027-01-01"))
+                    .andExpect(status().isUnsupportedMediaType());
+        } finally {
+            cleanup(List.of(asset), List.of(customer));
+        }
     }
 }
