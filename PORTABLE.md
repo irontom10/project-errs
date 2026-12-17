@@ -36,7 +36,7 @@ Use a new destination directory and a new output filename. Leave the shop name b
 | tblWorkorders, tblWOLabor, tblWOParts | Supported numeric orders, stored header totals and selected line fields |
 | Remaining tables and fields | Original MDB retained for export only |
 
-The historical view can omit orphan rows, nonnumeric keys, unsupported statuses and incomplete lines. Imported order headers retain source amounts separately from ERRS calculations. Historical orders allow complaint and recommendation edits. Other engine changes to these orders are blocked. No imported AR, AP, GL, stock balances, payment reconciliation or invoice reconstruction. Other reports can be incomplete.
+The historical view can omit orphan rows, nonnumeric keys, unsupported statuses and incomplete lines. Imported order headers retain source amounts separately from ERRS calculations. Historical orders allow complaint and recommendation edits. Other engine changes to these orders are blocked. Other reports can be incomplete.
 
 Export needs the snapshot saved by import. It updates selected text fields on existing linked records using the mapping in AutosImport.java. Examples include customer names, vehicle VIN, vendor phone, employee phone, part notes and work-order complaint. New or deleted records, accounting changes, shop renames and unsupported business edits stop export with a list of affected tables. Login and permission changes stay local. Keep the ERRS database as the complete backup. Export checks the embedded source hash, writes a temporary file, reopens it and verifies mapped fields. Check output in an isolated copy of Autos2000 before relying on it. Native Autos2000 acceptance and full historical reconciliation are pending.
 
