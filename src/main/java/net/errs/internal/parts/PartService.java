@@ -480,6 +480,9 @@ public class PartService {
                 throw new ErrsException.Duplicate(
                         "part number already exists: " + req.partNumber());
             }
+            if (req.categoryId() != null) {
+                requireCategory(conn, req.categoryId());
+            }
             long id;
             try {
                 id = EngineDb.insertReturnKey(conn,
@@ -502,6 +505,9 @@ public class PartService {
         validate(req);
         db.inTx(conn -> {
             requirePart(conn, partId);
+            if (req.categoryId() != null) {
+                requireCategory(conn, req.categoryId());
+            }
             try {
                 EngineDb.exec(conn,
                         "UPDATE parts SET part_number = ?, description = ?,"
@@ -528,6 +534,11 @@ public class PartService {
         if (req.description() == null || req.description().isBlank()) {
             throw new ErrsException.Validation("description required");
         }
+        // QA F4 width contract: parts.part_number VARCHAR(100),
+        // description VARCHAR(500); over-width is a Validation, not a
+        // database Invariant.
+        cap(req.partNumber().trim(), 100, "part number");
+        cap(req.description().trim(), 500, "part description");
         if (req.minimumQuantity() != null
                 && req.minimumQuantity().signum() < 0) {
             throw new ErrsException.Validation(
@@ -1046,6 +1057,20 @@ public class PartService {
                 rs -> rs.getLong(1), partId);
         if (n == null || n == 0) {
             throw new ErrsException.Validation("unknown part id " + partId);
+        }
+    }
+
+    /** FK edge check (FIXES-FK): parts.category_id -> part_categories
+     *  is validated before insert so a dangling ref is a 400, never a
+     *  fk_parts_category Invariant 500. */
+    private static void requireCategory(Connection conn, long categoryId)
+            throws SQLException {
+        Long n = EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM part_categories WHERE category_id = ?",
+                rs -> rs.getLong(1), categoryId);
+        if (n == null || n == 0) {
+            throw new ErrsException.Validation(
+                    "unknown category id " + categoryId);
         }
     }
 

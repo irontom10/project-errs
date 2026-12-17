@@ -704,8 +704,17 @@ public class PurchasingService {
             partId = resolvePart(partNumber);
         }
         String description = blank(f.get("description"));
-        if (partId != null && description == null) {
-            description = partDescription(partId);
+        if (partId != null) {
+            // FIXES-FK: a raw partId must exist before insert —
+            // fk_po_line_part is a 400 at the edge, never a 500.
+            String catalog = partDescription(partId);
+            if (catalog == null) {
+                throw new ErrsException.Validation(
+                        "unknown part id " + partId);
+            }
+            if (description == null) {
+                description = catalog;
+            }
         }
         if (description == null) {
             throw new ErrsException.Validation(

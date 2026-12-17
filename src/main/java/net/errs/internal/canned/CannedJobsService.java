@@ -318,6 +318,16 @@ public class CannedJobsService {
                 throw new ErrsException.NotFound(
                         "canned job not found: " + cannedJobId);
             }
+            Long partId = Boundary.idOrNull(form.get("partId"), "partId");
+            Long laborCodeId = Boundary.idOrNull(form.get("laborCodeId"),
+                    "laborCodeId");
+            if (partId != null) {
+                requireRef(conn, "parts", "part_id", partId, "part");
+            }
+            if (laborCodeId != null) {
+                requireRef(conn, "labor_codes", "labor_code_id",
+                        laborCodeId, "labor code");
+            }
             Integer max = EngineDb.querySingle(conn,
                     "SELECT MAX(line_number) FROM canned_job_lines"
                     + " WHERE canned_job_id = ?",
@@ -328,10 +338,7 @@ public class CannedJobsService {
                     + " description, quantity, unit_price_override)"
                     + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     cannedJobId, (max == null ? 0 : max) + 1,
-                    kind,
-                    Boundary.idOrNull(form.get("partId"), "partId"),
-                    Boundary.idOrNull(form.get("laborCodeId"),
-                            "laborCodeId"),
+                    kind, partId, laborCodeId,
                     form.get("description"),
                     quantity,
                     Boundary.moneyOrNull(form.get("priceOverride"),
@@ -420,6 +427,21 @@ public class CannedJobsService {
                                     : (java.math.BigDecimal)
                                             line.get("priceOverride"),
                             false));
+        }
+    }
+
+    /** FK edge check (FIXES-FK): canned_job_lines.part_id /
+     *  .labor_code_id are validated before insert so a dangling ref
+     *  is a 400 Validation, never a fk_canned_lines_* Invariant 500. */
+    private static void requireRef(Connection conn, String table,
+                                   String column, long id, String what)
+            throws SQLException {
+        Long n = EngineDb.querySingle(conn,
+                "SELECT COUNT(*) FROM " + table + " WHERE " + column
+                + " = ?", rs -> rs.getLong(1), id);
+        if (n == null || n == 0) {
+            throw new ErrsException.Validation(
+                    "unknown " + what + " id " + id);
         }
     }
 
