@@ -191,15 +191,29 @@ public class WorkOrderPageController implements NavMenuContributor {
                 "odometerIn");
         // legacy Check Mileage prompt (vm/shots/mileprompt.png): an
         // entered odometer below the asset's previous reading asks
-        // for confirmation before the WO is created.
+        // for confirmation before the WO is created. Legacy carries
+        // ONE VehicleMilage column per WO written at creation; ERRS
+        // splits it into odometer_in (creation) and odometer_out
+        // (completion), so the previous reading must consider BOTH
+        // (an open past WO has a reading only in odometer_in — dev
+        // data: 14 shop-363 WOs). Zero readings count ("including
+        // 0"); soft-deleted (void) WOs do not — legacy hard-deletes
+        // those. Shop+asset scoping per MileagePromptShopScopingTest.
         if (assetId != null && odometerIn != null
                 && !"true".equals(form.get("confirmMileage"))) {
             Long prev = engines.engine().readTx(conn -> EngineDb.querySingle(
-                    conn, "SELECT MAX(odometer_out) FROM work_orders"
+                    conn, "SELECT MAX(readings) FROM ("
+                    + " SELECT odometer_in AS readings FROM work_orders"
                     + " WHERE asset_id = ? AND shop_id = ?"
-                    + " AND odometer_out IS NOT NULL",
+                    + " AND odometer_in IS NOT NULL AND deleted_at IS NULL"
+                    + " UNION ALL"
+                    + " SELECT odometer_out FROM work_orders"
+                    + " WHERE asset_id = ? AND shop_id = ?"
+                    + " AND odometer_out IS NOT NULL AND deleted_at IS NULL"
+                    + ") mileage",
                     rs -> rs.getObject(1) == null
                             ? null : rs.getLong(1),
+                    assetId, engines.engine().config().shopId(),
                     assetId, engines.engine().config().shopId()));
             if (prev != null && odometerIn < prev) {
                 model.addAttribute("form", form);
