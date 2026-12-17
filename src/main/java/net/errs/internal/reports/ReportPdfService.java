@@ -19,9 +19,10 @@ import org.springframework.stereotype.Service;
  * letter-size PDF with title, parameter line, header row, data rows and a
  * totals row. Uses the already-present PDFBox dependency (no new deps).
  *
- * <p>Layout: portrait for narrow reports, landscape when there are more
- * than 6 columns. Header row repeats on every page. Money columns are
- * right-aligned; text columns left-aligned.</p>
+ * <p>Layout: portrait for narrow reports (up to 8 columns, the legacy
+ * directory width), landscape when there are more than 8. Header row
+ * repeats on every page. Money columns are right-aligned; text columns
+ * left-aligned.</p>
  */
 @Service
 public class ReportPdfService {
@@ -69,7 +70,9 @@ public class ReportPdfService {
                          ReportService.ReportResult result,
                          List<ReportService.Column> columns, int copies) {
         try (PDDocument doc = new PDDocument()) {
-            boolean landscape = columns.size() > 6;
+            // Legacy directories (e.g. rptCustomersSub, 8 narrow
+            // columns) print portrait; wider lists go landscape.
+            boolean landscape = columns.size() > 8;
             PDRectangle page = landscape
                     ? new PDRectangle(PDRectangle.LETTER.getHeight(),
                             PDRectangle.LETTER.getWidth())

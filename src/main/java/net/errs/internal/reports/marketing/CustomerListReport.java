@@ -43,7 +43,7 @@ public class CustomerListReport implements ReportFamily {
 
     @Override
     public String reportName() {
-        return "Customer List";
+        return "Complete Customer List";
     }
 
     @Override
@@ -53,16 +53,18 @@ public class CustomerListReport implements ReportFamily {
 
     @Override
     public List<ReportService.Column> columns() {
+        // kb/16 rep_cust_completelist: the legacy print column set is
+        // the contract for view, print, JSON and CSV alike.
         return List.of(
                 ReportService.Column.text("companyName", "Company"),
-                ReportService.Column.text("firstName", "First"),
-                ReportService.Column.text("lastName", "Last"),
-                ReportService.Column.text("phone", "Phone"),
-                ReportService.Column.text("email", "Email"),
-                ReportService.Column.text("city", "City"),
+                ReportService.Column.text("name", "Name"),
+                ReportService.Column.text("sponsor", "Sponsor"),
                 ReportService.Column.text("address", "Address"),
-                ReportService.Column.text("region", "State"),
-                ReportService.Column.text("postal", "ZIP")
+                ReportService.Column.text("cityStateZip",
+                        "City,State,Zip Code"),
+                ReportService.Column.text("home", "Home"),
+                ReportService.Column.text("office", "Office"),
+                ReportService.Column.date("since", "Since")
         );
     }
 
@@ -71,19 +73,52 @@ public class CustomerListReport implements ReportFamily {
             ReportService.ReportParams params) {
 
         List<Object> args = new ArrayList<>();
+        // Legacy column mapping (kb/16):
+        //   Name    = primary contact name, falling back to the
+        //             composed customer name (legacy repeats the
+        //             company when no contact exists);
+        //   Sponsor = customers.customer_source, the migrated
+        //             SourceOfCustomer name; unmigrated numeric
+        //             SourceIDs ("0"/"2") read as unset, matching
+        //             rptCustSource semantics;
+        //   Home    = primary contact phone;
+        //   Office  = first non-primary contact phone (no other
+        //             office-phone field exists in the schema);
+        //   Since   = customers.customer_since.
         String baseQuery = """
                 SELECT COALESCE(c.company_name, '') AS companyName,
-                       COALESCE(c.first_name, '') AS firstName,
-                       COALESCE(c.last_name, '') AS lastName,
-                       COALESCE(cc.phone, '') AS phone,
-                       COALESCE(cc.email, '') AS email,
-                       COALESCE(ca.city, '') AS city,
-                       TRIM(CONCAT_WS(' ', ca.address_line1, ca.address_line2)) AS address,
-                       COALESCE(ca.region, '') AS region,
-                       COALESCE(ca.postal_code, '') AS postal
+                       COALESCE(NULLIF(TRIM(cc.name), ''),
+                           TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',
+                               COALESCE(c.first_name, ''), ' ',
+                               COALESCE(c.last_name, '')))) AS name,
+                       CASE WHEN c.customer_source REGEXP '^[0-9]+$'
+                            THEN ''
+                            ELSE COALESCE(c.customer_source, '')
+                       END AS sponsor,
+                       TRIM(CONCAT_WS(' ', ca.address_line1,
+                                      ca.address_line2)) AS address,
+                       TRIM(CONCAT_WS(', ',
+                               NULLIF(ca.city, ''),
+                               NULLIF(ca.region, ''),
+                               NULLIF(ca.postal_code, '')))
+                           AS cityStateZip,
+                       COALESCE(cc.phone, '') AS home,
+                       COALESCE(co.phone, '') AS office,
+                       c.customer_since AS since
                 FROM customers c
                 """
                 + MktSql.primaryContactAddressJoins() + """
+                LEFT JOIN customer_contacts co ON co.contact_id = (
+                    SELECT p.contact_id FROM customer_contacts p
+                     WHERE p.customer_id = c.customer_id
+                       AND p.contact_id <> COALESCE(
+                           (SELECT q.contact_id FROM customer_contacts q
+                             WHERE q.customer_id = c.customer_id
+                             ORDER BY q.is_primary DESC,
+                                      q.contact_id ASC
+                             LIMIT 1), -1)
+                     ORDER BY p.is_primary DESC, p.contact_id ASC
+                     LIMIT 1)
 
                 WHERE c.deleted_at IS NULL"""
                 + MktSql.customerFilter("c", params.filters().get("q"),

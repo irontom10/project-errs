@@ -2,6 +2,7 @@ package net.errs.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -413,19 +414,25 @@ class EngineReportsArMktFixTest {
         // service-address-only (city fallback).
         Map<String, Object> envRow = rowBy(r, "companyName",
                 "TEST ARME-ENV " + suffix, "env row");
-        assertEquals("ARME-E-ENV-" + suffix, envRow.get("phone"),
+        assertEquals("Env Contact", envRow.get("name"),
+                "legacy Name column = contact name");
+        assertEquals("ARME-E-ENV-" + suffix, envRow.get("home"),
                 "env contact phone");
-        assertEquals("env@contact.invalid", envRow.get("email"),
-                "env contact email");
-        assertEquals("SERVICEVILLE", envRow.get("city"),
+        assertEquals("", envRow.get("office"),
+                "no second contact: Office stays empty");
+        assertTrue(String.valueOf(envRow.get("cityStateZip"))
+                .contains("SERVICEVILLE"),
                 "env service-address city");
         // list2: the PRIMARY contact beats the older secondary; the
         // billing address beats the older service address.
         Map<String, Object> list2 = rowBy(r, "companyName",
                 "TEST ARME-L " + suffix, "list2 row");
-        assertEquals("ARME-L-PRIMARY-" + suffix, list2.get("phone"),
+        assertEquals("ARME-L-PRIMARY-" + suffix, list2.get("home"),
                 "primary contact wins");
-        assertEquals("BILLINGVILLE", list2.get("city"),
+        assertEquals("ARME-L-SECONDARY-" + suffix, list2.get("office"),
+                "second contact feeds the Office column");
+        assertTrue(String.valueOf(list2.get("cityStateZip"))
+                .contains("BILLINGVILLE"),
                 "billing address wins");
     }
 

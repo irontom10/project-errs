@@ -11,8 +11,8 @@
 <input th:if="${params.from != null}" type="hidden" name="from" th:value="${params.from}"/><input th:if="${params.to != null}" type="hidden" name="to" th:value="${params.to}"/>
 <th:block th:each="f : ${params.filters}"><input th:if="${f.key != 'from' and f.key != 'to' and f.key != 'page' and f.key != 'size' and f.key != 'copies'}" type="hidden" th:name="${f.key}" th:value="${f.value}"/></th:block><label>Copies <input name="copies" type="number" min="1" max="5" th:value="${copies}"/></label><button type="submit">Apply</button></form>
 <button type="button" onclick="window.print()" th:disabled="${result.totalCount > #lists.size(result.rows)}">Print / Save PDF</button><button type="button" onclick="history.back()">Back</button></nav>
-<main th:each="copy : ${#numbers.sequence(1,copies)}" class="paper copy" th:classappend="${#lists.size(columns) > 6} ? 'wide' : ''">
-<div class="report-heading"><h1 th:text="${reportId == 'customer-list' ? 'Complete Customer List' : reportName}"></h1><b>Total: <span th:text="${result.totalCount}"></span></b></div>
+<main th:each="copy : ${#numbers.sequence(1,copies)}" class="paper copy" th:classappend="${#lists.size(columns) > 8} ? 'wide' : ''">
+<div class="report-heading"><h1 th:text="${reportName}"></h1><b>Total: <span th:text="${result.totalCount}"></span></b></div>
 <th:block th:if="${reportId == 'vehicle-history' and result.metadata['vehicleHeader'] != null}"><div th:each="sec : ${result.metadata['vehicleHeader']}"><div class="doc-band" th:text="${sec['title']}"></div><div class="doc-info"><div class="doc-box" th:each="e : ${sec['fields']}"><b th:text="${e.key}"></b><span th:text="${e.value}"></span></div></div></div></th:block>
 <p th:unless="${#maps.isEmpty(params.filters)}" class="doc-note">Criteria: <span th:each="f, iter : ${params.filters}"><span th:text="${f.key + ': ' + f.value}"></span><span th:unless="${iter.last}"> · </span></span></p>
 <p th:if="${params.from != null or params.to != null}">From: <span th:text="${params.from}"></span> &nbsp; To: <span th:text="${params.to}"></span></p>
@@ -33,9 +33,6 @@
 </div>
 </div>
 </section>
-<table class="doc-table customer-directory" th:if="${reportId == 'customer-list'}"><thead><tr><th>Company</th><th>Name</th><th>Address</th><th>City / State / ZIP</th><th>Phone</th><th>Email</th></tr></thead><tbody>
-<tr th:each="row : ${result.rows}"><td th:text="${row.companyName}"></td><td th:text="${#strings.trim(row.firstName + ' ' + row.lastName)}"></td><td th:text="${row.address}"></td><td th:text="${#strings.trim(row.city + ' ' + row.region + ' ' + row.postal)}"></td><td th:text="${row.phone}"></td><td th:text="${row.email}"></td></tr>
-<tr th:if="${#lists.isEmpty(result.rows)}"><td colspan="6">No records.</td></tr></tbody></table>
 <section th:if="${reportId == 'inventory-worksheet'}" class="worksheet">
 <p th:if="${params.from != null or params.to != null}" class="doc-warning">Period movement worksheet — the listed quantities are net movements, not current physical stock.</p>
 <p>Counted by: ________________________ &nbsp; Date: ________________</p>
@@ -45,7 +42,7 @@
 <tr th:if="${#lists.isEmpty(result.rows)}"><td colspan="7">No inventory movements matched the criteria.</td></tr>
 </tbody></table><p class="doc-sign">Verified by: <span></span></p>
 </section>
-<table class="doc-table" th:unless="${reportId == 'customer-list' or reportId == 'inventory-worksheet' or labelCols != null}"><thead><tr><th th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.label}"></th></tr></thead>
+<table class="doc-table" th:unless="${reportId == 'inventory-worksheet' or labelCols != null}"><thead><tr><th th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.label}"></th></tr></thead>
 <tbody><tr th:each="row : ${result.rows}"><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.type == 'money' and row[col.key] instanceof T(java.lang.Number) ? '$' + #numbers.formatDecimal(row[col.key], 1, 'COMMA', 2, 'POINT') : row[col.key]}"></td></tr>
 <tr th:if="${#lists.isEmpty(result.rows)}"><td th:colspan="${#lists.size(columns)}">No records.</td></tr></tbody>
 <tfoot th:unless="${#maps.isEmpty(result.totals)}"><tr><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${result.totals[col.key] == null ? '' : (col.type == 'money' and result.totals[col.key] instanceof T(java.lang.Number) ? '$' + #numbers.formatDecimal(result.totals[col.key], 1, 'COMMA', 2, 'POINT') : result.totals[col.key])}"></td></tr></tfoot></table><footer class="report-footer" th:text="${printedOn}"></footer></main>

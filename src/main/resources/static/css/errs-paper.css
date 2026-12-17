@@ -20,7 +20,7 @@ html,body { margin:0; background:#1f2937; color:#111; font:10pt Arial, sans-seri
 .doc-box b { display:block; margin-bottom:4px; }
 .doc-complaint { white-space:pre-wrap; min-height:48px; }
 .doc-table { border-collapse:collapse; width:100%; font:9pt Arial,sans-serif; margin:0 0 9px; table-layout:auto; }
-.doc-table th { text-align:left; font-weight:bold; border-top:1px solid #111; border-bottom:1px solid #111; padding:3px 5px; }
+.doc-table th { text-align:left; font-weight:bold; font-style:italic; text-decoration:underline; border-top:1px solid #111; border-bottom:1px solid #111; padding:3px 5px; }
 .doc-table td { padding:3px 5px; vertical-align:top; overflow-wrap:anywhere; }
 .doc-table tbody tr { border-bottom:1px solid #ddd; break-inside:avoid; }
 .doc-table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -32,7 +32,7 @@ html,body { margin:0; background:#1f2937; color:#111; font:10pt Arial, sans-seri
 .doc-sign { margin:26px 0 12px; break-inside:avoid; }
 .doc-sign span { display:inline-block; border-bottom:1px solid #111; width:60%; }
 .report-heading { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin:0 0 12px; }
-.report-heading h1 { font:bold italic 16pt Georgia,serif; margin:0; }
+.report-heading h1 { font:bold italic 16pt Georgia,serif; margin:0; flex:1; text-align:center; }
 .report-footer { border-top:1px solid #111; font:italic 8pt Georgia,serif; margin-top:12px; padding-top:4px; }
 .doc-warning { border:2px solid #111; font-weight:bold; padding:8px; margin:8px 0; }
 .copy + .copy { break-before:page; }
@@ -53,8 +53,6 @@ html,body { margin:0; background:#1f2937; color:#111; font:10pt Arial, sans-seri
 
 .doc-note { font-size:9pt; color:#333; margin:10px 0; }
 .doc-actions select { font:inherit; padding:4px; }
-.customer-directory { font-size:8pt; }
-.customer-directory td { padding:3px 4px; }
 
 .stock-count { table-layout:fixed; }
 .stock-count th:nth-child(1) { width:10%; }
