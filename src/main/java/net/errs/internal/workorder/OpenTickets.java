@@ -33,7 +33,8 @@ public final class OpenTickets {
                     new ListGrid.Column("completed","Date Completed","date","w.completed_at"));
             default -> List.of(n,customer,company,
                     new ListGrid.Column("received","Received","date","w.received_at"),model,
-                    new ListGrid.Column("status","Status","text","w.status"),
+                    new ListGrid.Column("status","Status","text",
+                            WoStatusLabels.sqlExpr("w.status")),
                     new ListGrid.Column("vehicle","Vehicle","text",VEHICLE));
         };
     }

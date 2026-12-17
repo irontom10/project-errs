@@ -103,6 +103,36 @@ class WoStatusDisplayTest {
     }
 
     @Test
+    void openGridStatusFilterMatchesLegacyWording() throws Exception {
+        plantWo("FI", "in_progress");
+        plantWo("FW", "waiting");
+        String html = mvc.perform(get("/workorders").param("f_status", "In Work"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(html.contains(">R8SDFI<"),
+                "the Status column filter must match the displayed wording");
+        assertFalse(html.contains(">R8SDFW<"),
+                "the Status column filter must exclude the other wording");
+    }
+
+    @Test
+    void closedGridStatusFilterMatchesLegacyWording() throws Exception {
+        plantWo("FC", "completed");
+        plantWo("FV", "invoiced");
+        // q scopes the window to the fixtures (the closed grid sorts WO #
+        // ascending, so an unscoped fixture would land on the last page).
+        String html = mvc.perform(get("/workorders/closed")
+                        .param("q", "R8S")
+                        .param("f_status", "Completed"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(html.contains(">R8SDFC<"),
+                "the Status column filter must match the displayed wording");
+        assertFalse(html.contains(">R8SDFV<"),
+                "the Status column filter must exclude the other wording");
+    }
+
+    @Test
     void openWoGridRendersLegacyStatusWording() throws Exception {
         plantWo("IP", "in_progress");
         plantWo("WH", "waiting");
