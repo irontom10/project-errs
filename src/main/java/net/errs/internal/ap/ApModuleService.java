@@ -7,9 +7,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.sql.DataSource;
 import net.errs.common.web.ListGrid;
 import net.errs.engine.EngineHolder;
@@ -696,7 +698,21 @@ public class ApModuleService {
         BigDecimal amount = input.amount();
         List<Allocation> allocations = new ArrayList<>();
         BigDecimal sum = BigDecimal.ZERO;
+        Set<Long> seenBills = new HashSet<>();
         for (AllocationInput a : inputs) {
+            // PK (vendor_payment_id, vendor_bill_id): the same bill
+            // twice in one payment is a caller error. The engine's
+            // duplicate catch matches MariaDB error 1062 only; H2
+            // reports 23505 and would surface an Invariant 500 where
+            // MariaDB answers Validation 400 (SqlErrors canon: accept
+            // both stores or the profiles diverge). Reject at entry so
+            // both profiles answer the same 400 with the engine's
+            // message.
+            if (!seenBills.add(a.vendorBillId())) {
+                throw new ErrsException.Validation(
+                        "bill " + a.vendorBillId()
+                        + " already allocated in this payment");
+            }
             BigDecimal amt = a.amount();
             if (amt == null) {
                 amt = remainingBalance(a.vendorBillId(), input.vendorId());
