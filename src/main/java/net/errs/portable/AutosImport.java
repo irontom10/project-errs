@@ -7,7 +7,9 @@ import java.sql.*;
 import java.util.*;
 import static net.errs.engine.EngineDb.*;
 
-/** Historical projections only. Never post an invoice, recompute a journal or import a login. */
+/** Historical projections plus the legacy accounting carry-over (GL
+ *  journal, AR, AP — see {@link AutosAccountingImport}). Never imports
+ *  a login. */
 final class AutosImport {
     record Mapping(String source, String key, String target, String id, Map<String,String> editable) {
         Mapping(String source, String key, String target, String id, String... columns) {
@@ -119,7 +121,14 @@ final class AutosImport {
         }
         groups(db);
         partAlts(db);
-        Set<String> dedicated = Set.of("tblPartGroup", "tblPartsAlt");
+        // The accounting carry-over (GL journal, AR, AP) runs on the
+        // same transaction and the same mapped legacy ids.
+        new AutosAccountingImport(c, db, ids, shopId).run();
+        Set<String> dedicated = Set.of("tblPartGroup", "tblPartsAlt",
+                "tblGLChartofAccounts", "tblGLTransactions",
+                "tblTypeofPayment", "tblARPaymentHeader",
+                "tblARPaymentDetail", "tblAPHeader", "tblAPDetail",
+                "tblAPPayments");
         for (String name : db.getTableNames())
             if (TABLES.stream().noneMatch(m -> m.source().equalsIgnoreCase(name))
                     && dedicated.stream().noneMatch(name::equalsIgnoreCase))
