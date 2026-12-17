@@ -97,6 +97,17 @@ public final class ArService {
             throw new ErrsException.Validation(
                     "payment reference too long (max 112 characters)");
         }
+        // QA F4 width sweep: customer_payments.payment_method is
+        // VARCHAR(30) in BOTH schemas (portable-v1.sql + errs_db_2),
+        // and every caller (Accounting API/page, WorkOrderPageController
+        // frmPayments) passes method through uncapped — over-width hit
+        // MySQL 1406 as Invariant 500. Cap at the engine edge with the
+        // house message (mirrors AP's module-level 30 cap). Exactly-at-
+        // width stays accepted (QA-3 contract).
+        if (method != null && method.length() > 30) {
+            throw new ErrsException.Validation(
+                    "payment method too long (max 30 characters)");
+        }
         if (allocations == null || allocations.isEmpty()) {
             throw new ErrsException.Validation(
                     "payment requires at least one invoice allocation");
