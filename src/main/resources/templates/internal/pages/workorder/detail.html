@@ -4,68 +4,111 @@
 <body class="wo-page">
 <div class="a2k-desktop">
   <div th:if="${importedShop == true}" style="background:#fff4cd;color:#401800;padding:5px">Autos2000 history preview. Balances and stock are incomplete. Only selected text edits can be exported.</div>
-      <!-- legacy frmWODetail form menu bar (vm/shots/menubar.png +
-           partsmenu.png + kb/07 verified Work Order/System lists);
-           uncaptured menus show an honest no-capture note, items
-           without an ERRS surface render inert with a tooltip -->
+      <!-- legacy frmWODetail form menu bar: full dropdown captures
+           vm/shots/womenu-file/customers/vehicle/cannedjobs/labor/
+           parts/workorder/interfaces/system.png (2026-12-17), item
+           lists verified against corpus str16 56904-57012
+           (MenuRunCommand names). Items without an ERRS surface
+           render inert with a tooltip. -->
       <div class="a2k-menubar">
         <div style="position:relative">
           <button type="button">File</button>
           <div class="a2k-dropdown">
-            <span class="off">(no captured function list — kb/13)</span>
+            <!-- legacy acExit: leaves the desktop app; ERRS parity
+                 is the session exit (global File menu convention) -->
+            <a href="/logout">Exit Autos2000</a>
           </div>
         </div>
         <div style="position:relative">
           <button type="button">Customers</button>
           <div class="a2k-dropdown">
-            <span class="off">(no captured function list — kb/13)</span>
+            <a th:href="@{/customers/{id}(id=${customerId})}">Edit Customer Information</a>
+            <a th:href="@{/reports/view/cust-history(customerId=${customerId})}">Customer History</a>
+            <span class="off" title="No per-WO comments surface in
+                  ERRS (kb/13 delta; toolbar button is inert too)">View Internal Comments</span>
+            <a th:href="@{/reminders/new(customerId=${customerId})}">Set New Customer Reminder</a>
+            <a href="/reminders" title="ERRS reminder grid covers
+                  all customers — no per-customer filter">View Current Customer Reminders</a>
+            <a href="#wo-prevrecs" title="This vehicle's previous
+                  WO recommendation notes (pane on this page)">View Previous Recommendations</a>
+            <a th:href="@{/appointments(customerId=${customerId})}">View Appointments</a>
+            <div class="sep" aria-hidden="true"></div>
+            <a th:href="@{/appointments(customerId=${customerId})}"
+               title="The add-appointment form lives on that page">Add Appointment</a>
           </div>
         </div>
         <div style="position:relative">
           <button type="button">Vehicle</button>
           <div class="a2k-dropdown">
-            <span class="off">(no captured function list — kb/13)</span>
+            <a th:if="${assetId != null}"
+               th:href="@{/vehicles/{id}(id=${assetId})}">Edit Vehicle Information</a>
+            <span th:if="${assetId == null}" class="off"
+                  title="This work order has no vehicle">Edit Vehicle Information</span>
+            <a th:if="${assetId != null}"
+               th:href="@{/reports/print/vehicle-history(asset=${assetId})}">Print Vehicle History</a>
+            <span th:if="${assetId == null}" class="off"
+                  title="This work order has no vehicle">Print Vehicle History</span>
           </div>
         </div>
         <div style="position:relative">
           <button type="button">Canned Jobs</button>
           <div class="a2k-dropdown">
-            <span class="off">(no captured function list — kb/13)</span>
+            <a href="#wo-editform" title="Applies to this WO through
+                  the toolbar's canned-job picker">Use a Canned Job</a>
+            <a href="/canned/list">Find a Canned Job</a>
+            <a href="/canned/new" title="Opens the blank canned-job
+                  form (legacy presets the current WO's lines)">Save This WO as a Canned Job</a>
           </div>
         </div>
         <div style="position:relative">
           <button type="button">Labor</button>
           <div class="a2k-dropdown">
-            <span class="off">(no captured function list — kb/13)</span>
+            <a href="/labor">Find Labor Type</a>
+            <a th:href="@{/reports/view/labor-type-list}">Labor Type Quick List</a>
+            <a th:href="@{/workorders/{id}/labor(id=${id})}"
+               title="Expanded labor detail (legacy labor blow-up
+                     window, vm/shots/laborblowup.png)">Labor Blow-up</a>
+            <a th:href="@{/workorders/{id}/print-order(id=${id},kind='labor')}">Labor Print Order</a>
           </div>
         </div>
         <div style="position:relative">
           <button type="button">Parts</button>
           <div class="a2k-dropdown">
             <a href="/parts">Find Part</a>
-            <span class="off" title="tire-specific lookup not
-                  implemented in ERRS">Find Tire</span>
+            <a href="/parts?tires=on">Find Tire</a>
             <a href="/parts">View Parts Quick List</a>
-            <span class="off" title="per-WO parts blowup window not
-                  implemented in ERRS">Parts Blow Up</span>
+            <a th:href="@{/workorders/{id}/parts(id=${id})}"
+               title="Expanded parts detail (legacy parts blow-up
+                     window, vm/shots/partsblowup.png)">Parts Blow Up</a>
             <a th:href="@{/workorders/{id}/print-order(id=${id})}">Parts Print Order</a>
-            <span class="off" title="vendor catalogue search not
-                  implemented in ERRS">Search Parts Catalogue</span>
+            <!-- corpus 57012: acSearchParts — the legacy catalogue
+                 search opens the same parts search -->
+            <a href="/parts" title="Legacy catalogue search opens
+                  the same parts search (acSearchParts)">Search Parts Catalogue</a>
           </div>
         </div>
         <div style="position:relative">
           <button type="button">Work Order</button>
           <div class="a2k-dropdown">
+            <!-- capture womenu-workorder.png: separators group the
+                 legacy items exactly as captured -->
             <a href="#wo-lines">Edit Work Order</a>
             <a th:href="@{/workorders/{id}/estimate-revisions(id=${id})}">Estimate Revisions</a>
+            <div class="sep" aria-hidden="true"></div>
             <a th:href="@{/accounting/ar/{id}(id=${customerId})}">Payments</a>
             <a href="#wo-charges">Apply Shop Charge</a>
+            <div class="sep" aria-hidden="true"></div>
             <span class="off" title="desktop spell check not
                   applicable in ERRS">Run Spell Check</span>
+            <div class="sep" aria-hidden="true"></div>
             <a href="/workorders/new">Add New Work Order</a>
+            <div class="sep" aria-hidden="true"></div>
             <a th:href="@{/workorders/{id}/profit(id=${id})}">View Gross and Net Profit</a>
+            <div class="sep" aria-hidden="true"></div>
             <a href="/ap">Check AP Transactions</a>
+            <div class="sep" aria-hidden="true"></div>
             <span class="off" title="no email surface in ERRS">Email Work Order</span>
+            <div class="sep" aria-hidden="true"></div>
             <a th:href="@{/workorders/{id}/worksheet(id=${id})}">Print Mechanic Work Sheet</a>
             <a th:if="${invoice != null}" th:href="@{/workorders/{id}/invoice(id=${id})}">Print Invoice/Work Order</a>
             <!-- legacy frmWOSafeSub opened as a subform of
@@ -78,7 +121,19 @@
         <div style="position:relative">
           <button type="button">Interfaces</button>
           <div class="a2k-dropdown">
-            <span class="off">(no captured function list — kb/13)</span>
+            <!-- capture womenu-interfaces.png + corpus 56971-56975:
+                 all five are third-party import commands with no
+                 ERRS transport (kb/15 EXTERNAL-BLOCKED family) -->
+            <span class="off" title="Third-party AllData interface —
+                  no ERRS transport (kb/15)">Import from AllData</span>
+            <span class="off" title="Third-party RealTime interface —
+                  no ERRS transport (kb/15)">Import from RealTime</span>
+            <span class="off" title="Third-party WorldPac interface —
+                  no ERRS transport (kb/15)">Import from WorldPac</span>
+            <span class="off" title="Third-party Triad interface —
+                  no ERRS transport (kb/15)">Import from Triad</span>
+            <span class="off" title="Third-party Quick Quote interface —
+                  no ERRS transport (kb/15)">Import from Quick Quote</span>
           </div>
         </div>
         <div style="position:relative">
@@ -95,19 +150,19 @@
     <div class="a2k-window wo-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Work Order ' + ${number})}"></div>
       <div th:replace="~{internal/fragments/a2k/recnav :: links(${recBase}, ${recPrev}, ${recNext})}"></div>
-      <!-- legacy frmWODetail maroon icon toolbar (vm/shots/menubar.png):
-           Customer History / Print Veh Hist / Edit Work Order /
+      <!-- legacy frmWODetail maroon icon toolbar (capture
+           womenu-file.png: History / Veh Hist / Edit Work Order /
            Use Canned Job / Internal Comments / Payment / Print
-           Estimate / Exit -->
+           Estimate / Exit — legacy captions are the short forms) -->
       <div class="a2k-toolbar" style="gap:2px;" id="wo-editform">
         <a class="a2k-tbbtn" th:href="@{/reports/view/cust-history(customerId=${customerId})}">
           <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="8" fill="#fff" stroke="#4a7ab5" stroke-width="2"/><path d="M4 12 H20 M12 4 q5 8 0 16 q-5 -8 0 -16" fill="none" stroke="#4a7ab5" stroke-width="1.5"/></svg>
-          <span class="cap">Customer<br>History</span>
+          <span class="cap">History</span>
         </a>
         <a class="a2k-tbbtn" th:href="@{/reports/print/vehicle-history(asset=${assetId})}"
            th:if="${assetId != null}">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="14" width="18" height="6" rx="1" fill="#9a9a9a"/><rect x="2" y="8" width="14" height="5" rx="2" fill="#4a7ab5"/><circle cx="6" cy="20" r="2" fill="#333"/><circle cx="17" cy="20" r="2" fill="#333"/></svg>
-          <span class="cap">Print<br>Veh Hist</span>
+          <span class="cap">Veh Hist</span>
         </a>
         <a class="a2k-tbbtn" href="#wo-lines">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="2" y="11" width="20" height="6" rx="2" fill="#4a7ab5"/><path d="M6 11 L8 6 H16 L18 11 Z" fill="#4a7ab5"/><rect x="9" y="7" width="5" height="3" fill="#cfe0f0"/><circle cx="7" cy="17" r="2.5" fill="#333"/><circle cx="17" cy="17" r="2.5" fill="#333"/></svg>
@@ -557,7 +612,7 @@
                  (~sq_cfrmWODetail~sq_cfrmRecSub, objects tsv 1938):
                  "Previous Recommendations" (corpus 26521) — the same
                  vehicle's other work orders carrying a note -->
-            <div class="wo-prevrecs"
+            <div class="wo-prevrecs" id="wo-prevrecs"
                  th:if="${previousRecs != null and !#lists.isEmpty(previousRecs)}">
               <span class="cap">Previous Recommendations</span>
               <div class="wo-prevrec" th:each="p : ${previousRecs}">
