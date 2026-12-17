@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.common.web.ListGrid;
+import net.errs.engine.AccountMap;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
@@ -858,5 +859,104 @@ public class AccountingService {
             seen = next == null ? 0 : ((Number) next).longValue();
         }
         return parentId;
+    }
+
+    // ---- Work Order GL Account Setup (legacy frmMCIAcct /
+    // tblMCIAcct, corpus 16593+ "Work Order GL Account Setup") ----
+
+    /** One setup row: legacy label, ERRS slot, currently-effective
+     *  account code. Legacy slots with no ERRS engine consumer
+     *  (Labor COG, Sublet COG, FET, Core, Haz, AP/AR Credit) are not
+     *  exposed — the engine never reads them; see PARITY-ACCOUNTING.md. */
+    public record SlotRow(String slot, String label, String code) {}
+
+    /** Legacy label map for the ERRS slot set, in engine declaration
+     *  order. Legacy form labels (corpus 16593-16760). */
+    private static final String[][] SLOT_LABELS = {
+        {AccountMap.WO_TOTAL, "Work Order Income"},
+        {AccountMap.PARTS_REVENUE, "Parts Income"},
+        {AccountMap.LABOR_REVENUE, "Labor Income"},
+        {AccountMap.SUBLET_REVENUE, "Sublet Income"},
+        {AccountMap.SHOP_SUPPLIES, "Shop Supplies Costs"},
+        {AccountMap.SALES_TAX, "Sales Tax"},
+        {AccountMap.DISCOUNTS, "Discounts"},
+        {AccountMap.ACCOUNTS_RECEIVABLE, "Accounts Receivable"},
+        {AccountMap.ACCOUNTS_PAYABLE, "Accounts Payable"},
+        {AccountMap.PARTS_COG, "Parts Cost of Sales"},
+        {AccountMap.CHECKING, "Checking"},
+        {AccountMap.INVENTORY_ASSET, "Inventory Asset"},
+        {"apExpense", "AP Expense"},
+    };
+
+    /** Effective slots + legacy labels for the setup form. */
+    public List<SlotRow> setupRows() {
+        Map<String, String> effective = engines.engine().config().slots();
+        List<SlotRow> rows = new ArrayList<>();
+        for (String[] def : SLOT_LABELS) {
+            rows.add(new SlotRow(def[0], def[1],
+                    effective.getOrDefault(def[0], "")));
+        }
+        return rows;
+    }
+
+    /**
+     * Persist per-shop account-slot overrides (legacy tblMCIAcct was
+     * one company-wide row; ERRS stores them in shop_preferences so
+     * every shop can set its own codes). Every submitted code must
+     * exist and be active in the served shop's chart — the engine
+     * fails closed on unknown/inactive codes (compat-matrix 1.6), so
+     * saving one would brick every mutation. Afterwards the cached
+     * engine is invalidated so the next use rebuilds with the new map.
+     *
+     * @param codes slot name -> account code
+     */
+    public void saveSetup(Map<String, String> codes) {
+        long shopId = engines.engine().config().shopId();
+        Map<String, String> defaults = EngineHolder.slotDefaults();
+        // Validate the full slot set first: a partial save must not
+        // leave the shop with a half-updated account map.
+        Map<String, String> validated = new LinkedHashMap<>();
+        for (String slot : defaults.keySet()) {
+            String raw = codes == null ? null : codes.get(slot);
+            if (raw == null || raw.isBlank()) {
+                throw new ErrsException.Validation(
+                        "account code required for " + slot);
+            }
+            final String code = raw.trim();
+            Map<String, Object> acct = engines.engine().readTx(conn ->
+                    EngineDb.queryRow(conn,
+                            "SELECT ledger_account_id, active"
+                            + " FROM ledger_accounts"
+                            + " WHERE shop_id = ? AND account_code = ?",
+                            shopId, code));
+            if (acct == null) {
+                throw new ErrsException.Validation(
+                        "no account " + code + " in the served shop"
+                        + " (slot " + slot + ")");
+            }
+            Object active = acct.get("active");
+            boolean isActive = active instanceof Boolean b ? b
+                    : active instanceof Number n ? n.intValue() != 0
+                    : false;
+            if (!isActive) {
+                throw new ErrsException.Validation(
+                        "account " + code + " is not active"
+                        + " (slot " + slot + ")");
+            }
+            validated.put(slot, code);
+        }
+        engines.engine().readTx(conn -> {
+            for (var e : validated.entrySet()) {
+                EngineDb.exec(conn,
+                        "INSERT INTO shop_preferences (shop_id, pref_key,"
+                        + " pref_value) VALUES (?, ?, ?)"
+                        + " ON DUPLICATE KEY UPDATE"
+                        + " pref_value = VALUES(pref_value)",
+                        shopId, EngineHolder.slotPrefKey(e.getKey()),
+                        e.getValue());
+            }
+            return null;
+        });
+        engines.invalidate();
     }
 }

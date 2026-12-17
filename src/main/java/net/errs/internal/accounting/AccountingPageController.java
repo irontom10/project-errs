@@ -50,6 +50,7 @@ public class AccountingPageController implements NavMenuContributor {
                 new NavItem("AP Payments", "/ap/payments"),
                 new NavItem("GL Transactions", "/accounting/gl"),
                 new NavItem("Chart of Accounts", "/accounting/chart"),
+                new NavItem("GL Account Setup", "/accounting/setup"),
                 new NavItem("Trial Balance", "/accounting/trial"),
                 new NavItem("Daily Closing", "/accounting/closing")));
     }
@@ -277,6 +278,31 @@ public class AccountingPageController implements NavMenuContributor {
         accounting.saveAccount(id, code, name, type, parentId,
                 active == null || "on".equals(active));
         return "redirect:/accounting/chart";
+    }
+
+    // ---- Work Order GL Account Setup (legacy frmMCIAcct) ----
+
+    @GetMapping("/accounting/setup")
+    public String setup(Model model) {
+        model.addAttribute("rows", accounting.setupRows());
+        model.addAttribute("parents", accounting.parentOptions());
+        model.addAttribute("title", "Work Order GL Account Setup");
+        return "internal/pages/accounting/setup";
+    }
+
+    @PostMapping("/accounting/setup")
+    public String setupSave(@RequestParam Map<String, String> form) {
+        // Form field names are the slot names (slot.<slot>); strip the
+        // prefix and hand the slot->code map to the service.
+        Map<String, String> codes = new java.util.LinkedHashMap<>();
+        for (var e : form.entrySet()) {
+            if (e.getKey().startsWith("slot.")) {
+                codes.put(e.getKey().substring("slot.".length()),
+                        e.getValue());
+            }
+        }
+        accounting.saveSetup(codes);
+        return "redirect:/accounting/setup";
     }
 
     @GetMapping("/accounting/trial")
