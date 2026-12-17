@@ -628,7 +628,7 @@
             <span class="t">Edit Current Workorder</span>
             <span class="cap" th:unless="${linesEditable}"
                   title="Closed work orders lock the header fields; only the complaint and recommendation notes stay editable">This work order is not editable in status
-              <span th:text="${status}">invoiced</span>.</span>
+              <span th:text="${T(net.errs.internal.workorder.WoStatusLabels).label(status)}">invoiced</span>.</span>
             <form method="post" th:if="${linesEditable}"
                   th:action="@{/workorders/{id}/edit(id=${id})}"
                   class="a2k-fieldrow wo-edit-fields">

@@ -48,7 +48,7 @@
               <td th:text="${r.company}">co</td>
               <td th:text="${r.received}">r</td>
               <td th:text="${r.model}">m</td>
-              <td th:text="${r.status}">closed</td>
+              <td th:text="${T(net.errs.internal.workorder.WoStatusLabels).label(r.status)}">closed</td>
               <td th:text="${r.vehicle}">v</td>
               <td class="num" th:text="${r.total}">0.00</td>
               <td th:text="${r.complaint}">x</td>
