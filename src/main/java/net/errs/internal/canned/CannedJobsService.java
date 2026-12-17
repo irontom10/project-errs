@@ -201,6 +201,36 @@ public class CannedJobsService {
         });
     }
 
+    /** Legacy frmCannedPartsBlowUp / frmCannedLaborBlowUp: a window
+     *  showing only the part (or labor) lines of a canned job. Head
+     *  plus the filtered lines and their subtotal — same price source
+     *  as frmCannedTotals (qty x unit_price_override). */
+    public Map<String, Object> blowUp(long cannedJobId, String kind) {
+        Map<String, Object> head = detail(cannedJobId);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> lines =
+                (List<Map<String, Object>>) head.get("lines");
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        java.math.BigDecimal subtotal = java.math.BigDecimal.ZERO;
+        for (Map<String, Object> l : lines) {
+            if (!kind.equals(l.get("kind"))) {
+                continue;
+            }
+            rows.add(l);
+            java.math.BigDecimal q =
+                    (java.math.BigDecimal) l.get("quantity");
+            java.math.BigDecimal p =
+                    (java.math.BigDecimal) l.get("priceOverride");
+            if (q != null && p != null) {
+                subtotal = subtotal.add(q.multiply(p));
+            }
+        }
+        head.put("blowUpKind", kind);
+        head.put("blowUpLines", rows);
+        head.put("subtotal", subtotal);
+        return head;
+    }
+
     /** Legacy frmCannedListDelete: soft-delete a canned job
      *  (schema's active flag; list()/pickers filter active=TRUE).
      *  A stale id 404s instead of reporting success for no row. */

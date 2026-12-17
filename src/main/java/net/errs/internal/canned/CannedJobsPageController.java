@@ -84,11 +84,38 @@ public class CannedJobsPageController implements NavMenuContributor {
     }
 
     @GetMapping("/canned/{id}")
-    public String detail(@PathVariable long id, Model model) {
+    public String detail(@PathVariable long id,
+            @RequestParam(required = false) Long imported,
+            Model model) {
         canned.detail(id).forEach(
                 (k, v) -> model.addAttribute(k, v));
+        // legacy frmCannedConfirm: after a canned job is imported
+        // (copied) onto a work order the conformation dialog shows
+        // the matched vehicle fields (kb/15, corpus 'Canned Job
+        // Conformation').
+        model.addAttribute("importedWo", imported);
         model.addAttribute("title", "Canned Job " + id);
         return "internal/pages/canned/detail";
+    }
+
+    /** Legacy frmCannedPartsBlowUp / frmCannedLaborBlowUp. */
+    @GetMapping("/canned/{id}/parts")
+    public String blowUpParts(@PathVariable long id, Model model) {
+        return blowUp(id, "part", model);
+    }
+
+    @GetMapping("/canned/{id}/labor")
+    public String blowUpLabor(@PathVariable long id, Model model) {
+        return blowUp(id, "labor", model);
+    }
+
+    private String blowUp(long id, String kind, Model model) {
+        canned.blowUp(id, kind).forEach(
+                (k, v) -> model.addAttribute(k, v));
+        model.addAttribute("title", "Canned "
+                + ("part".equals(kind) ? "Parts" : "Labor")
+                + " Blow-Up");
+        return "internal/pages/canned/blowup";
     }
 
     @PostMapping("/canned/{id}/lines")
@@ -109,6 +136,8 @@ public class CannedJobsPageController implements NavMenuContributor {
     public String copyToWo(@PathVariable long id,
                            @RequestParam long woId) {
         canned.copyToWorkOrder(id, woId);
-        return "redirect:/workorders/" + woId;
+        // legacy frmCannedConfirm conformation returns to the canned
+        // job with the imported work order flagged.
+        return "redirect:/canned/" + id + "?imported=" + woId;
     }
 }

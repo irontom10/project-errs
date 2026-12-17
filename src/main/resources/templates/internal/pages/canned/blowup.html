@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Canned Blow-Up')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <!-- legacy frmCannedPartsBlowUp / frmCannedLaborBlowUp -->
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Canned Job ' + ${name} + ' — ' + (${blowUpKind} == 'part' ? 'Parts' : 'Labor'))}"></div>
+      <div class="a2k-toolbar">
+        <span class="a2k-label">Code:</span>
+        <span th:text="${code}">c</span>
+        <span class="a2k-label">Description:</span>
+        <span th:text="${description}">d</span>
+        <a class="a2k-toolbtn" style="margin-left:auto;"
+           th:href="@{/canned/{id}(id=${id})}">Back</a>
+      </div>
+      <div class="a2k-gridwrap">
+        <table class="a2k-grid">
+          <thead>
+            <tr th:if="${blowUpKind == 'part'}">
+              <th>#</th><th>Part #</th><th>Description</th>
+              <th>Qty</th><th>Price</th><th>Ext Price</th>
+            </tr>
+            <tr th:if="${blowUpKind == 'labor'}">
+              <th>#</th><th>Labor Code</th><th>Description</th>
+              <th>Qty</th><th>Price</th><th>Ext Price</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="l : ${blowUpLines}">
+              <td class="num" th:text="${l.line}">1</td>
+              <td th:if="${blowUpKind == 'part'}" th:text="${l.partNumber}">pn</td>
+              <td th:if="${blowUpKind == 'labor'}" th:text="${l.laborCode}">lc</td>
+              <td th:text="${l.description}">d</td>
+              <td class="num" th:text="${l.quantity}">q</td>
+              <td class="num" th:text="${l.priceOverride}">p</td>
+              <td class="num"
+                  th:text="${l.quantity != null and l.priceOverride != null}
+                           ? ${#numbers.formatDecimal(l.quantity * l.priceOverride, 1, 2)}
+                           : '0.00'">0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(blowUpLines)}">
+              <td colspan="6" class="a2k-center">No lines.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <!-- legacy frmCannedTotals band over the blown-up lines -->
+      <div class="a2k-plain" style="text-align:right;">
+        <span class="a2k-label">TOTAL:</span>
+        <span class="a2k-heading-blue"
+              th:text="${#numbers.formatDecimal(subtotal, 1, 2)}">0.00</span>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

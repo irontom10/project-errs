@@ -16,6 +16,11 @@
         <span th:text="${manufacturer}">m</span>
         <span class="a2k-label">Model:</span>
         <span th:text="${model}">mo</span>
+        <!-- legacy frmCannedPartsBlowUp / frmCannedLaborBlowUp -->
+        <a class="a2k-toolbtn"
+           th:href="@{/canned/{id}/parts(id=${id})}">Parts Blow-Up</a>
+        <a class="a2k-toolbtn"
+           th:href="@{/canned/{id}/labor(id=${id})}">Labor Blow-Up</a>
         <!-- legacy frmCannedListSubDelete: soft-delete this job -->
         <form method="post" th:action="@{/canned/delete}"
               style="display:inline; margin-left:auto;">
@@ -24,6 +29,36 @@
                   onclick="return confirm('Delete this canned job?');">
             Delete</button>
         </form>
+      </div>
+      <!-- legacy frmCannedConfirm (corpus 'Canned Job Conformation'):
+           shown after the job is imported onto a work order. -->
+      <div class="a2k-dialog-backdrop" th:if="${importedWo != null}">
+        <div class="a2k-window a2k-dialog">
+          <div class="a2k-dialog-head">
+            <span>Canned Job Conformation</span>
+          </div>
+          <div class="a2k-dialog-body">
+            <b>Canned Job was imported successfully</b>
+            <div style="margin-top:6px;">The following field
+              matched...</div>
+            <div style="margin-top:4px;">
+              Vehicle:
+              <b th:text="${(manufacturer != null ? manufacturer : '')
+                    + (model != null ? ' ' + model : '')
+                    + (yearFrom != null ? ' ' + yearFrom : '')
+                    + (yearFrom != null and yearTo != null
+                        and !yearFrom.equals(yearTo)
+                        ? '-' + yearTo : '')}">v</b>
+            </div>
+          </div>
+          <div class="a2k-dialog-actions">
+            <a class="a2k-btn"
+               th:href="@{/workorders/{id}(id=${importedWo})}">Open
+              Work Order <span th:text="${importedWo}">n</span></a>
+            <a class="a2k-btn"
+               th:href="@{/canned/{id}(id=${id})}">&amp;Close</a>
+          </div>
+        </div>
       </div>
       <div class="a2k-gridwrap">
         <table class="a2k-grid">
