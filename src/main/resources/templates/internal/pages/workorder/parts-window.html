@@ -68,9 +68,9 @@
       <!-- legacy yellow combobox add row (first grid row in the shot) -->
       <form method="post" th:if="${linesEditable}" th:action="@{/workorders/{id}/parts(id=${woId})}"
             class="a2k-fieldrow" style="padding:6px;">
-        <input class="a2k-input" style="background:#ffff00; width:110px"
+        <input class="a2k-input a2k-hl" style="width:110px"
                name="partNumber" placeholder="part #"/>
-        <input class="a2k-input" style="background:#ffff00; width:220px"
+        <input class="a2k-input a2k-hl" style="width:220px"
                name="description" placeholder="part description"/>
         <input class="a2k-input" style="width:90px" name="quantity" type="number" step="0.0001" required
                    oninput="this.setCustomValidity(this.valueAsNumber === 0 ? 'Enter a nonzero quantity.' : '')"

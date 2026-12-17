@@ -83,7 +83,7 @@ html:not([data-errs-theme="native"]) .part-number-search { background:#ffff00; }
 .system-wrap { width:min(100%,1200px); margin:0 auto; padding:8px; }
 .system-hub { max-width:840px; padding-top:24px; }
 .system-menu-heading { margin:0; padding:10px 8px; text-align:center; font-size:clamp(20px,3vw,28px); font-weight:bold; line-height:1.2; background:#800000; color:#fff; }
-html[data-errs-theme="native"] .system-menu-heading { background:#000080; color:#ffd700; border-bottom:1px solid #ffd700; }
+html[data-errs-theme="native"] .system-menu-heading { background:#172033; color:#ffd700; border-bottom:1px solid #ffd700; }
 .system-hub-grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:20px; padding:12px 14px; min-height:360px; }
 .system-brand { display:flex; flex-direction:column; min-width:0; gap:8px; overflow-wrap:anywhere; }
 .system-identity { text-align:left; line-height:1.35; }
@@ -114,13 +114,13 @@ html[data-errs-theme="native"] .system-links .a2k-mainmenu-item {
 }
 html[data-errs-theme="native"] .system-links .a2k-mainmenu-item:hover,
 html[data-errs-theme="native"] .system-links .a2k-mainmenu-item:focus-visible {
-  color:#ffd700; background:#000080; border-color:#ffd700;
+  color:#ffd700; background:#1e3a8a; border-color:#ffd700;
 }
 .system-tabs { display:flex; flex-wrap:wrap; gap:4px; padding:8px; background:var(--a2k-chrome); border-bottom:1px solid var(--a2k-chrome-dark); }
 .system-tabs a { color:var(--a2k-black); background:var(--a2k-body); border:1px solid var(--a2k-chrome-dark); text-decoration:none; padding:7px 10px; }
 .system-tabs a.active { font-weight:bold; border-color:var(--a2k-blue); }
 html[data-errs-theme="native"] .system-tabs a { color:#e5e7eb; }
-html[data-errs-theme="native"] .system-tabs a.active { color:#ffd700; border-color:#ffd700; background:#000080; }
+html[data-errs-theme="native"] .system-tabs a.active { color:#ffd700; border-color:#ffd700; background:#1e3a8a; }
 .system-content { padding:12px; min-width:0; }
 .system-content p { margin:0 0 10px; }
 .system-fields { display:grid; grid-template-columns:minmax(0,180px) minmax(0,1fr) minmax(0,180px) minmax(0,1fr); gap:8px 12px; min-width:0; margin:12px 0; border:1px solid var(--a2k-chrome-dark); padding:12px; align-items:center; }

@@ -78,13 +78,13 @@
           <table class="a2k-totals" style="margin-top:10px;">
             <tr>
               <td>Invoice total</td>
-              <td style="background:#00ff00;"
+              <td class="a2k-good"
                   th:text="'$' + ${#numbers.formatDecimal(
                        invoice.total, 1, 'COMMA', 2, 'POINT')}">0.00</td>
             </tr>
             <tr>
               <td>Current balance</td>
-              <td style="background:#0000ff; color:#ffff00;"
+              <td class="a2k-sel"
                   th:text="'$' + ${#numbers.formatDecimal(
                        invoice.balance, 1, 'COMMA', 2, 'POINT')}">0.00</td>
             </tr>

@@ -35,9 +35,8 @@
                th:value="${wo}"/>
         <div th:replace="~{internal/fragments/a2k/list-grid :: controls('lt-search',${pagination},${sort},@{/labor})}"></div>
         <div class="errs-list-controls">
-          <label>Labor Type ID <input class="a2k-input" name="q"
+          <label>Labor Type ID <input class="a2k-input a2k-hl" name="q"
                                       th:value="${form['q']}"
-                                      style="background:#ffff00;"
                                       placeholder="code or id"/></label>
         </div>
         <details class="errs-list-advanced">

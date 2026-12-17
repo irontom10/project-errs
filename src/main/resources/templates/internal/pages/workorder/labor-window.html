@@ -42,7 +42,7 @@
           </thead>
           <tbody>
             <tr th:each="l : ${rows}">
-              <td style="background:#ffff00;" th:text="${l.title}">t</td>
+              <td class="a2k-hl" th:text="${l.title}">t</td>
               <td class="num" th:text="'$' + ${#numbers.formatDecimal(
                    l.price, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               <td th:text="${l.mechanic}">m</td>

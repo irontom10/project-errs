@@ -83,9 +83,25 @@ public class AccountingPageController implements NavMenuContributor {
     }
 
     @GetMapping("/accounting/ar/{customerId}")
-    public String arDetail(@PathVariable long customerId, Model model) {
+    public String arDetail(@PathVariable long customerId,
+                           @RequestParam(defaultValue = "1") int page,
+                           @RequestParam(defaultValue = "10") int size,
+                           @RequestParam Map<String, String> form,
+                           Model model) {
         accounting.arDetail(customerId).forEach(
                 (k, v) -> model.addAttribute(k, v));
+        // Payment history is a shared ListGrid page (column filters,
+        // sort, pager) — newest first by default, like the AP grid.
+        var payColumns = AccountingService.arPaymentColumns();
+        var payResult =
+                accounting.arPaymentPage(customerId, page, size, form);
+        model.addAttribute("payRows", payResult.items());
+        model.addAttribute("payPagination", payResult);
+        model.addAttribute("payColumns", payColumns);
+        model.addAttribute("paySort",
+                ListGrid.sort(AccountingService.defaultSort(
+                        form, "received:desc"), payColumns, "received"));
+        model.addAttribute("payForm", form);
         model.addAttribute("title", "AR " + customerId);
         return "internal/pages/accounting/ar_detail";
     }

@@ -109,14 +109,75 @@ class AccountingIdentifierLeakTest {
         String html = mvc.perform(get("/accounting/ar/" + t[0]))
                 .andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString();
-        // legacy frmARCustomerPayments columns (vm/shots/apg10.png)
-        assertTrue(html.contains("<th>Method</th>"), "method column");
-        assertTrue(html.contains("<th>Reference</th>"),
+        // legacy frmARCustomerPayments columns (vm/shots/apg10.png),
+        // rendered through the shared ListGrid head fragment
+        assertTrue(html.contains(">Method</span>"), "method column");
+        assertTrue(html.contains(">Reference</span>"),
                 "check-number column");
         assertTrue(html.contains((String) t[2]),
                 "the payment reference renders");
-        assertFalse(html.contains("<th>Payment</th>"),
+        assertFalse(html.contains(">Payment</span>"),
                 "the primary key column must not render");
+        // pagination chrome: pager + rows-per-page control
+        assertTrue(html.contains("aria-label=\"Result pages\""),
+                "the payment history has a pager");
+        assertTrue(html.contains("Rows per page"),
+                "the payment history has a page-size control");
+    }
+
+    @Test
+    void arPaymentHistoryPaginates() throws Exception {
+        Object[] t = openArWithPayment();
+        long cust = (Long) t[0];
+        String refA = (String) t[2];
+        // references must not be substrings of each other so the
+        // page-split assertions below are unambiguous; the engine
+        // requires allocations summing to the payment, so the second
+        // payment gets its own (fully allocated) invoice
+        String refB = "LEAKB-" + System.nanoTime();
+        MvcResult wo2 = mvc.perform(post("/api/v1/workorders")
+                .contentType("application/json")
+                .content(mapper.writeValueAsString(
+                        Map.of("customerId", String.valueOf(cust)))))
+                .andExpect(status().isOk()).andReturn();
+        long wo2Id = Long.parseLong(wo2.getResponse().getContentAsString()
+                .replaceAll("\\D+", ""));
+        mvc.perform(post("/api/v1/workorders/" + wo2Id + "/labor")
+                .contentType("application/json")
+                .content(mapper.writeValueAsString(Map.of(
+                        "description", "leak labor 2", "hours", "1",
+                        "rate", "50", "taxable", "false",
+                        "warranty", "false"))))
+                .andExpect(status().isOk());
+        MvcResult done2 = mvc.perform(post("/api/v1/workorders/" + wo2Id
+                + "/complete")
+                .contentType("application/json")
+                .content(mapper.writeValueAsString(
+                        Map.of("method", "CREDIT", "terms", "13"))))
+                .andExpect(status().isOk()).andReturn();
+        long inv2 = Long.parseLong(done2.getResponse().getContentAsString()
+                .replaceAll("^.*invoiceId\"?\\s*:\\s*\"?(\\d+).*$", "$1"));
+        mvc.perform(post("/accounting/ar/" + cust + "/payment")
+                .param("amount", "50.00")
+                .param("reference", refB)
+                .param("method", "CASH")
+                .param("invoiceId", String.valueOf(inv2))
+                .param("allocAmount", "50.00"))
+                .andExpect(status().is3xxRedirection());
+        // newest first (received DESC, id tie break): page 1 holds
+        // the newer CASH payment (refB), page 2 the CREDIT one (refA)
+        String p1 = mvc.perform(get("/accounting/ar/" + cust)
+                .param("size", "1"))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(p1.contains(refB), "page 1 shows the newest payment");
+        assertFalse(p1.contains(refA), "page 1 hides older payments");
+        String p2 = mvc.perform(get("/accounting/ar/" + cust)
+                .param("size", "1").param("page", "2"))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(p2.contains(refA), "page 2 shows the older payment");
+        assertFalse(p2.contains(refB), "page 2 hides the newer one");
     }
 
     @Test

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('AR Customer Payments')}"></head>
-<body>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('AR Customer Payments')}"></head>
+<body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
@@ -63,7 +63,7 @@
             <thead>
               <tr><th>Pay</th><th>Work Order</th><th>AR Date</th>
                 <th>Amount</th><th>Payments</th><th>Balance</th>
-                <th>Amount</th></tr>
+                <th title="Amount to allocate (highlighted cell)">Amount</th></tr>
             </thead>
             <tbody>
               <tr th:each="i : ${invoices}" th:if="${i.due.signum() > 0}">
@@ -79,7 +79,7 @@
                     th:text="'$' + ${#numbers.formatDecimal(i.paid, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
                 <td class="num"
                     th:text="'$' + ${#numbers.formatDecimal(i.due, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-                <td class="num" style="background:#ffff00;"
+                <td class="num a2k-hl"
                     th:text="'$' + ${#numbers.formatDecimal(i.due, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               </tr>
               <tr th:if="${#lists.isEmpty(invoices)}">
@@ -114,7 +114,7 @@
           <table class="a2k-grid">
             <thead>
               <tr><th>Workorder ID</th><th>ARDDate</th><th>Original Amt</th>
-                <th>Payments</th><th>Balance</th></tr>
+                <th>Payments</th><th title="Outstanding balance (highlighted cell)">Balance</th></tr>
             </thead>
             <tbody>
               <tr th:each="i : ${invoices}">
@@ -124,7 +124,7 @@
                     th:text="'$' + ${#numbers.formatDecimal(i.total, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
                 <td class="num"
                     th:text="'$' + ${#numbers.formatDecimal(i.paid, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-                <td class="num" style="background:#ffff00;"
+                <td class="num a2k-hl"
                     th:text="'$' + ${#numbers.formatDecimal(i.due, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               </tr>
               <tr th:if="${#lists.isEmpty(invoices)}">
@@ -139,33 +139,38 @@
                     align-items:center; padding:4px 8px;
                     background:var(--a2k-body);">
           <b>Customer Balance</b>
-          <span id="ar-balance" style="background:#ff0000; color:#fff;
-                font-weight:bold; padding:1px 10px;"
+          <span id="ar-balance" class="a2k-balance-badge"
                 th:text="'$' + ${#numbers.formatDecimal(balance, 1, 'COMMA', 2, 'POINT')}">$0.00</span>
         </div>
       </form>
 
       <div class="a2k-plain">
         <div class="a2k-maroon-band">Payment history</div>
-        <table class="a2k-grid a2k-grid-light">
         <!-- legacy frmARCustomerPayments columns (vm/shots/apg10.png):
              Pay Method / Check Number / Date Paid / Amount Paid. The
-             payment primary key is a routing value only. -->
-        <thead><tr><th>Method</th><th>Reference</th>
-            <th>Received</th><th>Amount</th></tr></thead>
-          <tbody>
-            <tr th:each="p : ${payments}">
-              <td th:text="${p.method}">m</td>
-              <td th:text="${p.ref}">r</td>
-              <td th:text="${p.received}">d</td>
-              <td class="num"
-                  th:text="'$' + ${#numbers.formatDecimal(p.amount, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
-            </tr>
-            <tr th:if="${#lists.isEmpty(payments)}">
-              <td colspan="4" class="a2k-center">No payments recorded.</td>
-            </tr>
-          </tbody>
-        </table>
+             payment primary key is a routing value only. Shared
+             ListGrid: column filters, sort, pager (newest first). -->
+        <form method="get" id="ar-ph-form" data-live-list="true">
+          <div th:replace="~{internal/fragments/a2k/list-grid :: controls('ar-ph-form',${payPagination},${paySort},@{/accounting/ar/{id}(id=${customerId})})}"></div>
+        </form>
+        <div class="a2k-gridwrap-light" style="padding:0;">
+          <table class="a2k-grid a2k-grid-light">
+            <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${payColumns},${paySort},'ar-ph-form',${payForm},false)}"></thead>
+            <tbody id="errs-list-body">
+              <tr th:each="p : ${payRows}">
+                <td th:text="${p.method}">m</td>
+                <td th:text="${p.ref}">r</td>
+                <td th:text="${p.received}">d</td>
+                <td class="num"
+                    th:text="'$' + ${#numbers.formatDecimal(p.amount, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(payRows)}">
+                <td colspan="4" class="a2k-center">No payments recorded.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('ar-ph-form',${payPagination})}"></nav>
         <div class="a2k-maroon-band">Refund / credit</div>
         <form method="post"
               th:action="@{/accounting/ar/{id}/refund(id=${customerId})}"

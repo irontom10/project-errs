@@ -26,6 +26,18 @@
   --a2k-titlebar-inactive: #cfddea;
   --a2k-menubar: #a8c5f6;
   --a2k-body: #f0f0f0;
+  /* Highlight/badge cell palette (legacy parity defaults; the native
+     theme overrides these vars — inline #ffff00/#ff0000 cells were
+     unreadable neon blocks in dark mode). */
+  --a2k-hl-bg: #ffff00;
+  --a2k-hl-fg: #000000;
+  --a2k-good-bg: #00ff00;
+  --a2k-good-fg: #000000;
+  --a2k-sel-bg: #0000ff;
+  --a2k-sel-fg: #ffff00;
+  --a2k-badge-bg: #ff0000;
+  --a2k-badge-fg: #ffffff;
+  --a2k-badge-line: transparent;
 }
 
 * { box-sizing: border-box; }
@@ -452,6 +464,29 @@ html, body {
 .a2k-grid-light th { background: var(--a2k-chrome); color: var(--a2k-black); border: 1px solid var(--a2k-chrome-dark); }
 .a2k-grid-light td { background: var(--a2k-white); border: 1px solid #b0b0b0; }
 .a2k-grid-light tr:nth-child(even) td { background: #f0f0f0; }
+
+/* Theme-aware highlight cells (a2k-hl / a2k-good / a2k-sel) and the
+   customer-balance badge. The state-qualified selectors outrank the
+   zebra/hover rules above so the highlight survives every row state;
+   native-theme overrides live in errs-native.css. */
+td.a2k-hl { background: var(--a2k-hl-bg); color: var(--a2k-hl-fg); }
+td.a2k-good { background: var(--a2k-good-bg); color: var(--a2k-good-fg); }
+td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
+.a2k-grid td.a2k-hl, .a2k-grid tr:nth-child(even) td.a2k-hl,
+.a2k-grid tr:hover td.a2k-hl,
+.a2k-grid-light tr:nth-child(even) td.a2k-hl { background: var(--a2k-hl-bg); color: var(--a2k-hl-fg); }
+.a2k-grid td.a2k-good, .a2k-grid tr:nth-child(even) td.a2k-good,
+.a2k-grid tr:hover td.a2k-good { background: var(--a2k-good-bg); color: var(--a2k-good-fg); }
+.a2k-grid td.a2k-sel, .a2k-grid tr:nth-child(even) td.a2k-sel,
+.a2k-grid tr:hover td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
+.a2k-input.a2k-hl { background: var(--a2k-hl-bg); color: var(--a2k-hl-fg); }
+.a2k-balance-badge {
+  background: var(--a2k-badge-bg);
+  color: var(--a2k-badge-fg);
+  border: 1px solid var(--a2k-badge-line);
+  font-weight: bold;
+  padding: 1px 10px;
+}
 
 /* ---- dialogs ----------------------------------------------------- */
 

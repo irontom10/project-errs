@@ -912,4 +912,72 @@ class H2GridSqlCompatTest {
             }
         }
     }
+
+    /** The AR payment history page SQL (shared filters + sort +
+     *  LIMIT/OFFSET pagination) must execute on the portable H2
+     *  dialect and keep the filter semantics. */
+    @Test
+    void arPaymentPageSqlExecutesOnH2() throws Exception {
+        var columns = AccountingService.arPaymentColumns();
+        var filter = ListGrid.filters(Map.of(
+                "f_reference", "R", "f_receivedMin", "2026-12-01",
+                "f_amountMax", "25.00"), columns);
+        var sort = ListGrid.sort(Map.of("order", "received:desc"),
+                columns, "received");
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE customer_payments (customer_payment_id"
+                    + " BIGINT AUTO_INCREMENT PRIMARY KEY, shop_id BIGINT,"
+                    + " customer_id BIGINT, payment_method VARCHAR(30),"
+                    + " amount DECIMAL(19,2), received_at TIMESTAMP,"
+                    + " reference VARCHAR(150))");
+            c.createStatement().execute(
+                    "INSERT INTO customer_payments (shop_id, customer_id,"
+                    + " payment_method, amount, received_at, reference)"
+                    + " VALUES (7, 1, 'CHECK', 30.00,"
+                    + " TIMESTAMP '2026-12-17 10:00:00', 'R1')");
+            c.createStatement().execute(
+                    "INSERT INTO customer_payments (shop_id, customer_id,"
+                    + " payment_method, amount, received_at, reference)"
+                    + " VALUES (7, 1, 'CASH', 20.00,"
+                    + " TIMESTAMP '2026-12-18 11:00:00', 'R2')");
+            // count predicate: shares the page query's WHERE clause
+            List<Object> args = new java.util.ArrayList<>();
+            args.add(1L);
+            args.addAll(filter.args());
+            long count;
+            try (var ps = c.prepareStatement(
+                    "SELECT COUNT(*) FROM customer_payments p"
+                    + " WHERE p.customer_id = ?" + filter.sql())) {
+                for (int i = 0; i < args.size(); i++)
+                    ps.setObject(i + 1, args.get(i));
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    count = rs.getLong(1);
+                }
+            }
+            assertEquals(1, count, "only R2 passes the amount cap");
+            // page query: same predicate + ORDER BY + LIMIT/OFFSET
+            args.add(10);
+            args.add(0L);
+            try (var ps = c.prepareStatement(
+                    "SELECT p.customer_payment_id, p.payment_method,"
+                    + " p.amount, COALESCE(CONCAT('', p.received_at), ''),"
+                    + " COALESCE(p.reference, '') FROM customer_payments p"
+                    + " WHERE p.customer_id = ?" + filter.sql()
+                    + " ORDER BY " + ListGrid.orderBy(columns, sort,
+                            "p.customer_payment_id DESC")
+                    + " LIMIT ? OFFSET ?")) {
+                for (int i = 0; i < args.size(); i++)
+                    ps.setObject(i + 1, args.get(i));
+                try (var rs = ps.executeQuery()) {
+                    assertTrue(rs.next());
+                    assertEquals("R2", rs.getString(5));
+                    assertEquals(20.00, rs.getBigDecimal(3).doubleValue(),
+                            0.001, "R2 is the surviving page row");
+                    assertFalse(rs.next());
+                }
+            }
+        }
+    }
 }

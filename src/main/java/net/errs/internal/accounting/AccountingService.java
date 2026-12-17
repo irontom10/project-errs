@@ -134,16 +134,87 @@ public class AccountingService {
                     + " COALESCE(p.reference, '') FROM customer_payments p"
                     + " WHERE p.customer_id = ? ORDER BY"
                     + " p.customer_payment_id DESC",
-                    rs -> {
-                        Map<String, Object> m = new LinkedHashMap<>();
-                        m.put("id", rs.getLong(1));
-                        m.put("method", rs.getString(2));
-                        m.put("amount", rs.getBigDecimal(3));
-                        m.put("received", rs.getString(4));
-                        m.put("ref", rs.getString(5));
-                        return m;
-                    }, customerId));
+                    AccountingService::mapPaymentRow, customerId));
             return head;
+        });
+    }
+
+    private static Map<String, Object> mapPaymentRow(
+            java.sql.ResultSet rs) throws SQLException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", rs.getLong(1));
+        m.put("method", rs.getString(2));
+        m.put("amount", rs.getBigDecimal(3));
+        m.put("received", rs.getString(4));
+        m.put("ref", rs.getString(5));
+        return m;
+    }
+
+    /** Shared ListGrid columns for the AR payment history (Method /
+     *  Reference / Received / Amount). The primary key stays a tie
+     *  breaker only (identifier rule). */
+    public static List<ListGrid.Column> arPaymentColumns() {
+        return List.of(
+                new ListGrid.Column("method", "Method", "text",
+                        "p.payment_method"),
+                new ListGrid.Column("reference", "Reference", "text",
+                        "COALESCE(p.reference, '')"),
+                new ListGrid.Column("received", "Received", "date",
+                        "p.received_at"),
+                new ListGrid.Column("amount", "Amount", "number",
+                        "p.amount"));
+    }
+
+    /** Seed a legacy default direction (newest first) into the form
+     *  when the request carries no sort — the plain ListGrid fallback
+     *  (always ascending) cannot express it. Mirrors the AP module. */
+    static Map<String, String> defaultSort(Map<String, String> form,
+                                           String value) {
+        if (form.containsKey("order") || form.containsKey("sort")) {
+            return form;
+        }
+        Map<String, String> seeded = new LinkedHashMap<>(form);
+        seeded.put("order", value);
+        return seeded;
+    }
+
+    /** One page of a customer's payment history, newest first by
+     *  default. The shared ListGrid filters/sort feed ONE predicate
+     *  shared by the count and the page query (same pattern as the
+     *  AP payments grid). Portable-safe: LIMIT ? OFFSET ? and the
+     *  plain `col < ?` upper bound both stores accept. */
+    public ListGrid.Page<Map<String, Object>> arPaymentPage(
+            long customerId, int page, int size,
+            Map<String, String> form) {
+        var columns = arPaymentColumns();
+        var sort = ListGrid.sort(defaultSort(form, "received:desc"),
+                columns, "received");
+        var filter = ListGrid.filters(form, columns);
+        int sz = ListGrid.size(size);
+        return engines.engine().readTx(conn -> {
+            List<Object> args = new ArrayList<>();
+            args.add(customerId);
+            args.addAll(filter.args());
+            Long n = EngineDb.querySingle(conn,
+                    "SELECT COUNT(*) FROM customer_payments p"
+                    + " WHERE p.customer_id = ?" + filter.sql(),
+                    rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int p = ListGrid.page(page, total, sz);
+            List<Object> pageArgs = new ArrayList<>(args);
+            pageArgs.add(sz);
+            pageArgs.add((long) Math.max(0, p - 1) * sz);
+            List<Map<String, Object>> items = EngineDb.queryList(conn,
+                    "SELECT p.customer_payment_id, p.payment_method,"
+                    + " p.amount, COALESCE(CONCAT('', p.received_at), ''),"
+                    + " COALESCE(p.reference, '') FROM customer_payments p"
+                    + " WHERE p.customer_id = ?" + filter.sql()
+                    + " ORDER BY " + ListGrid.orderBy(columns, sort,
+                            "p.customer_payment_id DESC")
+                    + " LIMIT ? OFFSET ?",
+                    AccountingService::mapPaymentRow,
+                    pageArgs.toArray());
+            return new ListGrid.Page<>(items, total, p, sz);
         });
     }
 
