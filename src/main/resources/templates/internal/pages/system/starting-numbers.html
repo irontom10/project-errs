@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Starting Numbers')}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main class="system-wrap">
+    <div class="a2k-window">
+      <header class="a2k-titlebar system-settings-heading">
+        <h1>Starting Numbers</h1>
+        <a class="a2k-toolbtn a2k-titlebar-exit" th:href="@{/system}">Exit</a>
+      </header>
+      <div class="a2k-plain system-content">
+        <p th:if="${param.saved != null}" role="status">
+          Starting number for <b th:text="${param.saved}">kind</b>
+          saved.</p>
+        <p class="a2k-help">Starting numbers set the first number used
+          for each document series. Existing records are never
+          renumbered: the next number is always the greater of the
+          starting number and the highest existing number plus one,
+          so imported identifiers survive untouched.</p>
+        <form th:each="r : ${rows}" method="post"
+              th:action="@{/system/starting-numbers}"
+              class="a2k-fieldrow">
+          <input type="hidden" name="kind" th:value="${r.kind}"/>
+          <label class="a2k-label" th:for="'start-' + ${r.kind}"
+                 th:text="${r.kind}">workorders</label>
+          <input class="a2k-input" type="number" min="0"
+                 max="9999999999" step="1"
+                 th:id="'start-' + ${r.kind}" name="startValue"
+                 th:value="${r.startValue}" required="required"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save</button>
+        </form>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

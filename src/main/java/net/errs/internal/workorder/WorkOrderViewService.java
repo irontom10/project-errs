@@ -991,13 +991,31 @@ public class WorkOrderViewService {
 
     private String nextTicketNumber(boolean counter) {
         String prefix = counter ? "OC" : "";
+        long shopId = engines.engine().config().shopId();
         return engines.engine().readTx(conn -> {
+            // frmStartWONumber parity (tblStartingNumbers,
+            // kb/03-db-schema-raw.sql:1016): lock the shop's
+            // starting-number row so concurrent derivations
+            // serialize; uq_work_order_number stays the final
+            // guard. The configured start never regresses imported
+            // identifiers: the effective next number is
+            // max(start_value, MAX(data)+1).
+            Long start = EngineDb.querySingle(conn,
+                    "SELECT start_value FROM starting_numbers"
+                    + " WHERE shop_id = ? AND kind = ? FOR UPDATE",
+                    rs -> rs.getLong(1), shopId,
+                    counter ? "ocsales" : "workorders");
             var max = EngineDb.querySingle(conn,
                     "SELECT COALESCE(MAX(CAST(SUBSTRING(work_order_number, ?) AS DECIMAL(50,0))), 0)"
                     + " FROM work_orders WHERE shop_id = ? AND UPPER(work_order_number) REGEXP ?",
                     rs -> rs.getBigDecimal(1), prefix.length() + 1,
-                    engines.engine().config().shopId(), "^" + prefix + "[0-9]+$");
-            return prefix + max.add(java.math.BigDecimal.ONE).toPlainString();
+                    shopId, "^" + prefix + "[0-9]+$");
+            java.math.BigDecimal next = max.add(java.math.BigDecimal.ONE);
+            if (start != null && java.math.BigDecimal.valueOf(start)
+                    .compareTo(next) > 0) {
+                next = java.math.BigDecimal.valueOf(start);
+            }
+            return prefix + next.toPlainString();
         });
     }
 
