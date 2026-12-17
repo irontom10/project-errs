@@ -159,6 +159,7 @@ final class AutosImport {
         cannedLines(db);
         woSublets(db);
         altVendors(db);
+        maintenance(db);
         // The accounting carry-over (GL journal, AR, AP) runs on the
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
@@ -168,6 +169,7 @@ final class AutosImport {
                 "tblTypeofPayment", "tblARPaymentHeader",
                 "tblARPaymentDetail", "tblAPHeader", "tblAPDetail",
                 "tblAPPayments", "tblWOSublet", "tblPartsAltVendors",
+                "tblReminders", "tblRemindersSet",
                 // Consumed as the customer type/source lookup maps,
                 // not imported as tables (the Python reference rule).
                 "tblCustomerTypes", "tblSourceofCustomer");
@@ -793,6 +795,115 @@ final class AutosImport {
         }
         System.out.printf("tblPartsAltVendors: %d mapped, %d retained"
                 + " only in source%n", mapped, count - mapped);
+    }
+
+    /** tblReminders + tblRemindersSet -> maintenance_plans +
+     *  maintenance_reminders: the legacy maintenance family (the
+     *  Python reference importer's maintenance lane; ReminderService
+     *  and VehicleServiceDueReport read the ERRS tables). Plans:
+     *  ReminderName is NOT NULL — a blank name stays in source; the
+     *  legacy DefaultDays/DefaultMiles 0/empty are no interval, so
+     *  a plan without a positive interval stays in source
+     *  (ck_maintenance_has_interval). Reminders: an orphan/unimported
+     *  ReminderID or an orphan VehicleID stays in source (asset_id
+     *  is NOT NULL); a CustomerID derefs to NULL as legacy
+     *  tolerated; DateFinished/DateDue carry their DATE part, a
+     *  negative/null Mileage stays unset, DateSent lands as the
+     *  notification timestamp and the legacy Sent flag derives the
+     *  status done/active (ck_reminder_status). F10: neither target
+     *  carries a unique key — one insert per legacy row by
+     *  construction. No external_record_links entries (the
+     *  part_groups/part_aliases precedent). */
+    private void maintenance(Database db) throws SQLException, IOException {
+        Map<String,Long> planIds = new LinkedHashMap<>();
+        int count = 0;
+        int mapped = 0;
+        Table plans = db.getTable("tblReminders");
+        if (plans != null) {
+            for (Row row : plans) {
+                count++;
+                String rid = Objects.toString(row.get("ReminderID"), "")
+                        .trim();
+                String name = Objects.toString(row.get("ReminderName"), "")
+                        .trim();
+                if (name.isEmpty()) continue;
+                Integer days = positiveInt(row.get("DefaultDays"));
+                Integer miles = positiveInt(row.get("DefaultMiles"));
+                if (days == null && miles == null) continue;
+                Long id = insertReturnKey(c,
+                        "INSERT INTO maintenance_plans (name,"
+                        + " interval_days, interval_miles, active)"
+                        + " VALUES (?,?,?,TRUE)", name, days, miles);
+                if (!rid.isEmpty()) planIds.put(rid, id);
+                mapped++;
+            }
+        }
+        Table rems = db.getTable("tblRemindersSet");
+        int rcount = 0;
+        int rmapped = 0;
+        if (rems != null) {
+            for (Row row : rems) {
+                rcount++;
+                Long plan = planIds.get(Objects.toString(
+                        row.get("ReminderID"), "").trim());
+                if (plan == null) continue;
+                Long asset = ref("assets", row.get("VehicleID"));
+                if (asset == null) continue;
+                String cid = Objects.toString(row.get("CustomerID"), "")
+                        .trim();
+                exec(c, "INSERT INTO maintenance_reminders"
+                        + " (maintenance_plan_id, asset_id, customer_id,"
+                        + " last_service_at, next_due_on,"
+                        + " next_due_mileage, last_notified_at, status)"
+                        + " VALUES (?,?,?,?,?,?,?,?)",
+                        plan, asset,
+                        cid.isEmpty() ? null : ref("customers", cid),
+                        datePart(row.get("DateFinished")),
+                        datePart(row.get("DateDue")),
+                        nonNegInt(row.get("Mileage")),
+                        timestamp(row.get("DateSent")),
+                        yes(row, "Sent") ? "done" : "active");
+                rmapped++;
+            }
+        }
+        System.out.printf("tblReminders: %d mapped, %d retained only in"
+                + " source%n", mapped, count - mapped);
+        System.out.printf("tblRemindersSet: %d mapped, %d retained only"
+                + " in source%n", rmapped, rcount - rmapped);
+    }
+
+    /** A legacy datetime's DATE part (the Python reference stores
+     *  DateFinished/DateDue as their date). Jackcess hands SHORT_DATE_TIME
+     *  cells over as java.time.LocalDateTime (older layouts as
+     *  java.util.Date — both land). */
+    private static java.sql.Date datePart(Object v) {
+        if (v instanceof java.time.LocalDateTime dt)
+            return java.sql.Date.valueOf(dt.toLocalDate());
+        return v instanceof java.util.Date d
+                ? java.sql.Date.valueOf(
+                        new java.sql.Date(d.getTime()).toLocalDate())
+                : null;
+    }
+
+    /** A legacy datetime as its timestamp; null stays null. */
+    private static java.sql.Timestamp timestamp(Object v) {
+        if (v instanceof java.time.LocalDateTime dt)
+            return java.sql.Timestamp.valueOf(dt);
+        return v instanceof java.util.Date d
+                ? new java.sql.Timestamp(d.getTime()) : null;
+    }
+
+    /** A positive legacy interval cell (0/negative/null = no
+     *  interval — the ck_maintenance_has_interval rule). */
+    private static Integer positiveInt(Object v) {
+        return v instanceof Number n && n.intValue() > 0
+                ? n.intValue() : null;
+    }
+
+    /** A non-negative legacy mileage cell (negative/null unset). */
+    private static Integer nonNegInt(Object v) {
+        return v instanceof Number n && n.intValue() >= 0
+                ? n.intValue() : null;
     }
 
     /** A legacy year cell (tblCanedHeader EarlyYear/LateYear): a
