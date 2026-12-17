@@ -46,9 +46,19 @@ class AttachmentPageTest {
     private final List<Long> woIds = new ArrayList<>();
     private final List<Long> custIds = new ArrayList<>();
     private final List<Long> attachmentIds = new ArrayList<>();
+    private long auditFloor;
+
+    @org.junit.jupiter.api.BeforeEach
+    void captureAuditFloor() throws Exception {
+        auditFloor = queryLong("SELECT COALESCE(MAX(event_id), 0)"
+                + " FROM errs_audit_events");
+    }
 
     @AfterEach
     void cleanUp() throws Exception {
+        // upload/delete audit rows belong to this run only
+        exec("DELETE FROM errs_audit_events WHERE event_id > ?",
+                auditFloor);
         for (Long id : attachmentIds) {
             try {
                 attachments.delete(id, 0);

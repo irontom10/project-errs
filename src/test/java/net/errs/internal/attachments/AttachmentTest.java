@@ -139,6 +139,15 @@ class AttachmentTest {
     }
 
     @Test
+    void badEntityLeavesNoOrphanFile() throws Exception {
+        assertThrows(ErrsException.NotFound.class, () -> service.upload(
+                pdf("orphan.pdf", "x"), "workorder", 987654321L, 7L));
+        Path dir = tempDir.resolve(String.valueOf(h.shopId()));
+        assertEquals(0, Files.exists(dir) ? Files.list(dir).count() : 0,
+                "a bad entity id must never store a file");
+    }
+
+    @Test
     void duplicatesAreIndependentRows() throws Exception {
         service.upload(pdf("same.pdf", "identical"), "workorder", woId, 7L);
         service.upload(pdf("same.pdf", "identical"), "workorder", woId, 7L);

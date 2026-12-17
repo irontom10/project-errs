@@ -202,6 +202,15 @@ public class AttachmentService {
         if (bytes.length == 0) {
             throw new ErrsException.Validation("Select a file to attach.");
         }
+        // Prove the record exists before touching the disk: a bad
+        // entity id must never orphan a stored file.
+        String label;
+        try (Connection conn = ds.getConnection()) {
+            label = entityLabel(conn, entityType, entityId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant(
+                    "attachment lookup failed", e);
+        }
         String sha = sha256(bytes);
         String storageName = UUID.randomUUID().toString() + "." + ext;
         Path dir = shopRoot();
@@ -215,7 +224,6 @@ public class AttachmentService {
                     + e.getMessage());
         }
         try (Connection conn = ds.getConnection()) {
-            String label = entityLabel(conn, entityType, entityId);
             long id = EngineDb.insertReturnKey(conn,
                     "INSERT INTO attachments (shop_id, entity_type,"
                     + " entity_id, file_name, content_type, size_bytes,"
