@@ -1,14 +1,21 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Work Order Parts')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Work Order Parts')}"></head>
 <body>
 <div class="a2k-desktop">
-  <div style="padding:8px;">
+  <div class="wo-line-pad" style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Work Order Parts')}"></div>
 
       <!-- legacy frmWorkOrderParts toolbar (vm/shots/partsblowup.png):
-           Quick List / Find Part / Print Order / Close -->
+           Quick List / Find Part / Print Order / Close. Legacy carried
+           the pair on two commands (corpus str16 57002-57009:
+           acFindPart -> frmPartsSearch, acSearchParts/acPartsQuickList
+           -> the parts list) but both surfaces collapse onto the ERRS
+           /parts search grid — the frmWODetail menu already maps Find
+           Part, View Parts Quick List and Search Parts Catalogue all
+           to /parts (detail.html); the wo parameter keeps the
+           Add-to-WO rows scoped to this WO. -->
       <div class="a2k-toolbar" style="gap:2px;">
         <a class="a2k-tbbtn" th:if="${linesEditable}" th:href="@{/parts(wo=${woId})}"
            title="parts quick list">
@@ -39,21 +46,29 @@
           <thead>
             <tr>
               <th>Part #</th><th>Part Description</th><th>Vendor</th>
-              <th>Quantity</th><th>Hazard</th><th>Core Dep</th>
-              <th>Cost</th><th>Retail</th><th>Ext Price</th>
+              <th class="num">Quantity</th><th class="num">Hazard</th>
+              <th class="num">Core Dep</th><th class="num">Cost</th>
+              <th class="num">Retail</th><th class="num">Ext Price</th>
             </tr>
           </thead>
           <tbody>
             <tr th:each="p : ${rows}">
               <td th:text="${p.partNumber}">p#</td>
-              <td th:text="${p.description}">d</td>
+              <!-- wo-desc wraps the description at a sane width instead
+                   of the legacy mid-word cut -->
+              <td class="wo-desc" th:text="${p.description}">d</td>
               <td th:text="${p.vendor}">i</td>
               <td class="num"
-                  th:text="${p.qty}">q</td>
-              <td class="num" th:text="${p.hazard}">h</td>
-              <td class="num" th:text="${p.coreDep}">c</td>
-              <td class="num" th:text="${p.cost}">c</td>
-              <td class="num" th:text="${p.price}">r</td>
+                  th:text="${p.qty.stripTrailingZeros().toPlainString()}">q</td>
+              <td class="num" th:text="${#numbers.formatDecimal(
+                   p.hazard, 1, 'COMMA', 2, 'POINT')}">h</td>
+              <td class="num" th:text="${#numbers.formatDecimal(
+                   p.coreDep, 1, 'COMMA', 2, 'POINT')}">c</td>
+              <td class="num"
+                  th:text="${p.cost == null ? '—' : '$' + #numbers.formatDecimal(
+                   p.cost, 1, 'COMMA', 2, 'POINT')}">c</td>
+              <td class="num" th:text="'$' + ${#numbers.formatDecimal(
+                   p.price, 1, 'COMMA', 2, 'POINT')}">r</td>
               <td class="num"
                   th:text="'$' + ${#numbers.formatDecimal(
                        p.qty * p.price, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
@@ -62,6 +77,15 @@
               <td colspan="9">No parts lines.</td>
             </tr>
           </tbody>
+          <!-- line-count foot grounds the datasheet instead of leaving
+               the legacy dead void under a short line list -->
+          <tfoot th:if="${!#lists.isEmpty(rows)}">
+            <tr>
+              <td colspan="9"
+                  th:text="${#lists.size(rows)} + (${#lists.size(rows)} == 1
+                   ? ' part line' : ' part lines')">1 part line</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
 
@@ -73,7 +97,7 @@
         <input class="a2k-input a2k-hl" style="width:220px"
                name="description" placeholder="part description"/>
         <input class="a2k-input" style="width:90px" name="quantity" type="number" step="0.0001" required
-                   oninput="this.setCustomValidity(this.valueAsNumber === 0 ? 'Enter a nonzero quantity.' : '')"
+               oninput="this.setCustomValidity(this.valueAsNumber === 0 ? 'Enter a nonzero quantity.' : '')"
                placeholder="qty" value="1"/>
         <input class="a2k-input" style="width:90px" name="unitPrice" type="number" step="0.0001"
                placeholder="Automatic"/>

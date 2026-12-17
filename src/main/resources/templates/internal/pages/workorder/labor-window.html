@@ -1,20 +1,30 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: head('Work Order Labor')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Work Order Labor')}"></head>
 <body>
 <div class="a2k-desktop">
-  <div style="padding:8px;">
+  <div class="wo-line-pad" style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Work Order Labor')}"></div>
 
-      <!-- legacy frmWorkOrderLabor toolbar (vm/shots/laborblowup.png):
-           Quick List / Find Labor Type / Print Order / Close -->
+      <!-- legacy frmWorkOrderLabor toolbar (vm/shots/
+           wo-labor-detail-blowup.png): Quick List / Find Labor Type /
+           Print Order / Close. The pair is TWO distinct legacy surfaces
+           (corpus str16 56909-56914): Quick List = Labor Type Quick
+           List (acLaborQuickList / acViewLaborType -> the type-list
+           report, the same destination the frmWODetail menu carries)
+           and Find Labor Type = acFindLaborType -> frmLaborTypeSearch
+           (the /labor search surface; the wo parameter keeps the
+           Add-to-WO rows scoped to this WO). -->
       <div class="a2k-toolbar" style="gap:2px;">
-        <a class="a2k-tbbtn" th:if="${linesEditable}" th:href="@{/labor(wo=${woId})}" title="labor type quick list">
+        <a class="a2k-tbbtn" th:if="${linesEditable}"
+           th:href="@{/reports/view/labor-type-list}"
+           title="labor type quick list (legacy acLaborQuickList / acViewLaborType)">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="4" y="4" width="16" height="16" fill="#ffff00" stroke="#888"/><path d="M7 9 H17 M7 13 H17 M7 17 H13" stroke="#555" stroke-width="2"/></svg>
           <span class="cap">Quick List</span>
         </a>
-        <a class="a2k-tbbtn" th:if="${linesEditable}" th:href="@{/labor(wo=${woId})}" title="labor type search">
+        <a class="a2k-tbbtn" th:if="${linesEditable}" th:href="@{/labor(wo=${woId})}"
+           title="labor type search (legacy acFindLaborType, frmLaborTypeSearch)">
           <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="10" cy="8" r="3" fill="#2244aa"/><path d="M5 18 Q10 12 15 18 Z" fill="#2244aa"/><circle cx="17" cy="8" r="3" fill="#2244aa"/><path d="M12 18 Q17 12 22 18 Z" fill="#2244aa"/></svg>
           <span class="cap">Find Labor Type</span>
         </a>
@@ -36,25 +46,38 @@
         <table class="a2k-grid wo-win">
           <thead>
             <tr>
-              <th>Labor Type Description</th><th>Price</th>
-              <th>Mechanic</th><th>Total</th><th>Time</th>
+              <th>Labor Type Description</th><th class="num">Price</th>
+              <th>Mechanic</th><th class="num">Total</th><th class="num">Time</th>
             </tr>
           </thead>
           <tbody>
             <tr th:each="l : ${rows}">
-              <td class="a2k-hl" th:text="${l.title}">t</td>
+              <!-- legacy blow-up row: the highlighted description cell;
+                   wo-desc wraps it at a sane width instead of the legacy
+                   mid-word cut -->
+              <td class="a2k-hl wo-desc" th:text="${l.title}">t</td>
               <td class="num" th:text="'$' + ${#numbers.formatDecimal(
                    l.price, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               <td th:text="${l.mechanic}">m</td>
-              <td class="num" th:text="${l.hours == null} ? '—' : '$' + ${#numbers.formatDecimal(
+              <td class="num"
+                  th:text="${l.hours == null ? '—' : '$' + #numbers.formatDecimal(
                    l.hours * l.price, 1, 'COMMA', 2, 'POINT')}">$0.00</td>
               <td class="num"
-                  th:text="${l.hours == null ? '—' : l.hours}">0.00</td>
+                  th:text="${l.hours == null ? '—' : l.hours.stripTrailingZeros().toPlainString()}">0.00</td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
               <td colspan="5">No labor lines.</td>
             </tr>
           </tbody>
+          <!-- line-count foot grounds the datasheet instead of leaving
+               the legacy dead void under a short line list -->
+          <tfoot th:if="${!#lists.isEmpty(rows)}">
+            <tr>
+              <td colspan="5"
+                  th:text="${#lists.size(rows)} + (${#lists.size(rows)} == 1
+                   ? ' labor line' : ' labor lines')">1 labor line</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>
