@@ -65,3 +65,17 @@
   .wo-page .a2k-dropdown a, .wo-page .a2k-dropdown .off { white-space:normal; }
   .wo-page .a2k-statusbar .cell.blank { display:none; }
 }
+
+/* fx-wo-labor-detail-display: expanded WO labor/parts blow-up windows
+   (legacy frmWorkOrderLabor / frmWorkOrderParts; vm/shots/
+   wo-labor-detail-blowup.png + partsblowup.png). The legacy captures cut
+   long descriptions mid-word and left the rest of the window a dead
+   void: wrap the description column at a sane max-width, ground the
+   datasheet with a line-count foot, and let the sheet surface fill the
+   window down to the statusbar (Access datasheet convention) instead of
+   exposing dead desktop gray. */
+.a2k-grid.wo-win td.wo-desc { white-space:normal; overflow-wrap:anywhere; max-width:34em; vertical-align:top; }
+.wo-line-pad { flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
+.wo-line-pad .a2k-window { flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
+.wo-line-pad .a2k-gridwrap { flex:1 1 auto; min-height:0; }
+.a2k-grid.wo-win tfoot td { border-top:1px solid var(--a2k-black); font-weight:bold; }
