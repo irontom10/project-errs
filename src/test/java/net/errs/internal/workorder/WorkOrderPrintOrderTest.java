@@ -116,6 +116,9 @@ class WorkOrderPrintOrderTest {
     @Test
     void printOrderPagesRenderLinesInLineOrder() throws Exception {
         long wo = plantWo("PR");
+        String today = java.time.LocalDate.now().format(
+                java.time.format.DateTimeFormatter.ofPattern(
+                        "EEEE, MMMM d, uuuu", java.util.Locale.US));
         mvc.perform(get("/workorders/" + wo + "/print-order")
                         .param("kind", "parts"))
                 .andExpect(status().isOk())
@@ -130,7 +133,11 @@ class WorkOrderPrintOrderTest {
                 .andExpect(content().string(
                         org.hamcrest.Matchers.containsString("WO #")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(
-                        org.hamcrest.Matchers.containsString("R8PO-LABOR-PR"))));
+                        org.hamcrest.Matchers.containsString("R8PO-LABOR-PR"))))
+                .andExpect(content().string(org.hamcrest.Matchers
+                        .containsString("report-footer")))
+                .andExpect(content().string(org.hamcrest.Matchers
+                        .containsString(today)));
         mvc.perform(get("/workorders/" + wo + "/print-order")
                         .param("kind", "labor"))
                 .andExpect(status().isOk())

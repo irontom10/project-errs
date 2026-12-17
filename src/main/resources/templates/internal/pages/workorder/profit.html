@@ -33,5 +33,6 @@
 <tr><td>Sales tax</td><td th:text="${profit.tax == null ? '' : '$' + #numbers.formatDecimal(profit.tax, 1, 'COMMA', 2, 'POINT')}"></td></tr>
 <tr><td>WO grand total</td><td th:text="${profit.grandTotal == null ? '' : '$' + #numbers.formatDecimal(profit.grandTotal, 1, 'COMMA', 2, 'POINT')}"></td></tr>
 </table>
+<footer class="report-footer" th:text="${T(net.errs.internal.reports.ReportService).printedOn()}"></footer>
 </main></body>
 </html>

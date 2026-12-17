@@ -20,5 +20,6 @@
   <tr th:if="${#lists.isEmpty(printOrders.printLabor)}"><td colspan="3">No labor on this work order.</td></tr>
   </tbody></table>
 </section>
+<footer class="report-footer" th:text="${T(net.errs.internal.reports.ReportService).printedOn()}"></footer>
 </main></body>
 </html>

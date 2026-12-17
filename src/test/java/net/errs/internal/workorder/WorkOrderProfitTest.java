@@ -102,6 +102,9 @@ class WorkOrderProfitTest {
     @Test
     void profitWindowRendersTheLegacyFieldSet() throws Exception {
         long wo = plantWo("RT");
+        String today = java.time.LocalDate.now().format(
+                java.time.format.DateTimeFormatter.ofPattern(
+                        "EEEE, MMMM d, uuuu", java.util.Locale.US));
         mvc.perform(get("/workorders/" + wo + "/profit"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("internal/pages/workorder/profit"))
@@ -110,6 +113,8 @@ class WorkOrderProfitTest {
                 .andExpect(content().string(containsString("WORK ORDER PROFIT")))
                 .andExpect(content().string(containsString(
                         "Do NOT Include Hazard, Core, or FET Charges")))
+                .andExpect(content().string(containsString("report-footer")))
+                .andExpect(content().string(containsString(today)))
                 // parts: 2 x 10 = 20.00 sell, 2 x 6 = 12.00 cost,
                 // profit 8.00
                 .andExpect(content().string(containsString("20.00")))

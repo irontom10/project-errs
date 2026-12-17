@@ -20,11 +20,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class ReportPageController implements NavMenuContributor {
 
     private final ReportService reports;
+    private final ReportDocumentService documents;
     private final Map<String, ReportFamily> families;
 
     public ReportPageController(ReportService reports,
+                                ReportDocumentService documents,
                                 List<ReportFamily> familyBeans) {
         this.reports = reports;
+        this.documents = documents;
         this.families = new java.util.HashMap<>();
         for (ReportFamily family : familyBeans) {
             this.families.put(family.reportId(), family);
@@ -148,7 +151,58 @@ public class ReportPageController implements NavMenuContributor {
                 ReportService.MAX_EXPORT_ROWS,
                 "",
                 "asc");
-        
+
+        // Legacy single-record documents (kb/16 rep_inv_print /
+        // rep_est_print / rep_mechsheet): wo-invoice, wo-estimate and
+        // mech-worksheet print ONE record as a paper document. A
+        // record parameter selects it; without one the route offers a
+        // record selector over the family's own rows. The list export
+        // path below is untouched for every other family.
+        String docKind = ReportDocumentService.docKindOf(reportId);
+        if (docKind != null) {
+            String recordKey = ReportDocumentService.recordKeyOf(docKind);
+            String record = ReportDocumentService.filterText(
+                    filterMap, recordKey);
+            if (record != null) {
+                Map<String, Object> document = switch (docKind) {
+                    case "invoice" -> documents.invoice(record);
+                    case "estimate" -> documents.estimate(record);
+                    default -> documents.worksheet(record,
+                            !"false".equals(ReportDocumentService
+                                    .filterText(filterMap, "withPL")),
+                            ReportDocumentService.filterText(
+                                    filterMap, "mech"));
+                };
+                model.addAttribute("document", document);
+                model.addAttribute("reportId", reportId);
+                model.addAttribute("reportName", family.reportName());
+                model.addAttribute("params", params);
+                model.addAttribute("copies",
+                        ReportService.clampCopies(copies));
+                model.addAttribute("printedOn", printedOn());
+                model.addAttribute("title",
+                        family.reportName() + " - Print");
+                return "internal/pages/reports/print";
+            }
+            // selector: bounded candidates from the family itself so
+            // criteria (from/to/q/...) behave exactly like the list.
+            ReportService.ReportResult candidates = family.execute(
+                    new ReportService.ReportParams(params.from(),
+                            params.to(), params.filters(), 0, 200,
+                            "", "asc"));
+            model.addAttribute("selector", Map.of(
+                    "recordKey", recordKey,
+                    "rowKey", ReportDocumentService.rowKeyOf(docKind),
+                    "columns", selectorColumns(family, docKind),
+                    "rows", candidates.rows()));
+            model.addAttribute("reportId", reportId);
+            model.addAttribute("reportName", family.reportName());
+            model.addAttribute("params", params);
+            model.addAttribute("title",
+                    family.reportName() + " - Print");
+            return "internal/pages/reports/print";
+        }
+
         ReportService.ReportResult result = ReportService.export(family, params);
 
         // legacy frmSelectLabel (pCols/pStart) label-sheet selection
@@ -175,12 +229,42 @@ public class ReportPageController implements NavMenuContributor {
         model.addAttribute("params", params);
         // legacy frmCopysToPrint: number of print copies (1..5)
         model.addAttribute("copies", ReportService.clampCopies(copies));
-        model.addAttribute("printMode", true);
-        model.addAttribute("printedOn", java.time.LocalDate.now().format(
-                java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d, uuuu",
-                        java.util.Locale.US)));
+        model.addAttribute("printLayout", printLayoutOf(reportId));
+        model.addAttribute("printedOn", printedOn());
         model.addAttribute("title", family.reportName() + " - Print");
         return "internal/pages/reports/print";
+    }
+
+    /** Per-family print layout metadata (kb/16): null = plain list
+     *  table; "stock-sheet" = the legacy inventory worksheet
+     *  write-in grid. The label sheet stays driven by the parsed
+     *  frmSelectLabel pCols/pStart selection, and the vehicle header
+     *  by the family's own result metadata — so the template holds
+     *  no reportId comparisons beyond the form action. */
+    private static String printLayoutOf(String reportId) {
+        return "inventory-worksheet".equals(reportId)
+                ? "stock-sheet" : null;
+    }
+
+    /** Legacy footer date: shared with the PDF route so browser
+     *  print and PDF footers always agree. */
+    private static String printedOn() {
+        return ReportService.printedOn();
+    }
+
+    /** Candidate columns of the record selector, taken from the
+     *  family's own column metadata so labels never drift. */
+    private static List<ReportService.Column> selectorColumns(
+            ReportFamily family, String docKind) {
+        List<String> keys = switch (docKind) {
+            case "invoice" -> List.of("invoiceNumber", "woNumber",
+                    "customer", "invoiceDate");
+            case "estimate" -> List.of("estimateNumber", "estimateDate",
+                    "customer");
+            default -> List.of("woNumber", "employee");
+        };
+        return family.columns().stream()
+                .filter(c -> keys.contains(c.key())).toList();
     }
 
     /** Digit-only positive integer (frmSelectLabel pCols/pStart);

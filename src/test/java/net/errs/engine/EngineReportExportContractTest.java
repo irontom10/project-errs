@@ -41,7 +41,7 @@ class EngineReportExportContractTest {
     void exportsMoreThanTheInteractiveLimit() {
         Family f = new Family(1501, 10000);
         ReportApiController api = new ReportApiController(null,
-                new ReportPdfService(), List.of(f));
+                new ReportPdfService(), null, List.of(f));
         String csv = api.csv("fixture", null, null,
                 Map.of("size", "25", "q", "example"));
         assertTrue(csv.startsWith("id,name\r\n0,Record (0)\r\n"));
@@ -56,7 +56,7 @@ class EngineReportExportContractTest {
         for (Family f : List.of(new Family(10001, 10000),
                 new Family(2000, 500))) {
             ReportApiController api = new ReportApiController(null,
-                    new ReportPdfService(), List.of(f));
+                    new ReportPdfService(), null, List.of(f));
             assertThrows(ErrsException.Validation.class,
                     () -> api.csv("fixture", null, null, Map.of()));
         }
@@ -66,7 +66,7 @@ class EngineReportExportContractTest {
     void emptyCsvStillHasStableColumns() {
         Family f = new Family(0, 10000);
         assertEquals("id,name\r\n", new ReportApiController(null,
-                new ReportPdfService(), List.of(f))
+                new ReportPdfService(), null, List.of(f))
                 .csv("fixture", null, null, Map.of()));
     }
 
@@ -74,7 +74,7 @@ class EngineReportExportContractTest {
     void pdfKeepsLiteralParenthesesAndNumbersPages() throws Exception {
         Family f = new Family(120, 10000);
         ReportApiController api = new ReportApiController(null,
-                new ReportPdfService(), List.of(f));
+                new ReportPdfService(), null, List.of(f));
         byte[] data = api.pdf("fixture", null, null, "1", Map.of()).getBody();
         assertNotNull(data);
         try (var doc = Loader.loadPDF(data)) {
