@@ -23,7 +23,7 @@ final class AutosImport {
     static final List<Mapping> TABLES = List.of(
         new Mapping("tblCustomers","CustomerID","customers","customer_id",
                 "company_name","CompanyName","first_name","ContactFirstName","last_name","ContactLastName",
-                "internal_comments","InternalComments","customer_type","TypeID","tax_exemption_reference","ResaleNo"),
+                "internal_comments","InternalComments","tax_exemption_reference","ResaleNo"),
         new Mapping("tblVehicles","Vehicle ID","assets","asset_id",
                 "manufacturer","Make","model","Model","unit_number","VehicleTagID","vin","Vin","color","Color",
                 "engine","Engine","transmission","Trans","license_plate","License","license_region","LicState","notes","Comments"),
@@ -56,7 +56,26 @@ final class AutosImport {
         // map, so they land in the dedicated cannedLines() block
         // after the loop.
         new Mapping("tblCanedHeader","CanedID","canned_jobs","canned_job_id",
-                "description","Desc","name","Name","manufacturer","Make","model","Model")
+                "description","Desc","name","Name","manufacturer","Make","model","Model"),
+        // Employee notes (ReminderService: tblInternalReminders ->
+        // internal_reminders, the legacy "reminders" feature's employee
+        // note board). emp_id is the legacy free-form employee code
+        // text (ReminderService.internalColumns), NOT a resolved
+        // employee reference. shop_id/ir_date/ir_time land through the
+        // projection: the shop scoping is the importer's, and the two
+        // datetime cells do not round-trip through the export sync's
+        // string comparison (the text-only editable rule).
+        new Mapping("tblInternalReminders","ReminderID","internal_reminders",
+                "internal_reminder_id","emp_id","EmpID","notes","IRNotes"),
+        // Standard recommendations library (migration 0019: legacy
+        // tblStandardRecommendations backs frmStrdRec, a maintained
+        // WO-detail surface — 0 rows in the shop MDB but the ERRS
+        // counterpart is created empty). RecTitle/RecDetail carry
+        // over; a blank title keeps the row in source (the
+        // labor_codes Title NOT NULL rule).
+        new Mapping("tblStandardRecommendations","RecID",
+                "standard_recommendations","standard_recommendation_id",
+                "rec_title","RecTitle","rec_detail","RecDetail")
     );
 
     private final Connection c;
@@ -64,6 +83,13 @@ final class AutosImport {
     private final long shopId;
     private final Map<String,Map<String,Long>> ids = new HashMap<>();
     private final Map<Long,Integer> lines = new HashMap<>();
+    /** tblCustomerTypes TypeID -> TypeDesc and tblSourceofCustomer
+     *  SourceID -> SourceOfCustomer: lookup maps the customers
+     *  projection resolves TypeID/SourceID through (the
+     *  backfill_customer_source_type.py rule). Empty when the shop
+     *  MDB lacks the table — the projection then keeps the raw code. */
+    private Map<String,String> customerTypes = Map.of();
+    private Map<String,String> customerSources = Map.of();
     /** Shop A–D price level ids, seeded at import start. */
     private final Map<String, Long> priceLevelIds = new LinkedHashMap<>();
     /** Lazy shop stock locations: code (upper) -> id, plus the
@@ -102,6 +128,13 @@ final class AutosImport {
         }
         exec(c,"INSERT INTO external_systems(external_system_id,system_code,display_name,system_kind)"
                 +" VALUES(1,'autos2000','Autos2000','access')");
+        // The customer type/source lookup maps (the Python reference
+        // exports them as "lookup maps for customer type/source
+        // (not imported as tables)"): the customers projection
+        // resolves the legacy codes through them.
+        customerTypes = lookup(db, "tblCustomerTypes", "TypeID", "TypeDesc");
+        customerSources = lookup(db, "tblSourceofCustomer",
+                "SourceID", "SourceOfCustomer");
         // The import is the explicit setup moment that carries the
         // legacy RetailPrice A–D data: seed the shop's price levels
         // first so part_prices rows have somewhere to land.
@@ -150,6 +183,9 @@ final class AutosImport {
         laborTracks(db);
         cannedLines(db);
         estimates(db);
+        woSublets(db);
+        altVendors(db);
+        maintenance(db);
         // The accounting carry-over (GL journal, AR, AP) runs on the
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
@@ -161,7 +197,11 @@ final class AutosImport {
                 "tblGLChartofAccounts", "tblGLTransactions",
                 "tblTypeofPayment", "tblARPaymentHeader",
                 "tblARPaymentDetail", "tblAPHeader", "tblAPDetail",
-                "tblAPPayments");
+                "tblAPPayments", "tblWOSublet", "tblPartsAltVendors",
+                "tblReminders", "tblRemindersSet",
+                // Consumed as the customer type/source lookup maps,
+                // not imported as tables (the Python reference rule).
+                "tblCustomerTypes", "tblSourceofCustomer");
         for (String name : db.getTableNames())
             if (TABLES.stream().noneMatch(m -> m.source().equalsIgnoreCase(name))
                     && dedicated.stream().noneMatch(name::equalsIgnoreCase))
@@ -180,6 +220,22 @@ final class AutosImport {
     private Long ref(String table, Object key) { return ids.get(table).get(Objects.toString(key,"")); }
     private static boolean yes(Row r,String field) { return Boolean.TRUE.equals(r.get(field)); }
 
+    /** A legacy lookup table (key column -> text column) as a map,
+     *  trimmed on both sides; an absent table yields an empty map
+     *  (the callers fall back to the raw code). */
+    private static Map<String,String> lookup(Database db, String table,
+            String key, String value) throws IOException {
+        Map<String,String> map = new LinkedHashMap<>();
+        Table t = db.getTable(table);
+        if (t == null) return map;
+        for (Row row : t) {
+            String k = Objects.toString(row.get(key), "").trim();
+            if (!k.isEmpty())
+                map.put(k, Objects.toString(row.get(value), "").trim());
+        }
+        return map;
+    }
+
     private boolean project(String table,String key,Row r,Map<String,Object> f) {
         switch (table) {
             case "customers" -> {
@@ -197,7 +253,25 @@ final class AutosImport {
                                 ? (!company.isBlank() && contact ? "business" : "person")
                                 : (company.isBlank() ? "person" : "business"));
                 f.put("customer_since",r.get("CustSince"));
-                f.put("customer_source",r.get("SourceID"));
+                // TypeID/SourceID resolve through the lookup maps
+                // (the backfill_customer_source_type.py rule the
+                // CustomerTypeReport/CustomerSourceReport javadocs
+                // document): the code lands as its description
+                // ('Ret' -> 'Retail'), an unknown code or the
+                // legacy zero/blank source stays unset. customer_type
+                // is NOT an editable column: the export sync must not
+                // write the resolved name back into the legacy code
+                // column (the customer_source rule). A shop MDB
+                // without the lookup table keeps the raw code.
+                String typeId = Objects.toString(r.get("TypeID"), "").trim();
+                if (!typeId.isEmpty())
+                    f.put("customer_type", customerTypes.isEmpty() ? typeId
+                            : customerTypes.get(typeId));
+                String sourceId = Objects.toString(r.get("SourceID"), "")
+                        .trim();
+                if (!sourceId.isEmpty() && !"0".equals(sourceId))
+                    f.put("customer_source", customerSources.isEmpty()
+                            ? sourceId : customerSources.get(sourceId));
                 f.put("tax_exempt",yes(r,"TaxExempt"));
                 // Legacy credit limit (tblCustomers.CreditLim)
                 // carries over; ck_customers_credit keeps negatives
@@ -428,6 +502,27 @@ final class AutosImport {
                 if (customer==null) return false;
                 f.put("customer_id",customer);
                 f.put("vehicle_id",ref("assets",r.get("VehicleID")));
+            }
+            case "internal_reminders" -> {
+                // Shop-scoped employee notes (ReminderService: legacy
+                // tblInternalReminders -> internal_reminders). The
+                // datetime cells land as timestamps (jackcess hands
+                // SHORT_DATE_TIME over as LocalDateTime); nulls stay
+                // null (the Python import_reminders.py dt() rule).
+                f.put("shop_id",shopId);
+                f.put("ir_date",timestamp(r.get("IRDate")));
+                f.put("ir_time",timestamp(r.get("IRTime")));
+            }
+            case "standard_recommendations" -> {
+                // Migration 0019: rec_title/rec_detail are NOT NULL —
+                // a blank title keeps the row in source (the
+                // labor_codes Title rule) and a null detail lands as
+                // '' (the legacy Memo cell tolerates null; the ERRS
+                // column does not).
+                f.put("shop_id",shopId);
+                if (Objects.toString(r.get("RecTitle"),"").trim().isEmpty())
+                    return false;
+                if (f.get("rec_detail")==null) f.put("rec_detail","");
             }
             default -> throw new IllegalStateException(table);
         }
@@ -891,6 +986,215 @@ final class AutosImport {
         System.out.printf("tblQEParts/tblQELabor: %d mapped,"
                 + " %d retained only in source%n", lineMapped,
                 lineCount - lineMapped);
+    }
+
+    /** tblWOSublet -> work_order_sublets: the legacy sublet lines
+     *  (kb/03: LineNo/WorkOrderID/SubletCompany/SubletDesc/
+     *  SubletCost/SubletSell/Taxable — the WO detail's sublet band,
+     *  WorkOrderViewService). SubletCompany is free text: it
+     *  resolves to a vendor only on a trimmed exact CompanyName
+     *  match, first vendor wins (the Python reference importer's
+     *  setdefault rule); a mismatch stays NULL as legacy tolerated.
+     *  The description falls back to the company name
+     *  (SubletDesc or SubletCompany or ''), LineNo carries over
+     *  verbatim and uq_wo_sublet_line holds — F10: a seen-set on
+     *  wo+NUL+LineNo skips exact repeats; a row without a numeric
+     *  LineNo stays in source (the canned-line rule). Rows on a
+     *  work order that did not import (orphan WorkOrderID) stay in
+     *  source. Null costs coalesce to 0 (the reference's money4
+     *  default; sale_price is NOT NULL). No external_record_links
+     *  entries (the part_groups/part_aliases/labor_track_types/
+     *  canned_job_lines precedent). */
+    private void woSublets(Database db) throws SQLException, IOException {
+        Table t = db.getTable("tblWOSublet");
+        if (t == null) return;
+        Map<String,Long> vendorNames = new LinkedHashMap<>();
+        Table vendors = db.getTable("tblVendors");
+        if (vendors != null) {
+            for (Row row : vendors) {
+                String nm = Objects.toString(row.get("CompanyName"), "")
+                        .trim();
+                Long vid = ref("vendors", row.get("VendorID"));
+                if (!nm.isEmpty() && vid != null)
+                    vendorNames.putIfAbsent(nm, vid);
+            }
+        }
+        int count = 0;
+        int mapped = 0;
+        Set<String> seen = new HashSet<>();
+        for (Row row : t) {
+            count++;
+            Long wo = ref("work_orders", row.get("WorkOrderID"));
+            if (wo == null) continue;
+            if (!(row.get("LineNo") instanceof Number ln)) continue;
+            if (!seen.add(wo + "\u0000" + ln)) continue;
+            String comp = Objects.toString(row.get("SubletCompany"), "")
+                    .trim();
+            String desc = Objects.toString(row.get("SubletDesc"), "");
+            exec(c, "INSERT INTO work_order_sublets (work_order_id,"
+                    + " vendor_id, line_number, description, cost,"
+                    + " sale_price, taxable) VALUES (?,?,?,?,?,?,?)",
+                    wo, comp.isEmpty() ? null : vendorNames.get(comp),
+                    ln, desc.isBlank() ? comp : desc,
+                    zero(row.get("SubletCost")), zero(row.get("SubletSell")),
+                    yes(row, "Taxable"));
+            mapped++;
+        }
+        System.out.printf("tblWOSublet: %d mapped, %d retained only in source%n",
+                mapped, count - mapped);
+    }
+
+    /** tblPartsAltVendors -> vendor_parts: the alternate-vendor
+     *  cost history (the Python reference importer's vendor_parts
+     *  lane). PartNumber/VendorID resolve through the parts/vendors
+     *  maps; an orphan on either side (or a blank VendorID) stays
+     *  in source — vendor_parts.vendor_id/part_id are NOT NULL. The
+     *  legacy PartNumber lands as vendor_part_number; duplicate
+     *  (vendor, part, part number) price-history rows collapse to
+     *  the highest LineNo — F10: last cost wins (the reference's
+     *  uq_vendor_part rule; the schema carries the key as a plain
+     *  index, so the collapse keeps one row per pair by
+     *  construction). Null costs coalesce to 0 (the reference's
+     *  money4 default). No external_record_links entries (the
+     *  part_groups/part_aliases precedent). */
+    private void altVendors(Database db) throws SQLException, IOException {
+        Table t = db.getTable("tblPartsAltVendors");
+        if (t == null) return;
+        Map<String,Object[]> byKey = new LinkedHashMap<>();
+        int count = 0;
+        for (Row row : t) {
+            count++;
+            String pid = Objects.toString(row.get("PartNumber"), "").trim();
+            String vid = Objects.toString(row.get("VendorID"), "").trim();
+            Long part = pid.isEmpty() ? null : ref("parts", pid);
+            Long vendor = vid.isEmpty() ? null : ref("vendors", vid);
+            if (part == null || vendor == null) continue;
+            long ln = row.get("LineNo") instanceof Number n
+                    ? n.longValue() : 0;
+            String key = vendor + "\u0000" + part + "\u0000" + pid;
+            Object[] prev = byKey.get(key);
+            if (prev == null || ln >= (Long) prev[0])
+                byKey.put(key, new Object[] {ln, vendor, part, pid,
+                        zero(row.get("Cost"))});
+        }
+        int mapped = 0;
+        for (Object[] v : byKey.values()) {
+            exec(c, "INSERT INTO vendor_parts (vendor_id, part_id,"
+                    + " vendor_part_number, last_unit_cost)"
+                    + " VALUES (?, ?, ?, ?)", v[1], v[2], v[3], v[4]);
+            mapped++;
+        }
+        System.out.printf("tblPartsAltVendors: %d mapped, %d retained"
+                + " only in source%n", mapped, count - mapped);
+    }
+
+    /** tblReminders + tblRemindersSet -> maintenance_plans +
+     *  maintenance_reminders: the legacy maintenance family (the
+     *  Python reference importer's maintenance lane; ReminderService
+     *  and VehicleServiceDueReport read the ERRS tables). Plans:
+     *  ReminderName is NOT NULL — a blank name stays in source; the
+     *  legacy DefaultDays/DefaultMiles 0/empty are no interval, so
+     *  a plan without a positive interval stays in source
+     *  (ck_maintenance_has_interval). Reminders: an orphan/unimported
+     *  ReminderID or an orphan VehicleID stays in source (asset_id
+     *  is NOT NULL); a CustomerID derefs to NULL as legacy
+     *  tolerated; DateFinished/DateDue carry their DATE part, a
+     *  negative/null Mileage stays unset, DateSent lands as the
+     *  notification timestamp and the legacy Sent flag derives the
+     *  status done/active (ck_reminder_status). F10: neither target
+     *  carries a unique key — one insert per legacy row by
+     *  construction. No external_record_links entries (the
+     *  part_groups/part_aliases precedent). */
+    private void maintenance(Database db) throws SQLException, IOException {
+        Map<String,Long> planIds = new LinkedHashMap<>();
+        int count = 0;
+        int mapped = 0;
+        Table plans = db.getTable("tblReminders");
+        if (plans != null) {
+            for (Row row : plans) {
+                count++;
+                String rid = Objects.toString(row.get("ReminderID"), "")
+                        .trim();
+                String name = Objects.toString(row.get("ReminderName"), "")
+                        .trim();
+                if (name.isEmpty()) continue;
+                Integer days = positiveInt(row.get("DefaultDays"));
+                Integer miles = positiveInt(row.get("DefaultMiles"));
+                if (days == null && miles == null) continue;
+                Long id = insertReturnKey(c,
+                        "INSERT INTO maintenance_plans (name,"
+                        + " interval_days, interval_miles, active)"
+                        + " VALUES (?,?,?,TRUE)", name, days, miles);
+                if (!rid.isEmpty()) planIds.put(rid, id);
+                mapped++;
+            }
+        }
+        Table rems = db.getTable("tblRemindersSet");
+        int rcount = 0;
+        int rmapped = 0;
+        if (rems != null) {
+            for (Row row : rems) {
+                rcount++;
+                Long plan = planIds.get(Objects.toString(
+                        row.get("ReminderID"), "").trim());
+                if (plan == null) continue;
+                Long asset = ref("assets", row.get("VehicleID"));
+                if (asset == null) continue;
+                String cid = Objects.toString(row.get("CustomerID"), "")
+                        .trim();
+                exec(c, "INSERT INTO maintenance_reminders"
+                        + " (maintenance_plan_id, asset_id, customer_id,"
+                        + " last_service_at, next_due_on,"
+                        + " next_due_mileage, last_notified_at, status)"
+                        + " VALUES (?,?,?,?,?,?,?,?)",
+                        plan, asset,
+                        cid.isEmpty() ? null : ref("customers", cid),
+                        datePart(row.get("DateFinished")),
+                        datePart(row.get("DateDue")),
+                        nonNegInt(row.get("Mileage")),
+                        timestamp(row.get("DateSent")),
+                        yes(row, "Sent") ? "done" : "active");
+                rmapped++;
+            }
+        }
+        System.out.printf("tblReminders: %d mapped, %d retained only in"
+                + " source%n", mapped, count - mapped);
+        System.out.printf("tblRemindersSet: %d mapped, %d retained only"
+                + " in source%n", rmapped, rcount - rmapped);
+    }
+
+    /** A legacy datetime's DATE part (the Python reference stores
+     *  DateFinished/DateDue as their date). Jackcess hands SHORT_DATE_TIME
+     *  cells over as java.time.LocalDateTime (older layouts as
+     *  java.util.Date — both land). */
+    private static java.sql.Date datePart(Object v) {
+        if (v instanceof java.time.LocalDateTime dt)
+            return java.sql.Date.valueOf(dt.toLocalDate());
+        return v instanceof java.util.Date d
+                ? java.sql.Date.valueOf(
+                        new java.sql.Date(d.getTime()).toLocalDate())
+                : null;
+    }
+
+    /** A legacy datetime as its timestamp; null stays null. */
+    private static java.sql.Timestamp timestamp(Object v) {
+        if (v instanceof java.time.LocalDateTime dt)
+            return java.sql.Timestamp.valueOf(dt);
+        return v instanceof java.util.Date d
+                ? new java.sql.Timestamp(d.getTime()) : null;
+    }
+
+    /** A positive legacy interval cell (0/negative/null = no
+     *  interval — the ck_maintenance_has_interval rule). */
+    private static Integer positiveInt(Object v) {
+        return v instanceof Number n && n.intValue() > 0
+                ? n.intValue() : null;
+    }
+
+    /** A non-negative legacy mileage cell (negative/null unset). */
+    private static Integer nonNegInt(Object v) {
+        return v instanceof Number n && n.intValue() >= 0
+                ? n.intValue() : null;
     }
 
     /** A legacy year cell (tblCanedHeader EarlyYear/LateYear): a
