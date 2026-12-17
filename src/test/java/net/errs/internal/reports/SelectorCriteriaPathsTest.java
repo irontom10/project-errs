@@ -60,6 +60,20 @@ class SelectorCriteriaPathsTest {
     }
 
     @Test
+    void customerSourceAndTypeOfferSearch() throws Exception {
+        // kb/16 Customer Source Of / Customer Type Of criteria: the
+        // families search q (customer id or name), so the view must
+        // offer that filter.
+        for (String id : java.util.List.of("cust-source", "cust-type")) {
+            String html = mvc.perform(get("/reports/view/" + id))
+                    .andExpect(status().isOk()).andReturn()
+                    .getResponse().getContentAsString();
+            assertTrue(html.contains("name=\"q\""),
+                    id + " offers the customer search filter");
+        }
+    }
+
+    @Test
     void vehicleSelectorOffersRealFiltersAndRunsThem() throws Exception {
         String targeting = mvc.perform(
                 get("/reports/view/vehicle-targeting"))

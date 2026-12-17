@@ -33,6 +33,10 @@ class EngineReportCriteriaTest {
     }
     @Test
     void selectorPathsExposeRealFamilyFilters() {
+        // Customer Source Of / Customer Type Of criteria (kb/16):
+        // both families group by source/type and search q (id or name).
+        assertEquals(java.util.List.of("q"), keys("cust-source"));
+        assertEquals(java.util.List.of("q"), keys("cust-type"));
         // Repair Order selector paths (kb/16 rep_ro1 criteria):
         // every field must be a filter the family actually consumes.
         assertEquals(java.util.List.of("customerId", "writerId", "status"),

@@ -80,6 +80,11 @@ public final class ReportCriteria {
                     select("rollup", "Account grouping", "detail",
                             choice("detail", "Detail"), choice("parent", "Parent account"),
                             choice("type", "Account type")));
+            // Customer Source Of / Customer Type Of criteria (kb/16):
+            // both families group by source/type; the only filter is
+            // q (numeric customer id, otherwise name search).
+            case "cust-source", "cust-type" -> List.of(
+                    text("q", "Customer ID / name"));
             // Repair Order selector paths (kb/16 rep_ro1): the
             // criteria below are exactly the filters the WO families
             // consume (WoReportSupport filterEqId/filterEq).
