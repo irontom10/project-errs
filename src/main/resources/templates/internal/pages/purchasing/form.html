@@ -178,6 +178,13 @@
      creates the master record inline and returns to the form with
      the row intact; &Setup opens the full form in a new tab so the
      PO lines are not lost. -->
+<!-- The shared .a2k-dialog-backdrop rule sets display:flex, which
+     outranks the UA [hidden] rule — a real-browser finding (the
+     closed dialog intercepted every click). Scope an explicit hide
+     here rather than touching the shared stylesheet. -->
+<style>
+  #qa-part[hidden], #qa-vendor[hidden] { display: none; }
+</style>
 <div class="a2k-dialog-backdrop" id="qa-part" hidden>
   <div class="a2k-window a2k-dialog">
     <div class="a2k-dialog-head"><span>Add Parts</span></div>
