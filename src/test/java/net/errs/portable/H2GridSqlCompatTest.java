@@ -982,6 +982,60 @@ class H2GridSqlCompatTest {
         }
     }
 
+    /** fx-portable-filter-audit F8: the GL API date-range guard
+     *  (AccountingService.glEntries) binds the RAW string to the
+     *  {@code (? = '' OR ...)} sentinel slot and the TYPED
+     *  java.sql.Date to the comparison slot. Both shapes that occur
+     *  in production must execute on the portable H2 MODE=MySQL
+     *  dialect over a seeded row (a zero-row probe hides the F8
+     *  divergence): empty sentinels keep every row — including the
+     *  empty-string comparison-slot bind the service uses when the
+     *  filter is absent — and typed bounds filter inclusively. */
+    @Test
+    void glDateRangeGuardBindShapeExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE journal_entries (entry_date DATE)");
+            c.createStatement().execute(
+                    "INSERT INTO journal_entries VALUES"
+                    + " (DATE '2026-12-17'), (DATE '2026-06-01')");
+            String guard = " WHERE (? = '' OR entry_date >= ?)"
+                    + " AND (? = '' OR entry_date <= ?)";
+            // no filters: both sentinels empty, comparison slots bind
+            // the empty strings the service binds — every row survives
+            try (var ps = c.prepareStatement(
+                    "SELECT COUNT(*) FROM journal_entries" + guard)) {
+                ps.setString(1, "");
+                ps.setString(2, "");
+                ps.setString(3, "");
+                ps.setString(4, "");
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(2L, rs.getLong(1),
+                            "empty sentinels keep every row on H2");
+                }
+            }
+            // inclusive [2026-12-01, 2026-12-31] typed window: only
+            // the December entry, both ends inclusive
+            try (var ps = c.prepareStatement(
+                    "SELECT entry_date FROM journal_entries" + guard)) {
+                ps.setString(1, "2026-12-01");
+                ps.setDate(2, java.sql.Date.valueOf(
+                        java.time.LocalDate.of(2026, 12, 1)));
+                ps.setString(3, "2026-12-31");
+                ps.setDate(4, java.sql.Date.valueOf(
+                        java.time.LocalDate.of(2026, 12, 31)));
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals("2026-12-17", rs.getString(1),
+                            "inclusive typed window on H2");
+                    assertFalse(rs.next(),
+                            "the June entry stays outside the window");
+                }
+            }
+        }
+    }
+
     /** fx-employee-parity (0024): the Employee List name column now
      *  carries the middle initial and a City/State/Zip column joins
      *  it. CONCAT NULL-propagates on H2 exactly as on MySQL, so the

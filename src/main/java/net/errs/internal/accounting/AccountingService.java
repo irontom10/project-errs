@@ -279,9 +279,27 @@ public class AccountingService {
     }
 
     /** GL entries in a date range (optionally filtered by account:
-     *  entries with at least one line on the account). */
+     *  entries with at least one line on the account).
+     *
+     *  <p>fx-portable-filter-audit F8: from/to are validated at the
+     *  edge (Boundary -> labelled 400 on garbage) and the RAW strings
+     *  bind the {@code (? = '' OR ...)} sentinel slots while the typed
+     *  dates bind the comparison slots. The raw strings used to bind
+     *  the DATE slots directly — MySQL coerced garbage silently (empty
+     *  result), H2 threw a per-row conversion error (Invariant 500).
+     *  One 400 contract on both profiles. The inverted-range check is
+     *  the same edge contract the GL page path already enforces
+     *  (glGridPage -> Boundary.dateRange, QA-OFFICE F1): an impossible
+     *  period is a 400, never a silently empty page. */
     public List<Map<String, Object>> glEntries(String from, String to,
                                                Long accountId) {
+        String fromRaw = from == null ? "" : from.trim();
+        String toRaw = to == null ? "" : to.trim();
+        LocalDate f = fromRaw.isEmpty() ? null
+                : Boundary.date(fromRaw, "from");
+        LocalDate t = toRaw.isEmpty() ? null
+                : Boundary.date(toRaw, "to");
+        Boundary.dateRange(f, t);
         return engines.engine().readTx(conn -> {
             String sql = "SELECT j.journal_entry_id, j.entry_number,"
                     + " j.entry_date, COALESCE(j.description, ''),"
@@ -310,8 +328,8 @@ public class AccountingService {
                         m.put("net", rs.getBigDecimal(8));
                         return m;
                     }, engines.engine().config().shopId(),
-                    from == null ? "" : from, from == null ? "" : from,
-                    to == null ? "" : to, to == null ? "" : to,
+                    fromRaw, f == null ? "" : java.sql.Date.valueOf(f),
+                    toRaw, t == null ? "" : java.sql.Date.valueOf(t),
                     accountId, accountId);
             return rows;
         });
