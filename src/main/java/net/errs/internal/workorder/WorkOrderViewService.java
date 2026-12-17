@@ -1044,50 +1044,9 @@ public class WorkOrderViewService {
         String vin = like(f.get("vin"));
         String make = like(f.get("make"));
         String model = like(f.get("model"));
-        final String vehExists =
-                " EXISTS (SELECT 1 FROM assets a"
-                + " JOIN asset_customer_links l ON l.asset_id = a.asset_id"
-                + " WHERE l.customer_id = c.customer_id"
-                + " AND a.deleted_at IS NULL"
-                + " AND (l.valid_until IS NULL OR l.valid_until >"
-                + " CURRENT_DATE) AND ";
         try (Connection conn = ds.getConnection()) {
             return EngineDb.queryList(conn,
-                    // Effective customer name — the company-preferred
-                    // expression shared with the AR detail heading
-                    // (FIXES-ACCT SUSPECTED#1): company for businesses,
-                    // first+last for individuals (kind-conditional name
-                    // fields, bc7c957). Dialect-neutral: NULLIF/TRIM/
-                    // CONCAT/COALESCE run on MySQL and H2 alike. The
-                    // raw name parts stay in the row map: the estimate
-                    // and reminder wizards render the legacy two-column
-                    // Company/Name datasheet from them.
-                    "SELECT c.customer_id,"
-                    + " COALESCE(NULLIF(c.company_name, ''), TRIM(CONCAT("
-                    + " COALESCE(c.first_name, ''), ' ',"
-                    + " COALESCE(c.last_name, '')))),"
-                    + " COALESCE(c.company_name, ''),"
-                    + " COALESCE(c.first_name, ''), COALESCE(c.last_name, ''),"
-                    + " COALESCE((SELECT phone FROM customer_contacts"
-                    + " WHERE customer_id = c.customer_id"
-                    + " AND is_primary = TRUE LIMIT 1), '') FROM customers c"
-                    + " WHERE c.deleted_at IS NULL"
-                    + " AND (? = '' OR c.company_name LIKE ?"
-                    + " OR c.last_name LIKE ? OR c.first_name LIKE ?)"
-                    + " AND (? = '' OR c.last_name LIKE ?)"
-                    + " AND (? = '' OR c.company_name LIKE ?)"
-                    + " AND (? = '' OR EXISTS (SELECT 1 FROM customer_contacts p"
-                    + " WHERE p.customer_id = c.customer_id"
-                    + " AND p.phone LIKE ?))"
-                    + " AND (? = '' OR " + vehExists
-                    + " a.license_plate LIKE ?))"
-                    + " AND (? = '' OR " + vehExists
-                    + " a.vin LIKE ?))"
-                    + " AND (? = '' OR " + vehExists
-                    + " a.manufacturer LIKE ?))"
-                    + " AND (? = '' OR " + vehExists
-                    + " a.model LIKE ?))"
-                    + " ORDER BY c.customer_id DESC LIMIT ?",
+                    customerSearchSql(),
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong(1));
@@ -1111,6 +1070,57 @@ public class WorkOrderViewService {
             throw new ErrsException.Invariant(
                     "customer search failed: " + e.getMessage(), e);
         }
+    }
+
+    /** The production customer-search SELECT behind the legacy
+     *  Customer Search results datasheet (THREE columns: Name |
+     *  Company Name | Phone Number — vm/shots/custresults.png,
+     *  errs-night-vm-city-results-direct.png). The Name column binds
+     *  the EFFECTIVE customer name — OpenTickets.CUSTOMER, the
+     *  company-preferred expression shared with the WO/estimate list
+     *  grids and the AR detail heading (FIXES-ACCT SUSPECTED#1):
+     *  company for businesses, first+last for individuals. The raw
+     *  company identity binds its own column (blank for person
+     *  customers), and the raw name parts stay in the row map: the
+     *  estimate and reminder wizards render the legacy two-column
+     *  Company/Name datasheet from them. Dialect-neutral:
+     *  NULLIF/TRIM/CONCAT/COALESCE/CURRENT_DATE run on MySQL and H2
+     *  MODE=MySQL alike (H2GridSqlCompatTest executes this fragment).
+     *  Parameter order: q, lastName, company, phone, license, vin,
+     *  make, model — each bound twice (emptiness test + LIKE) except
+     *  q (emptiness + three LIKE columns) — then the row limit. */
+    public static String customerSearchSql() {
+        String vehExists =
+                " EXISTS (SELECT 1 FROM assets a"
+                + " JOIN asset_customer_links l ON l.asset_id = a.asset_id"
+                + " WHERE l.customer_id = c.customer_id"
+                + " AND a.deleted_at IS NULL"
+                + " AND (l.valid_until IS NULL OR l.valid_until >"
+                + " CURRENT_DATE) AND ";
+        return "SELECT c.customer_id,"
+                + OpenTickets.CUSTOMER + ","
+                + " COALESCE(c.company_name, ''),"
+                + " COALESCE(c.first_name, ''), COALESCE(c.last_name, ''),"
+                + " COALESCE((SELECT phone FROM customer_contacts"
+                + " WHERE customer_id = c.customer_id"
+                + " AND is_primary = TRUE LIMIT 1), '') FROM customers c"
+                + " WHERE c.deleted_at IS NULL"
+                + " AND (? = '' OR c.company_name LIKE ?"
+                + " OR c.last_name LIKE ? OR c.first_name LIKE ?)"
+                + " AND (? = '' OR c.last_name LIKE ?)"
+                + " AND (? = '' OR c.company_name LIKE ?)"
+                + " AND (? = '' OR EXISTS (SELECT 1 FROM customer_contacts p"
+                + " WHERE p.customer_id = c.customer_id"
+                + " AND p.phone LIKE ?))"
+                + " AND (? = '' OR " + vehExists
+                + " a.license_plate LIKE ?))"
+                + " AND (? = '' OR " + vehExists
+                + " a.vin LIKE ?))"
+                + " AND (? = '' OR " + vehExists
+                + " a.manufacturer LIKE ?))"
+                + " AND (? = '' OR " + vehExists
+                + " a.model LIKE ?))"
+                + " ORDER BY c.customer_id DESC LIMIT ?";
     }
 
     /** Vehicle Make / Vehicle Model combo sources for the search

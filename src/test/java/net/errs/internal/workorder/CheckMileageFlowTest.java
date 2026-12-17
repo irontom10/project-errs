@@ -37,7 +37,9 @@ import org.springframework.test.web.servlet.MockMvc;
  *  hard-deletes those. Yes re-posts the whole form (odometer +
  *  complaint preserved); No returns to the wizard and creates nothing.
  *  The VM example values (0 / 118021) are NOT hard-coded anywhere —
- *  the assertions plant their own readings. Fixtures planted per-test
+ *  the assertions plant their own readings, including the VM's
+ *  zero-entered case (zeroEnteredAgainstPositivePreviousReadingPrompts
+ *  plants 0 vs 700). Fixtures planted per-test
  *  and removed in cleanup. */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -183,6 +185,58 @@ class CheckMileageFlowTest {
                         "Yes must preserve the entered odometer");
                 assertEquals("R8M complaint", rs.getString(2),
                         "Yes must preserve the rest of the form");
+            }
+        }
+    }
+
+    @Test
+    void zeroEnteredAgainstPositivePreviousReadingPrompts()
+            throws Exception {
+        long cust = businessCustomer("VMZERO");
+        long asset = asset();
+        // The VM evidence case (errs-night-vm-wo-created-direct.png):
+        // the operator continued with the odometer at 0 against a
+        // positive previous reading and the Check Mileage modal
+        // interjected. Planted readings, never the VM's 0/118021.
+        pastWo(cust, asset, "open", 700L, null);
+
+        String prompt = mvc.perform(post("/workorders")
+                .param("customerId", String.valueOf(cust))
+                .param("assetId", String.valueOf(asset))
+                .param("odometerIn", "0")
+                .param("complaint", "R8M zero"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(prompt.contains("The odometer reading you entered"
+                + " was 0 and the previous reading was 700"
+                + " would you like to continue."),
+                "the zero-entered confirmation must carry the planted"
+                + " readings");
+
+        // No path: back to the wizard, nothing created.
+        assertTrue(prompt.contains("/workorders/new?customerId="),
+                "No must return to the customer wizard");
+        assertEquals(1, countWos(cust), "No must create nothing");
+
+        // Yes path: the WO is created with the zero reading intact.
+        mvc.perform(post("/workorders")
+                .param("customerId", String.valueOf(cust))
+                .param("assetId", String.valueOf(asset))
+                .param("odometerIn", "0")
+                .param("complaint", "R8M zero")
+                .param("confirmMileage", "true"))
+                .andExpect(status().is3xxRedirection());
+        assertEquals(2, countWos(cust), "Yes must create the WO");
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement(
+                     "SELECT odometer_in FROM work_orders"
+                     + " WHERE customer_id = ? AND deleted_at IS NULL"
+                     + " ORDER BY work_order_id DESC LIMIT 1")) {
+            ps.setLong(1, cust);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                assertEquals(0L, rs.getLong(1),
+                        "Yes must preserve the entered zero odometer");
             }
         }
     }
