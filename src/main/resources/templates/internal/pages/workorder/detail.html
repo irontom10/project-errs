@@ -48,7 +48,7 @@
             <a href="/parts">View Parts Quick List</a>
             <span class="off" title="per-WO parts blowup window not
                   implemented in ERRS">Parts Blow Up</span>
-            <a href="/purchasing">Parts Print Order</a>
+            <a th:href="@{/workorders/{id}/print-order(id=${id})}">Parts Print Order</a>
             <span class="off" title="vendor catalogue search not
                   implemented in ERRS">Search Parts Catalogue</span>
           </div>
@@ -337,9 +337,26 @@
               </form>
             </div>
             <div class="a2k-plain a2k-hidden" data-pane="parts-print">
-              <span class="a2k-label">Parts print order surface not
-                implemented in ERRS —</span>
-              <a class="a2k-link" href="/purchasing">purchase orders</a>
+              <!-- legacy frmWOPartsPrintOrder: per-WO parts in print
+                   order (legacy POrder = ERRS line_number) -->
+              <div class="a2k-toolbar">
+                <span class="a2k-label">Work Order Print Order — Parts</span>
+                <a class="a2k-toolbtn" th:href="@{/workorders/{id}/print-order(id=${id},kind='parts')}">Print Order</a>
+              </div>
+              <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Parts print order table">
+              <table class="a2k-grid">
+                <thead><tr><th>#</th><th>Part</th><th>Description</th><th>Qty</th></tr></thead>
+                <tbody>
+                  <tr th:if="${#lists.isEmpty(printParts)}"><td colspan="4" class="wo-empty">No parts entered.</td></tr>
+                  <tr th:each="p : ${printParts}">
+                    <td class="num" th:text="${p.line}">1</td>
+                    <td th:text="${p.partNumber}">pn</td>
+                    <td th:text="${p.description}">d</td>
+                    <td class="num" th:text="${p.qty}">q</td>
+                  </tr>
+                </tbody>
+              </table>
+              </div>
             </div>
           </div>
           <div data-section="labor">
@@ -348,8 +365,8 @@
                       data-pane="wo-labor" aria-pressed="true">Work Order Labor</button>
               <button type="button" class="a2k-tab"
                       th:if="${linesEditable}" data-pane="labor-search" aria-pressed="false">Labor Search</button>
-              <span class="a2k-tab off" title="labor print order not
-                    implemented in ERRS">Labor Print Order</span>
+              <button type="button" class="a2k-tab"
+                      data-pane="labor-print" aria-pressed="false">Labor Print Order</button>
             </div>
             <div class="a2k-plain" data-pane="wo-labor">
               <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order labor table">
@@ -398,6 +415,27 @@
                 <span></span>
                 <button class="a2k-btn" type="submit">Add labor</button>
               </form>
+            </div>
+            <div class="a2k-plain a2k-hidden" data-pane="labor-print">
+              <!-- legacy frmWOLaborPrintOrder: per-WO labor in print
+                   order (legacy POrder = ERRS line_number) -->
+              <div class="a2k-toolbar">
+                <span class="a2k-label">Work Order Print Order — Labor</span>
+                <a class="a2k-toolbtn" th:href="@{/workorders/{id}/print-order(id=${id},kind='labor')}">Print Order</a>
+              </div>
+              <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Labor print order table">
+              <table class="a2k-grid">
+                <thead><tr><th>#</th><th>Description</th><th>Hours</th></tr></thead>
+                <tbody>
+                  <tr th:if="${#lists.isEmpty(printLabor)}"><td colspan="3" class="wo-empty">No labor entered.</td></tr>
+                  <tr th:each="l : ${printLabor}">
+                    <td class="num" th:text="${l.line}">1</td>
+                    <td th:text="${l.description}">d</td>
+                    <td class="num" th:text="${l.hours}">h</td>
+                  </tr>
+                </tbody>
+              </table>
+              </div>
             </div>
           </div>
           <section class="wo-line-section" aria-label="Sublets">

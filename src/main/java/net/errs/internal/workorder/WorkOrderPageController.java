@@ -270,6 +270,9 @@ public class WorkOrderPageController implements NavMenuContributor {
     public String detail(@PathVariable long id, Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("linesEditable", linesEditable(model.asMap().get("status")));
+        // legacy frmWOLaborPrintOrder / frmWOPartsPrintOrder panes:
+        // per-WO print order lines, ordered by line_number.
+        view.printOrders(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("invoice", view.invoiceSummary(id));
         model.addAttribute("woPayments", view.woPayments(id));
         Map<String, Object> odo = view.odometers(id);
@@ -615,6 +618,26 @@ public class WorkOrderPageController implements NavMenuContributor {
                 form.get("approvedBy"), form.get("contactMethod"),
                 form.get("phone"), form.get("reason"));
         return "redirect:/workorders/" + id + "/estimate-revisions";
+    }
+
+    /** Legacy frmWOPartsPrintOrder / frmWOLaborPrintOrder "Print Order"
+     *  button (corpus 33425-33500): the per-WO print order as a
+     *  printable page ("Work Order Print Order" caption). */
+    @GetMapping("/workorders/{id}/print-order")
+    public String printOrder(@PathVariable long id,
+            @RequestParam(name = "kind", defaultValue = "parts") String kind,
+            Model model) {
+        if (!"parts".equals(kind) && !"labor".equals(kind)) {
+            throw new ErrsException.Validation(
+                    "print order kind must be parts or labor");
+        }
+        Map<String, Object> detail = view.detail(id);
+        model.addAttribute("detail", detail);
+        model.addAttribute("kind", kind);
+        model.addAttribute("printOrders", view.printOrders(id));
+        model.addAttribute("documentShop", view.documentShop());
+        model.addAttribute("title", "Work Order Print Order");
+        return "internal/pages/workorder/print-order";
     }
 
     @GetMapping("/workorders/{id}/invoice")

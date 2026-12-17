@@ -668,6 +668,46 @@ public class WorkOrderViewService {
         });
     }
 
+    /** Legacy frmWOLaborPrintOrder / frmWOPartsPrintOrder (corpus
+     *  33425-33500): per-WO print order grids ("Work Order Print
+     *  Order" caption, Print Order button). Legacy selected
+     *  POrder + ID + Description ORDER BY POrder; ERRS has no POrder
+     *  column — work_order line_number IS the per-WO line order, so
+     *  the grids sort by it and the "#" column carries the print
+     *  order. Qty (parts) and hours (labor) ride along as the
+     *  actionable pick columns of the same lines. */
+    public Map<String, Object> printOrders(long woId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("printParts", EngineDb.queryList(conn,
+                    "SELECT w.line_number, w.description, w.quantity,"
+                    + " COALESCE(p.part_number, '') FROM work_order_parts w"
+                    + " LEFT JOIN parts p ON p.part_id = w.part_id"
+                    + " WHERE w.work_order_id = ? ORDER BY w.line_number",
+                    rs -> {
+                        Map<String, Object> x = new java.util.LinkedHashMap<>();
+                        x.put("line", rs.getInt(1));
+                        x.put("description", rs.getString(2));
+                        x.put("qty", rs.getBigDecimal(3));
+                        x.put("partNumber", rs.getString(4));
+                        return x;
+                    }, woId));
+            m.put("printLabor", EngineDb.queryList(conn,
+                    "SELECT line_number, description,"
+                    + " COALESCE(actual_hours, estimated_hours)"
+                    + " FROM work_order_labor WHERE work_order_id = ?"
+                    + " ORDER BY line_number",
+                    rs -> {
+                        Map<String, Object> x = new java.util.LinkedHashMap<>();
+                        x.put("line", rs.getInt(1));
+                        x.put("description", rs.getString(2));
+                        x.put("hours", rs.getBigDecimal(3));
+                        return x;
+                    }, woId));
+            return m;
+        });
+    }
+
     /** Legacy frmWOEstRevAdd defaults (corpus 32965-33096): the
      *  ApprovedBy box pre-fills from the WO detail contact boxes as
      *  "Last, First", and Phone pre-fills from the customer's phone.
