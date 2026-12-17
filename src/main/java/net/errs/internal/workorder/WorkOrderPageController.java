@@ -206,15 +206,7 @@ public class WorkOrderPageController implements NavMenuContributor {
         if (assetId != null && odometerIn != null
                 && !"true".equals(form.get("confirmMileage"))) {
             Long prev = engines.engine().readTx(conn -> EngineDb.querySingle(
-                    conn, "SELECT MAX(readings) FROM ("
-                    + " SELECT odometer_in AS readings FROM work_orders"
-                    + " WHERE asset_id = ? AND shop_id = ?"
-                    + " AND odometer_in IS NOT NULL AND deleted_at IS NULL"
-                    + " UNION ALL"
-                    + " SELECT odometer_out FROM work_orders"
-                    + " WHERE asset_id = ? AND shop_id = ?"
-                    + " AND odometer_out IS NOT NULL AND deleted_at IS NULL"
-                    + ") mileage",
+                    conn, previousMileageSql(),
                     rs -> rs.getObject(1) == null
                             ? null : rs.getLong(1),
                     assetId, engines.engine().config().shopId(),
@@ -269,6 +261,28 @@ public class WorkOrderPageController implements NavMenuContributor {
                 taxExempt,
                 form.get("complaint"), null, odometerIn);
         return "redirect:/workorders/" + id;
+    }
+
+    /** Previous-reading SQL for the legacy Check Mileage prompt
+     *  (vm/shots/mileprompt.png, errs-night-vm-wo-created-direct.png):
+     *  the highest non-void reading of the asset in the serving shop
+     *  across BOTH odometer columns — legacy tblWorkorders carries one
+     *  VehicleMilage column written at creation, ERRS splits it into
+     *  odometer_in (creation) and odometer_out (completion), so an
+     *  open past WO has a reading only in odometer_in and must still
+     *  raise the prompt (79258c8). Typed binds only (asset, shop) x2;
+     *  H2GridSqlCompatTest executes this fragment on portable
+     *  H2 MODE=MySQL. */
+    public static String previousMileageSql() {
+        return "SELECT MAX(readings) FROM ("
+                + " SELECT odometer_in AS readings FROM work_orders"
+                + " WHERE asset_id = ? AND shop_id = ?"
+                + " AND odometer_in IS NOT NULL AND deleted_at IS NULL"
+                + " UNION ALL"
+                + " SELECT odometer_out FROM work_orders"
+                + " WHERE asset_id = ? AND shop_id = ?"
+                + " AND odometer_out IS NOT NULL AND deleted_at IS NULL"
+                + ") mileage";
     }
 
     /** Legacy OC customer dropdown value lists (tblCustomerTypes 4

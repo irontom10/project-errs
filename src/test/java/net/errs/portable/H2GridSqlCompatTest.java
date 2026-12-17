@@ -12,6 +12,8 @@ import net.errs.internal.accounting.AccountingService;
 import net.errs.internal.customer.CustomerService;
 import net.errs.internal.inspection.InspectionService;
 import net.errs.internal.reminders.ReminderService;
+import net.errs.internal.workorder.WorkOrderPageController;
+import net.errs.internal.workorder.WorkOrderViewService;
 import org.junit.jupiter.api.Test;
 
 /** QA-OFFICE F2/F3 (2026-15): portable is the DEFAULT profile and runs
@@ -428,6 +430,149 @@ class H2GridSqlCompatTest {
                     assertEquals(0, rs.getBigDecimal(1).compareTo(
                             new java.math.BigDecimal("20.00")),
                             "non-CHECK tender sums on H2");
+                }
+            }
+        }
+    }
+
+    /** Round-8 wave F (errs-r8-live-evidence): the new-WO Customer
+     *  Search results SELECT — the THREE-column legacy datasheet
+     *  (Name | Company Name | Phone Number) with the effective-name
+     *  expression, the raw company column and the vehicle-EXISTS
+     *  filters — is shared SQL and must execute on the portable
+     *  H2 MODE=MySQL dialect. The production fragment runs here with
+     *  typed binds (empty-string filters + row limit), never mirrors. */
+    @Test
+    void customerSearchSqlExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE customers (customer_id BIGINT,"
+                    + " customer_kind VARCHAR(16), company_name VARCHAR(200),"
+                    + " first_name VARCHAR(100), last_name VARCHAR(100),"
+                    + " deleted_at TIMESTAMP)");
+            c.createStatement().execute(
+                    "CREATE TABLE customer_contacts (customer_id BIGINT,"
+                    + " phone VARCHAR(40), is_primary BOOLEAN)");
+            c.createStatement().execute(
+                    "CREATE TABLE assets (asset_id BIGINT,"
+                    + " license_plate VARCHAR(30), vin VARCHAR(50),"
+                    + " manufacturer VARCHAR(120), model VARCHAR(120),"
+                    + " deleted_at TIMESTAMP)");
+            c.createStatement().execute(
+                    "CREATE TABLE asset_customer_links (asset_id BIGINT,"
+                    + " customer_id BIGINT, valid_until DATE)");
+            c.createStatement().execute(
+                    "INSERT INTO customers VALUES"
+                    + " (1, 'business', 'R8F ACME', 'Bee', 'Businessson',"
+                    + " NULL), (2, 'person', NULL, 'Pat', 'Person', NULL)");
+            c.createStatement().execute(
+                    "INSERT INTO customer_contacts VALUES"
+                    + " (1, '555-0100', TRUE)");
+            c.createStatement().execute(
+                    "INSERT INTO assets VALUES"
+                    + " (10, 'R8F-1', 'VIN10', 'PETERBILT', '320', NULL)");
+            c.createStatement().execute(
+                    "INSERT INTO asset_customer_links VALUES"
+                    + " (10, 1, NULL)");
+
+            // All-empty filters: both customers come back, effective
+            // name per kind, raw company column per kind, primary phone.
+            String sql = WorkOrderViewService.customerSearchSql();
+            try (var ps = c.prepareStatement(sql)) {
+                for (int i = 1; i <= 18; i++) ps.setString(i, "");
+                ps.setInt(19, 50);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(2L, rs.getLong(1),
+                            "id DESC order on H2");
+                    assertEquals("Pat Person", rs.getString(2),
+                            "person effective name on H2");
+                    assertEquals("", rs.getString(3),
+                            "person Company Name cell blank on H2");
+                    assertEquals("", rs.getString(6),
+                            "no primary phone for the person on H2");
+                    rs.next();
+                    assertEquals(1L, rs.getLong(1));
+                    assertEquals("R8F ACME", rs.getString(2),
+                            "business effective name (company) on H2");
+                    assertEquals("R8F ACME", rs.getString(3),
+                            "business Company Name cell on H2");
+                    assertEquals("555-0100", rs.getString(6),
+                            "primary contact phone on H2");
+                    assertFalse(rs.next(), "exactly the two fixtures");
+                }
+            }
+            // Company LIKE path: typed string binds, one row only.
+            try (var ps = c.prepareStatement(sql)) {
+                for (int i = 1; i <= 18; i++) ps.setString(i, "");
+                ps.setString(7, "%ACME%");
+                ps.setString(8, "%ACME%");
+                ps.setInt(19, 50);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(1L, rs.getLong(1),
+                            "company filter keeps the business on H2");
+                    assertFalse(rs.next());
+                }
+            }
+            // Vehicle-EXISTS path (make filter + CURRENT_DATE): the
+            // linked asset's manufacturer matches only customer 1.
+            try (var ps = c.prepareStatement(sql)) {
+                for (int i = 1; i <= 18; i++) ps.setString(i, "");
+                ps.setString(15, "%PETERBILT%");
+                ps.setString(16, "%PETERBILT%");
+                ps.setInt(19, 50);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(1L, rs.getLong(1),
+                            "vehicle make filter resolves through the"
+                            + " asset link on H2");
+                    assertFalse(rs.next());
+                }
+            }
+        }
+    }
+
+    /** Round-8 wave F (errs-night-vm-wo-created-direct.png): the
+     *  Check Mileage previous-reading UNION — the highest non-void
+     *  reading of the asset in the serving shop across BOTH odometer
+     *  columns — is shared SQL and must execute on the portable
+     *  H2 MODE=MySQL dialect with typed binds. */
+    @Test
+    void checkMileagePreviousReadingSqlExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE work_orders (asset_id BIGINT,"
+                    + " shop_id BIGINT, odometer_in BIGINT,"
+                    + " odometer_out BIGINT, deleted_at TIMESTAMP)");
+            c.createStatement().execute(
+                    "INSERT INTO work_orders VALUES"
+                    + " (3, 363, 500, NULL, NULL),"      // open: in only
+                    + " (3, 363, NULL, 900, NULL),"      // closed: out
+                    + " (3, 363, 9999, NULL, CURRENT_TIMESTAMP)," // void
+                    + " (3, 365, 77777, NULL, NULL)");   // other shop
+            String sql = WorkOrderPageController.previousMileageSql();
+            try (var ps = c.prepareStatement(sql)) {
+                ps.setLong(1, 3L);
+                ps.setLong(2, 363L);
+                ps.setLong(3, 3L);
+                ps.setLong(4, 363L);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(900L, rs.getLong(1),
+                            "UNION across in/out columns, shop-scoped,"
+                            + " void excluded on H2");
+                }
+            }
+            try (var ps = c.prepareStatement(sql)) {
+                ps.setLong(1, 99L);
+                ps.setLong(2, 363L);
+                ps.setLong(3, 99L);
+                ps.setLong(4, 363L);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(null, rs.getObject(1),
+                            "reading-less asset stays NULL on H2");
                 }
             }
         }
