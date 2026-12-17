@@ -298,17 +298,16 @@
             <div class="a2k-plain" data-pane="wo-parts">
               <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order parts table">
               <table class="a2k-grid">
-                <thead><tr><th>#</th><th>Part</th><th>Qty</th>
-                  <th>Price</th><th>Taxable</th><th>Ext</th></tr></thead>
+                <thead><tr><th>#</th><th>Part</th><th class="num">Qty</th>
+                  <th class="num">Price</th><th class="num">Ext</th></tr></thead>
                 <tbody>
-                  <tr th:if="${#lists.isEmpty(parts)}"><td colspan="6" class="wo-empty">No parts entered.</td></tr>
+                  <tr th:if="${#lists.isEmpty(parts)}"><td colspan="5" class="wo-empty">No parts entered.</td></tr>
                   <tr th:each="p : ${parts}">
                     <td class="num" th:text="${p.line}">1</td>
                     <td th:text="${p.description}">d</td>
-                    <td class="num" th:text="${p.qty}">q</td>
+                    <td class="num" th:text="${p.qty == null} ? '—' : ${p.qty.stripTrailingZeros().toPlainString()}">q</td>
                     <td class="num" th:text="'$' + ${#numbers.formatDecimal(p.price, 1, 'COMMA', 2, 'POINT')}">r</td>
-                    <td th:text="${p.taxable} ? 'Y' : ''">t</td>
-                    <td class="num" th:text="'$' + ${#numbers.formatDecimal(p.qty * p.price, 1, 'COMMA', 2, 'POINT')}">e</td>
+                    <td class="num" th:text="${p.qty == null} ? '—' : '$' + ${#numbers.formatDecimal(p.qty * p.price, 1, 'COMMA', 2, 'POINT')}">e</td>
                   </tr>
                 </tbody>
               </table>
@@ -365,7 +364,7 @@
                     <td class="num" th:text="${p.line}">1</td>
                     <td th:text="${p.partNumber}">pn</td>
                     <td th:text="${p.description}">d</td>
-                    <td class="num" th:text="${p.qty}">q</td>
+                    <td class="num" th:text="${p.qty == null} ? '—' : ${p.qty.stripTrailingZeros().toPlainString()}">q</td>
                   </tr>
                 </tbody>
               </table>
@@ -384,16 +383,15 @@
             <div class="a2k-plain" data-pane="wo-labor">
               <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order labor table">
               <table class="a2k-grid">
-                <thead><tr><th>#</th><th>Labor</th><th>Hours</th>
-                  <th>Rate</th><th>Taxable</th><th>Ext</th></tr></thead>
+                <thead><tr><th>#</th><th>Labor</th><th class="num">Hours</th>
+                  <th class="num">Rate</th><th class="num">Ext</th></tr></thead>
                 <tbody>
-                  <tr th:if="${#lists.isEmpty(labor)}"><td colspan="6" class="wo-empty">No labor entered.</td></tr>
+                  <tr th:if="${#lists.isEmpty(labor)}"><td colspan="5" class="wo-empty">No labor entered.</td></tr>
                   <tr th:each="l : ${labor}">
                     <td class="num" th:text="${l.line}">1</td>
                     <td th:text="${l.description}">d</td>
-                    <td class="num" th:text="${l.qty}">h</td>
+                    <td class="num" th:text="${l.qty == null} ? '—' : ${l.qty.stripTrailingZeros().toPlainString()}">h</td>
                     <td class="num" th:text="'$' + ${#numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}">r</td>
-                    <td th:text="${l.taxable} ? 'Y' : ''">t</td>
                     <td class="num" th:text="${l.qty == null} ? '—' : '$' + ${#numbers.formatDecimal(l.qty * l.price, 1, 'COMMA', 2, 'POINT')}">e</td>
                   </tr>
                 </tbody>
@@ -444,7 +442,7 @@
                   <tr th:each="l : ${printLabor}">
                     <td class="num" th:text="${l.line}">1</td>
                     <td th:text="${l.description}">d</td>
-                    <td class="num" th:text="${l.hours}">h</td>
+                    <td class="num" th:text="${l.hours == null} ? '—' : ${l.hours.stripTrailingZeros().toPlainString()}">h</td>
                   </tr>
                 </tbody>
               </table>
@@ -454,16 +452,15 @@
           <section class="wo-line-section" aria-label="Sublets">
           <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order sublets table">
         <table class="a2k-grid">
-          <thead><tr><th>#</th><th>Sublet</th><th>Sale</th>
-            <th>Cost</th><th>Taxable</th></tr></thead>
+          <thead><tr><th>#</th><th>Sublet</th><th class="num">Sale</th>
+            <th class="num">Cost</th></tr></thead>
           <tbody>
-            <tr th:if="${#lists.isEmpty(sublets)}"><td colspan="5" class="wo-empty">No sublets entered.</td></tr>
+            <tr th:if="${#lists.isEmpty(sublets)}"><td colspan="4" class="wo-empty">No sublets entered.</td></tr>
                   <tr th:each="s : ${sublets}">
               <td class="num" th:text="${s.line}">1</td>
               <td th:text="${s.description}">d</td>
               <td class="num" th:text="'$' + ${#numbers.formatDecimal(s.salePrice, 1, 'COMMA', 2, 'POINT')}">s</td>
               <td class="num" th:text="'$' + ${#numbers.formatDecimal(s.cost, 1, 'COMMA', 2, 'POINT')}">c</td>
-              <td th:text="${s.taxable} ? 'Y' : ''">t</td>
             </tr>
           </tbody>
         </table>

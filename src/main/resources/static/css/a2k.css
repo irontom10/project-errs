@@ -439,6 +439,7 @@ html, body {
   white-space: nowrap;
 }
 .a2k-grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.a2k-grid th.num { text-align: right; }
 .a2k-grid tr.sel td { background: var(--a2k-sheet-sel); color: var(--a2k-white); }
 .a2k-grid tr:hover td { background: var(--a2k-sheet-sel); color: var(--a2k-black); }
 .a2k-grid .warn { color: #800000; font-weight: bold; }
