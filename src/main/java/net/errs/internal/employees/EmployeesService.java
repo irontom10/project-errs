@@ -50,20 +50,52 @@ public class EmployeesService {
                 }, like, like, like, limit));
     }
 
+    /** 0024: the legacy Employee List name shape (Employee Name
+     *  column carries the middle initial — "JESSE A MCLEOD",
+     *  employee-list-legacy.png). The two dialects disagree on
+     *  CONCAT(NULL, x): MySQL NULL-propagates the whole call, H2
+     *  treats the NULL argument as empty — a bare CONCAT with the
+     *  middlename inline would blank (MySQL) or double-space (H2)
+     *  every row without one, so the middle part sits in a CASE. */
+    static final String NAME_EXPR =
+            "TRIM(CONCAT(e.first_name, ' ',"
+            + " CASE WHEN COALESCE(e.middle_name, '') = '' THEN ''"
+            + " ELSE CONCAT(e.middle_name, ' ') END, e.last_name))";
+
+    /** 0024: the legacy "City, State, Zip Code" column ("Albany, Ga
+     *  31721"); the separator only appears when a locality part is
+     *  present, so an empty row stays empty instead of a lone comma. */
+    static final String CSZ_EXPR =
+            "TRIM(CONCAT(COALESCE(e.city, ''), CASE"
+            + " WHEN COALESCE(e.state, '') = ''"
+            + " AND COALESCE(e.zip, '') = '' THEN '' ELSE ', ' END,"
+            + " COALESCE(e.state, ''), ' ', COALESCE(e.zip, '')))";
+
     /** One Employee list grid row. The database key stays a navigation
-     *  value (links), never a column (docs: User-visible identifiers). */
+     *  value (links), never a column (docs: User-visible identifiers).
+     *  0024: supervisor/address/CSZ join the row — the legacy Employee
+     *  List columns; SSN and birth date stay off the grid (form-only
+     *  parity, PII note in FX-EMPLOYEE.md). */
     public record EmployeeGridRow(long id, String code, String name,
-                                  String phone, String hireDate,
-                                  boolean active) {}
+                                  String supervisor, String address,
+                                  String csz, String phone,
+                                  String hireDate, boolean active) {}
 
     /** Grid columns for the Employee list: also the SQL whitelist used
-     *  for sorting and filters. */
+     *  for sorting and filters. Legacy order (employee-list-legacy.png:
+     *  Employee ID, Employee Name, Supervisor, Address, City/State/Zip)
+     *  first, then the ERRS-native phone/hire-date/active columns. */
     public static List<ListGrid.Column> listColumns() {
         return List.of(
                 new ListGrid.Column("code", "Code", "text",
                         "COALESCE(e.employee_code, '')"),
-                new ListGrid.Column("name", "Name", "text",
-                        "TRIM(CONCAT(e.first_name, ' ', e.last_name))"),
+                new ListGrid.Column("name", "Name", "text", NAME_EXPR),
+                new ListGrid.Column("supervisor", "Supervisor", "text",
+                        "COALESCE(e.supervisor, '')"),
+                new ListGrid.Column("address", "Address", "text",
+                        "COALESCE(e.address_line1, '')"),
+                new ListGrid.Column("csz", "City, State, Zip", "text",
+                        CSZ_EXPR),
                 new ListGrid.Column("phone", "Phone", "text",
                         "COALESCE(e.phone, '')"),
                 new ListGrid.Column("hireDate", "Hire Date", "date",
@@ -94,7 +126,7 @@ public class EmployeesService {
         String like = "%" + (form.get("q") == null ? "" : form.get("q").trim()) + "%";
         String predicate = " WHERE " + scope
                 + " AND (COALESCE(e.employee_code, '') LIKE ?"
-                + " OR TRIM(CONCAT(e.first_name, ' ', e.last_name)) LIKE ?"
+                + " OR " + NAME_EXPR + " LIKE ?"
                 + " OR COALESCE(e.phone, '') LIKE ?)" + filters.sql();
         List<Object> args = new ArrayList<>(List.of(like, like, like));
         args.addAll(filters.args());
@@ -109,13 +141,16 @@ public class EmployeesService {
             params.add((long) (actual - 1) * limit);
             List<EmployeeGridRow> rows = EngineDb.queryList(conn,
                     "SELECT e.employee_id, COALESCE(e.employee_code, ''),"
-                    + " TRIM(CONCAT(e.first_name, ' ', e.last_name)),"
+                    + " " + NAME_EXPR + ","
+                    + " COALESCE(e.supervisor, ''), COALESCE(e.address_line1, ''),"
+                    + " " + CSZ_EXPR + ","
                     + " COALESCE(e.phone, ''), COALESCE(CONCAT('', e.hire_date), ''),"
                     + " e.active FROM employees e" + predicate
                     + " ORDER BY " + order + " LIMIT ? OFFSET ?",
                     rs -> new EmployeeGridRow(rs.getLong(1), rs.getString(2),
                             rs.getString(3), rs.getString(4), rs.getString(5),
-                            rs.getBoolean(6)),
+                            rs.getString(6), rs.getString(7),
+                            rs.getString(8), rs.getBoolean(9)),
                     params.toArray());
             return new ListGrid.Page<>(rows, total, actual, limit);
         });
@@ -124,11 +159,23 @@ public class EmployeesService {
     /** Employee detail with time entries and appointments. */
     public Map<String, Object> detail(long employeeId) {
         return engines.engine().readTx(conn -> {
+            // 0024: the frmEmployees detail-form parity fields join
+            // the head row (the pay-type combo resolves through the
+            // tblPRPayType -> pay_types import; an unmapped id stays
+            // null). SSN/birth date ride here and on the edit form —
+            // legacy form parity, never on the list grid (PII).
             Map<String, Object> head = EngineDb.querySingle(conn,
-                    "SELECT employee_id, employee_code, first_name,"
-                    + " last_name, email, phone, hire_date,"
-                    + " termination_date, active"
-                    + " FROM employees WHERE employee_id = ?",
+                    "SELECT e.employee_id, e.employee_code, e.first_name,"
+                    + " e.last_name, e.email, e.phone, e.hire_date,"
+                    + " e.termination_date, e.active, e.middle_name,"
+                    + " e.supervisor, e.address_line1, e.address_line2,"
+                    + " e.city, e.state, e.zip, e.home_phone, e.ssn,"
+                    + " e.birth_date, e.last_review, e.next_review,"
+                    + " e.emerg_notify, e.current_status, e.comments,"
+                    + " e.sex_male, e.pay, e.pay_type_id, pt.pay_desc"
+                    + " FROM employees e LEFT JOIN pay_types pt"
+                    + " ON pt.pay_type_id = e.pay_type_id"
+                    + " WHERE e.employee_id = ?",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong(1));
@@ -142,6 +189,27 @@ public class EmployeesService {
                         m.put("hireDate", rs.getString(7));
                         m.put("terminationDate", rs.getString(8));
                         m.put("active", rs.getBoolean(9));
+                        m.put("middleName", rs.getString(10));
+                        m.put("supervisor", rs.getString(11));
+                        m.put("addressLine1", rs.getString(12));
+                        m.put("addressLine2", rs.getString(13));
+                        m.put("city", rs.getString(14));
+                        m.put("state", rs.getString(15));
+                        m.put("zip", rs.getString(16));
+                        m.put("homePhone", rs.getString(17));
+                        m.put("ssn", rs.getString(18));
+                        m.put("birthDate", rs.getString(19));
+                        m.put("lastReview", rs.getString(20));
+                        m.put("nextReview", rs.getString(21));
+                        m.put("emergNotify", rs.getString(22));
+                        m.put("currentStatus", rs.getString(23));
+                        m.put("comments", rs.getString(24));
+                        m.put("sexMale", rs.getObject(25) == null
+                                ? null : rs.getBoolean(25));
+                        m.put("pay", rs.getBigDecimal(26));
+                        m.put("payTypeId", rs.getObject(27) == null
+                                ? null : rs.getLong(27));
+                        m.put("payDesc", rs.getString(28));
                         return m;
                     }, employeeId);
             if (head == null) {
@@ -268,31 +336,94 @@ public class EmployeesService {
         String hireDate = normalizedDate(form.get("hireDate"), "hireDate");
         String terminationDate = normalizedDate(
                 form.get("terminationDate"), "terminationDate");
+        // 0024: the frmEmployees parity fields. Widths mirror the
+        // legacy column widths (the 0024 header); an over-wide paste
+        // is a 400 at the edge, never a MySQL 1406 as Invariant 500.
+        String middleName = width(form.get("middleName"), 20,
+                "middle name");
+        String supervisor = width(form.get("supervisor"), 100,
+                "supervisor");
+        String addressLine1 = width(form.get("addressLine1"), 80,
+                "address");
+        String addressLine2 = width(form.get("addressLine2"), 80,
+                "address line 2");
+        String city = width(form.get("city"), 50, "city");
+        String state = width(form.get("state"), 10, "state");
+        String zip = width(form.get("zip"), 20, "zip");
+        String homePhone = width(form.get("homePhone"), 40,
+                "home phone");
+        String ssn = width(form.get("ssn"), 18, "SSN");
+        String birthDate = normalizedDate(form.get("birthDate"),
+                "birthDate");
+        String lastReview = normalizedDate(form.get("lastReview"),
+                "lastReview");
+        String nextReview = normalizedDate(form.get("nextReview"),
+                "nextReview");
+        String emergNotify = width(form.get("emergNotify"), 200,
+                "emergency notify");
+        String currentStatus = width(form.get("currentStatus"), 16,
+                "current status");
+        String comments = form.get("comments");
+        Boolean sexMale = switch (form.get("sexMale") == null
+                ? "" : form.get("sexMale").trim()) {
+            case "true" -> Boolean.TRUE;
+            case "false" -> Boolean.FALSE;
+            default -> null;
+        };
+        java.math.BigDecimal pay = Boundary.moneyOrNull(
+                form.get("pay"), "pay");
+        Long payTypeId = Boundary.idOrNull(form.get("payTypeId"),
+                "payTypeId");
         Long id = form.get("employeeId") == null
                 || form.get("employeeId").isBlank()
                 ? null : Boundary.id(form.get("employeeId"),
                         "employeeId");
         try (Connection conn = ds.getConnection()) {
+            if (payTypeId != null) {
+                requireRef(conn, "pay_types", "pay_type_id", payTypeId,
+                        "pay type");
+            }
             if (id == null) {
                 return EngineDb.insertReturnKey(conn,
                         "INSERT INTO employees (employee_code,"
                         + " first_name, last_name, email, phone,"
-                        + " hire_date, termination_date, active)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " hire_date, termination_date, active,"
+                        + " middle_name, supervisor, address_line1,"
+                        + " address_line2, city, state, zip,"
+                        + " home_phone, ssn, birth_date, last_review,"
+                        + " next_review, emerg_notify, current_status,"
+                        + " comments, sex_male, pay, pay_type_id)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
+                        + " ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         code, first, last, form.get("email"),
                         form.get("phone"), hireDate, terminationDate,
                         Boolean.parseBoolean(
-                                form.getOrDefault("active", "true")));
+                                form.getOrDefault("active", "true")),
+                        middleName, supervisor, addressLine1,
+                        addressLine2, city, state, zip, homePhone, ssn,
+                        birthDate, lastReview, nextReview, emergNotify,
+                        currentStatus, comments, sexMale, pay,
+                        payTypeId);
             }
             EngineDb.exec(conn,
                     "UPDATE employees SET employee_code = ?,"
                     + " first_name = ?, last_name = ?, email = ?,"
                     + " phone = ?, hire_date = ?, termination_date = ?,"
-                    + " active = ? WHERE employee_id = ?",
+                    + " active = ?, middle_name = ?, supervisor = ?,"
+                    + " address_line1 = ?, address_line2 = ?, city = ?,"
+                    + " state = ?, zip = ?, home_phone = ?, ssn = ?,"
+                    + " birth_date = ?, last_review = ?, next_review = ?,"
+                    + " emerg_notify = ?, current_status = ?,"
+                    + " comments = ?, sex_male = ?, pay = ?,"
+                    + " pay_type_id = ? WHERE employee_id = ?",
                     code, first, last, form.get("email"),
                     form.get("phone"), hireDate, terminationDate,
                     Boolean.parseBoolean(
                             form.getOrDefault("active", "true")),
+                    middleName, supervisor, addressLine1,
+                    addressLine2, city, state, zip, homePhone, ssn,
+                    birthDate, lastReview, nextReview, emergNotify,
+                    currentStatus, comments, sexMale, pay, payTypeId,
                     id);
             return id;
         } catch (SQLException e) {
@@ -302,6 +433,32 @@ public class EmployeesService {
             }
             throw new ErrsException.Invariant("employee save failed", e);
         }
+    }
+
+    /** Pay-type combo source for the employee form (legacy
+     *  ~sq_cfrmEmployees~sq_ccboPayTypeID: tblPRPayType.PayDesc
+     *  ORDER BY PayDesc; the import carries the master — 0024). */
+    public List<Map<String, Object>> payTypeOptions() {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT pay_type_id, pay_desc FROM pay_types"
+                + " WHERE shop_id = ? ORDER BY pay_desc",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("desc", rs.getString(2));
+                    return m;
+                }, engines.engine().config().shopId()));
+    }
+
+    /** QA-6/F9 family: edge-validate an optional text field against
+     *  its legacy column width; null when absent. */
+    private static String width(Object v, int max, String field) {
+        String s = Boundary.text(v);
+        if (s != null && s.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " is too long (" + max + ")");
+        }
+        return s;
     }
 
     /** Create appointment. */

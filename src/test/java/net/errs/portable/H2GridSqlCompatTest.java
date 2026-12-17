@@ -12,6 +12,7 @@ import java.util.UUID;
 import net.errs.common.web.ListGrid;
 import net.errs.internal.accounting.AccountingService;
 import net.errs.internal.customer.CustomerService;
+import net.errs.internal.employees.EmployeesService;
 import net.errs.internal.inspection.InspectionService;
 import net.errs.internal.reports.customers.CustomerReportSelectorService;
 import net.errs.internal.reminders.ReminderService;
@@ -976,6 +977,49 @@ class H2GridSqlCompatTest {
                     assertEquals(20.00, rs.getBigDecimal(3).doubleValue(),
                             0.001, "R2 is the surviving page row");
                     assertFalse(rs.next());
+                }
+            }
+        }
+    }
+
+    /** fx-employee-parity (0024): the Employee List name column now
+     *  carries the middle initial and a City/State/Zip column joins
+     *  it. CONCAT NULL-propagates on H2 exactly as on MySQL, so the
+     *  middlename sits inside its own COALESCE — without that a bare
+     *  CONCAT(first, ' ', middle, ' ', last) would blank every row
+     *  without a middlename on BOTH profiles. The expressions are the
+     *  module's own (listColumns), not a copy. */
+    @Test
+    void employeeGridNameAndCszExecuteOnH2() throws Exception {
+        var byKey = new java.util.HashMap<String, String>();
+        for (var col : EmployeesService.listColumns())
+            byKey.put(col.key(), col.sql());
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE e (first_name VARCHAR(100),"
+                    + " middle_name VARCHAR(20), last_name VARCHAR(100),"
+                    + " city VARCHAR(50), state VARCHAR(10),"
+                    + " zip VARCHAR(20))");
+            c.createStatement().execute(
+                    "INSERT INTO e VALUES ('JESSE', 'A', 'MCLEOD',"
+                    + " 'Albany', 'Ga', '31721')");
+            c.createStatement().execute(
+                    "INSERT INTO e VALUES ('GIGI', NULL, 'MCLEOD',"
+                    + " NULL, NULL, NULL)");
+            try (var ps = c.prepareStatement(
+                    "SELECT " + byKey.get("name") + ", "
+                    + byKey.get("csz") + " FROM e")) {
+                try (var rs = ps.executeQuery()) {
+                    assertTrue(rs.next());
+                    assertEquals("JESSE A MCLEOD", rs.getString(1),
+                            "the legacy Employee Name name shape");
+                    assertEquals("Albany, Ga 31721", rs.getString(2),
+                            "the legacy City, State, Zip column");
+                    assertTrue(rs.next());
+                    assertEquals("GIGI MCLEOD", rs.getString(1),
+                            "a NULL middlename must not blank the name");
+                    assertEquals("", rs.getString(2),
+                            "an empty locality stays empty, not a comma");
                 }
             }
         }

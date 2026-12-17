@@ -36,6 +36,11 @@
               <td th:text="${r.code}">c</td>
               <td><a class="a2k-link" th:href="@{/employees/{id}(id=${r.id})}"
                      th:text="${r.name}">n</a></td>
+              <!-- legacy frmEmployeeList: Supervisor, Address and the
+                   City/State/Zip column (0024 parity) -->
+              <td th:text="${r.supervisor}">s</td>
+              <td th:text="${r.address}">a</td>
+              <td th:text="${r.csz}">z</td>
               <td th:text="${r.phone}">p</td>
               <td th:text="${r.hireDate}">d</td>
               <td th:text="${r.active} ? 'Y' : 'N'">Y</td>
@@ -43,7 +48,7 @@
                      th:href="@{/employees/{id}/edit(id=${r.id})}">edit</a></td>
             </tr>
             <tr th:if="${#lists.isEmpty(rows)}">
-              <td colspan="6" class="a2k-center">No employees.</td>
+              <td colspan="9" class="a2k-center">No employees.</td>
             </tr>
           </tbody>
         </table>

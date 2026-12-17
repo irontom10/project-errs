@@ -19,6 +19,47 @@
         <span class="a2k-label">Active:</span>
         <span th:text="${active} ? 'Y' : 'N'">Y</span>
       </div>
+      <!-- legacy frmEmployees detail form parity (0024). SSN and birth
+           date appear here and on the edit form ONLY — the list grid
+           never carries them (PII note, FX-EMPLOYEE.md). -->
+      <div class="a2k-maroon-band">Employee Record</div>
+      <div class="a2k-fieldrow" style="padding:6px;">
+        <span class="a2k-label">Middle name:</span>
+        <span th:text="${middleName}">m</span>
+        <span class="a2k-label">Supervisor:</span>
+        <span th:text="${supervisor}">s</span>
+        <span class="a2k-label">Address:</span>
+        <span th:text="${addressLine1}">a</span>
+        <span th:text="${addressLine2}">a2</span>
+        <span class="a2k-label">City:</span>
+        <span th:text="${city}">c</span>
+        <span class="a2k-label">State:</span>
+        <span th:text="${state}">st</span>
+        <span class="a2k-label">Zip:</span>
+        <span th:text="${zip}">z</span>
+        <span class="a2k-label">Home phone:</span>
+        <span th:text="${homePhone}">h</span>
+        <span class="a2k-label">Pay type:</span>
+        <span th:text="${payDesc}">pt</span>
+        <span class="a2k-label">Pay:</span>
+        <span th:text="${pay != null} ? '$' + ${#numbers.formatDecimal(pay, 1, 'COMMA', 2, 'POINT')} : ''">p</span>
+        <span class="a2k-label">SSN #:</span>
+        <span th:text="${ssn}">ssn</span>
+        <span class="a2k-label">Male:</span>
+        <span th:text="${sexMale == null} ? '' : (${sexMale} ? 'Yes' : 'No')">sex</span>
+        <span class="a2k-label">Birth date:</span>
+        <span th:text="${birthDate}">bd</span>
+        <span class="a2k-label">Last review:</span>
+        <span th:text="${lastReview}">lr</span>
+        <span class="a2k-label">Next review:</span>
+        <span th:text="${nextReview}">nr</span>
+        <span class="a2k-label">Emerg notify:</span>
+        <span th:text="${emergNotify}">en</span>
+        <span class="a2k-label">Current status:</span>
+        <span th:text="${currentStatus}">cs</span>
+        <span class="a2k-label">Comments:</span>
+        <span th:text="${comments}">cm</span>
+      </div>
       <!-- legacy frmEmpClockInOut / frmEmpClockInOutWO: punch form -->
       <form method="post"
             th:action="@{/employees/{id}/punch(id=${id})}"

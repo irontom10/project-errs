@@ -20,6 +20,71 @@
           <input class="a2k-input" name="email" th:value="${email}"/>
           <label class="a2k-label">Phone</label>
           <input class="a2k-input" name="phone" th:value="${phone}"/>
+          <!-- legacy frmEmployees parity fields (0024; the detail
+               capture employee-detail-form-legacy.png and the corpus
+               control names txtSupervisor/txtAddr1/.../txtEmergNotify) -->
+          <label class="a2k-label">Middle name</label>
+          <input class="a2k-input" style="width:60px" name="middleName"
+                 th:value="${middleName}"/>
+          <label class="a2k-label">Supervisor</label>
+          <input class="a2k-input" name="supervisor"
+                 th:value="${supervisor}"/>
+          <label class="a2k-label">Address</label>
+          <input class="a2k-input" name="addressLine1"
+                 th:value="${addressLine1}"/>
+          <label class="a2k-label">Address 2</label>
+          <input class="a2k-input" name="addressLine2"
+                 th:value="${addressLine2}"/>
+          <label class="a2k-label">City</label>
+          <input class="a2k-input" name="city" th:value="${city}"/>
+          <label class="a2k-label">State</label>
+          <input class="a2k-input" style="width:40px" name="state"
+                 th:value="${state}"/>
+          <label class="a2k-label">Zip</label>
+          <input class="a2k-input" style="width:80px" name="zip"
+                 th:value="${zip}"/>
+          <label class="a2k-label">Home phone</label>
+          <input class="a2k-input" name="homePhone"
+                 th:value="${homePhone}"/>
+          <label class="a2k-label">Pay type</label>
+          <select class="a2k-select" name="payTypeId">
+            <option value="">(none)</option>
+            <option th:each="pt : ${payTypes}" th:value="${pt.id}"
+                    th:text="${pt.desc}"
+                    th:selected="${payTypeId != null and payTypeId == pt.id}">d</option>
+          </select>
+          <label class="a2k-label">Pay</label>
+          <input class="a2k-input" style="width:90px" name="pay"
+                 th:value="${pay != null} ? ${#numbers.formatDecimal(pay, 1, 'COMMA', 2, 'POINT')} : ''"/>
+          <label class="a2k-label">SSN #</label>
+          <input class="a2k-input" style="width:110px" name="ssn"
+                 th:value="${ssn}"/>
+          <label class="a2k-label">Male</label>
+          <select class="a2k-select" name="sexMale">
+            <option value="" th:selected="${sexMale == null}">(unknown)</option>
+            <option value="true" th:selected="${sexMale == true}">Yes</option>
+            <option value="false" th:selected="${sexMale == false}">No</option>
+          </select>
+          <label class="a2k-label">Birth date</label>
+          <input class="a2k-input" name="birthDate" th:value="${birthDate}"
+                 placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">Last review</label>
+          <input class="a2k-input" name="lastReview"
+                 th:value="${lastReview}" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">Next review</label>
+          <input class="a2k-input" name="nextReview"
+                 th:value="${nextReview}" placeholder="YYYY-MM-DD"/>
+          <label class="a2k-label">Emerg notify</label>
+          <input class="a2k-input" name="emergNotify"
+                 th:value="${emergNotify}"/>
+          <label class="a2k-label">Current status</label>
+          <input class="a2k-input" name="currentStatus"
+                 th:value="${currentStatus}"/>
+          <span></span>
+          <label class="a2k-label">Comments</label>
+          <textarea class="a2k-textarea wide" name="comments"
+                    th:text="${comments}"></textarea>
+          <span></span>
           <label class="a2k-label">Hire date</label>
           <input class="a2k-input" name="hireDate" th:value="${hireDate}"
                  placeholder="YYYY-MM-DD"/>

@@ -65,6 +65,7 @@ public class EmployeesPageController implements NavMenuContributor {
     @GetMapping("/employees/new")
     public String form(Model model) {
         model.addAttribute("title", "New Employee");
+        model.addAttribute("payTypes", employees.payTypeOptions());
         return "internal/pages/employees/form";
     }
 
@@ -109,6 +110,7 @@ public class EmployeesPageController implements NavMenuContributor {
         employees.detail(id).forEach(
                 (k, v) -> model.addAttribute(k, v));
         model.addAttribute("employeeId", id);
+        model.addAttribute("payTypes", employees.payTypeOptions());
         model.addAttribute("title", "Edit Employee");
         return "internal/pages/employees/form";
     }
