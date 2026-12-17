@@ -97,33 +97,82 @@ public class PartService {
 
     // ---- catalog list / detail ----
 
+    /** Alias cross-reference predicate (FIXES-WONEW SUSPECTED: the
+     *  catalog list searched only part_number/description although
+     *  part_aliases exists). A part matches when its number or ANY of
+     *  its aliases (OEM / manufacturer / SKU / shop kinds — the
+     *  symmetric tblPartsAlt cross-reference, kb/06 spec rule) matches
+     *  the query. EXISTS keeps ONE row per part: no duplicate part
+     *  rows when several aliases of the same part match. MySQL and the
+     *  portable H2 dialect agree on every construct used here. */
+    static String listWhere() {
+        return " WHERE (? = '' OR p.part_number = ?"
+                + " OR p.part_number LIKE CONCAT(?, '%')"
+                + " OR p.description LIKE CONCAT('%', ?, '%')"
+                + " OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND (al.alternate_number = ?"
+                + " OR al.alternate_number LIKE ?)))";
+    }
+
+    /** Exact-match precedence: exact number/alias hits rank 0, prefix
+     *  hits rank 1, description/contains hits rank 2; the part number
+     *  is the deterministic tie breaker inside a rank. */
+    static String listRank() {
+        return " CASE WHEN p.part_number = ?"
+                + " OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alternate_number = ?) THEN 0"
+                + " WHEN p.part_number LIKE CONCAT(?, '%')"
+                + " OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alternate_number LIKE CONCAT(?, '%')) THEN 1"
+                + " ELSE 2 END";
+    }
+
+    /** Query args for {@link #listWhere()} in placeholder order. */
+    static Object[] listWhereArgs(String query, String like) {
+        return new Object[]{query, query, like, like, query, like};
+    }
+
+    /** Rank args for {@link #listRank()} in placeholder order: the
+     *  raw query for the exact tiers and the prefix pattern for the
+     *  prefix tier (contains hits fall to the ELSE tier). */
+    static Object[] listRankArgs(String query, String prefixLike) {
+        return new Object[]{query, query, prefixLike, prefixLike};
+    }
+
     public Page<PartRow> list(String q, int page, int size) {
         String query = q == null ? "" : q.trim();
         String like = escapeLike(query);
         int p = Math.max(1, page);
         int s = Math.min(500, Math.max(1, size));
+        String where = listWhere();
+        Object[] whereArgs = listWhereArgs(query, like);
+        Object[] rankArgs = listRankArgs(query, escapeLike(query) + "%");
         return db.inTx(conn -> {
             Long total = EngineDb.querySingle(conn,
-                    "SELECT COUNT(*) FROM parts p WHERE ("
-                    + " ? = '' OR p.part_number = ?"
-                    + " OR p.part_number LIKE CONCAT(?, '%')"
-                    + " OR p.description LIKE CONCAT('%', ?, '%'))",
-                    rs -> rs.getLong(1), query, query, like, like);
+                    "SELECT COUNT(*) FROM parts p" + where,
+                    rs -> rs.getLong(1), whereArgs);
+            List<Object> rowArgs = new ArrayList<>();
+            rowArgs.add(shopId); // ON_HAND_SHOP subquery
+            java.util.Collections.addAll(rowArgs, whereArgs);
+            java.util.Collections.addAll(rowArgs, rankArgs);
+            rowArgs.add(s);
+            rowArgs.add((long) (p - 1) * s);
             List<PartRow> rows = EngineDb.queryList(conn,
                     "SELECT p.part_id, p.part_number, p.description,"
                     + " p.stock_item, p.minimum_quantity, p.reorder_quantity,"
                     + " p.active, " + ON_HAND_SHOP + " AS on_hand"
-                    + " FROM parts p WHERE ("
-                    + " ? = '' OR p.part_number = ?"
-                    + " OR p.part_number LIKE CONCAT(?, '%')"
-                    + " OR p.description LIKE CONCAT('%', ?, '%'))"
-                    + " ORDER BY p.part_number LIMIT ? OFFSET ?",
+                    + " FROM parts p" + where
+                    + " ORDER BY " + listRank() + ", p.part_number"
+                    + " LIMIT ? OFFSET ?",
                     rs -> new PartRow(rs.getLong(1), rs.getString(2),
                             rs.getString(3), rs.getBoolean(4),
                             rs.getBigDecimal(5), rs.getBigDecimal(6),
                             rs.getBoolean(7), rs.getBigDecimal(8),
                             Map.of()),
-                    shopId, query, query, like, like, s, (p - 1) * s);
+                    rowArgs.toArray());
             Map<Long, Map<String, BigDecimal>> byPart =
                     pricesByPart(conn, rows.stream().map(PartRow::partId)
                             .toList());
@@ -219,8 +268,12 @@ public class PartService {
         String de = pat(f.get("description"), false);
         String ts = pat(f.get("tireSize"), false);
         String gr = f.get("groupId") == null ? "" : f.get("groupId").trim();
+        String rq = f.get("q") == null ? "" : f.get("q").trim();
         String where = " WHERE (? = '' OR p.part_number LIKE ?"
-                + " OR p.description LIKE ?)"
+                + " OR p.description LIKE ?"
+                + " OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alternate_number LIKE ?))"
                 + " AND (? = '' OR p.part_number LIKE ?)"
                 + " AND (? = '' OR EXISTS (SELECT 1 FROM part_aliases al"
                 + " WHERE al.part_id = p.part_id"
@@ -234,13 +287,14 @@ public class PartService {
                 + " AND (? = '' OR p.description LIKE ?)"
                 + " AND (? = '' OR p.tire_size LIKE ?)"
                 + " AND (? = '' OR p.group_id = ?)";
-        Object[] filterArgs = {q, q, q, pn, pn, an, an, sku, sku,
+        Object[] filterArgs = {q, q, q, q, pn, pn, an, an, sku, sku,
                 as, as, de, de, ts, ts, gr, gr};
 
         String predicate = where + filters.sql();
         List<Object> parameters = new ArrayList<>();
         java.util.Collections.addAll(parameters, filterArgs);
         parameters.addAll(filters.args());
+        Object[] rankArgs = listRankArgs(rq, escapeLike(rq) + "%");
         return db.inTx(conn -> {
             Long n = EngineDb.querySingle(conn, "SELECT COUNT(*) FROM parts p" + predicate,
                     rs -> rs.getLong(1), parameters.toArray());
@@ -248,6 +302,7 @@ public class PartService {
             int actual = (int)Math.max(1L, Math.min((long)page,
                     Math.max(1L, (total + limit - 1) / limit)));
             List<Object> args = new ArrayList<>(parameters);
+            java.util.Collections.addAll(args, rankArgs);
             args.add(limit);
             args.add((long)(actual - 1) * limit);
             // Filter and order candidate keys before LIMIT. For ordinary part
@@ -267,7 +322,8 @@ public class PartService {
                     + expressions.get("location");
             List<SearchRow> rows = EngineDb.queryList(conn,
                     select + " FROM (SELECT p.* FROM parts p" + predicate
-                    + " ORDER BY " + order + " LIMIT ? OFFSET ?) p ORDER BY " + order,
+                    + " ORDER BY " + listRank() + ", " + order
+                    + " LIMIT ? OFFSET ?) p ORDER BY " + order,
                     rs -> new SearchRow(rs.getLong(1),rs.getString(2),rs.getString(3),
                             rs.getString(4),rs.getString(5),rs.getBigDecimal(6),
                             rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getBigDecimal(9),
