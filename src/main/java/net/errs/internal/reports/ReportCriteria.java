@@ -49,6 +49,24 @@ public final class ReportCriteria {
                     text("q", "Part search"), text("category", "Category"),
                     select("stockOnly", "Stock scope", "0",
                             choice("0", "All parts"), choice("1", "Stock only")));
+            // legacy frmPLGroups: cboPartGroup/cboLaborGroup + the
+            // finished-date range (the generic From/To fields) feed
+            // rptPLGroups* (PartsSub/LaborSub/All variants = scope).
+            case "pl-groups" -> List.of(
+                    select("scope", "Section", "all",
+                            choice("all", "Parts and Labor"),
+                            choice("parts", "Parts (PartsSub)"),
+                            choice("labor", "Labor (LaborSub)")),
+                    text("group", "Group code / name"));
+            // legacy frmSelectLabel (pCols/pStart label-sheet
+            // selection) over the parts barcode/tag label feed.
+            case "parts-barcode" -> List.of(
+                    text("fromPart", "Part # from"),
+                    text("toPart", "Part # to"),
+                    text("category", "Category name / code"),
+                    text("q", "Part # / SKU search"),
+                    number("pCols", "Labels per row"),
+                    number("pStart", "First label #"));
             case "ar-aging-detail" -> List.of(
                     text("customer", "Customer ID / name"),
                     select("bucket", "Age bucket", "", choice("", "All buckets"),

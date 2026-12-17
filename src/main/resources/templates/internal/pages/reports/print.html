@@ -17,6 +17,22 @@
 <p th:unless="${#maps.isEmpty(params.filters)}" class="doc-note">Criteria: <span th:each="f, iter : ${params.filters}"><span th:text="${f.key + ': ' + f.value}"></span><span th:unless="${iter.last}"> · </span></span></p>
 <p th:if="${params.from != null or params.to != null}">From: <span th:text="${params.from}"></span> &nbsp; To: <span th:text="${params.to}"></span></p>
 <p class="doc-warning" th:if="${result.totalCount > #lists.size(result.rows)}">INCOMPLETE REPORT: <span th:text="${#lists.size(result.rows)}"></span> records rendered. Narrow your filters before printing.</p>
+<!-- legacy frmSelectLabel (pCols/pStart): label-sheet feed for
+     rptPartBarCodeSKU / rptPartsBarCodeTag. "Across" carries no
+     resolvable definition in the compiled MDE corpus (kb/15) and is
+     folded into pCols. labelCols/labelStart are parsed in
+     ReportPageController (digit-only). -->
+<section th:if="${labelCols != null}">
+<p class="doc-note">Label sheet: <span th:text="${labelCols}"></span> labels per row, starting at #<span th:text="${labelStart}"></span> (legacy frmSelectLabel pCols/pStart).</p>
+<div th:style="'display:grid; grid-template-columns:repeat(' + ${labelCols} + ', 1fr); gap:4px;'">
+<div th:each="row, iter : ${result.rows}"
+     style="border:1px solid #999; padding:4px; min-height:56px;">
+<b th:text="${labelStart + iter.index}">1</b>
+<div th:text="${row.partNumber}"></div>
+<div th:text="${row.sku}"></div>
+</div>
+</div>
+</section>
 <table class="doc-table customer-directory" th:if="${reportId == 'customer-list'}"><thead><tr><th>Company</th><th>Name</th><th>Address</th><th>City / State / ZIP</th><th>Phone</th><th>Email</th></tr></thead><tbody>
 <tr th:each="row : ${result.rows}"><td th:text="${row.companyName}"></td><td th:text="${#strings.trim(row.firstName + ' ' + row.lastName)}"></td><td th:text="${row.address}"></td><td th:text="${#strings.trim(row.city + ' ' + row.region + ' ' + row.postal)}"></td><td th:text="${row.phone}"></td><td th:text="${row.email}"></td></tr>
 <tr th:if="${#lists.isEmpty(result.rows)}"><td colspan="6">No records.</td></tr></tbody></table>
@@ -29,7 +45,7 @@
 <tr th:if="${#lists.isEmpty(result.rows)}"><td colspan="7">No inventory movements matched the criteria.</td></tr>
 </tbody></table><p class="doc-sign">Verified by: <span></span></p>
 </section>
-<table class="doc-table" th:unless="${reportId == 'customer-list' or reportId == 'inventory-worksheet'}"><thead><tr><th th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.label}"></th></tr></thead>
+<table class="doc-table" th:unless="${reportId == 'customer-list' or reportId == 'inventory-worksheet' or labelCols != null}"><thead><tr><th th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.label}"></th></tr></thead>
 <tbody><tr th:each="row : ${result.rows}"><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.type == 'money' and row[col.key] instanceof T(java.lang.Number) ? '$' + #numbers.formatDecimal(row[col.key], 1, 'COMMA', 2, 'POINT') : row[col.key]}"></td></tr>
 <tr th:if="${#lists.isEmpty(result.rows)}"><td th:colspan="${#lists.size(columns)}">No records.</td></tr></tbody>
 <tfoot th:unless="${#maps.isEmpty(result.totals)}"><tr><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${result.totals[col.key] == null ? '' : (col.type == 'money' and result.totals[col.key] instanceof T(java.lang.Number) ? '$' + #numbers.formatDecimal(result.totals[col.key], 1, 'COMMA', 2, 'POINT') : result.totals[col.key])}"></td></tr></tfoot></table><footer class="report-footer" th:text="${printedOn}"></footer></main>

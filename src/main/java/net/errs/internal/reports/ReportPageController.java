@@ -150,6 +150,23 @@ public class ReportPageController implements NavMenuContributor {
                 "asc");
         
         ReportService.ReportResult result = ReportService.export(family, params);
+
+        // legacy frmSelectLabel (pCols/pStart) label-sheet selection
+        // for the parts barcode/tag feed. Parsed here (digit-only,
+        // bounded) so the print template needs no regex escapes.
+        Integer labelCols = null;
+        int labelStart = 1;
+        if ("parts-barcode".equals(reportId)) {
+            labelCols = parsePositiveInt(
+                    filters == null ? null : filters.get("pCols"), 12);
+            Integer st = parsePositiveInt(
+                    filters == null ? null : filters.get("pStart"), 4);
+            if (st != null) {
+                labelStart = st;
+            }
+        }
+        model.addAttribute("labelCols", labelCols);
+        model.addAttribute("labelStart", labelStart);
         
         model.addAttribute("reportId", reportId);
         model.addAttribute("reportName", family.reportName());
@@ -164,5 +181,25 @@ public class ReportPageController implements NavMenuContributor {
                         java.util.Locale.US)));
         model.addAttribute("title", family.reportName() + " - Print");
         return "internal/pages/reports/print";
+    }
+
+    /** Digit-only positive integer (frmSelectLabel pCols/pStart);
+     *  null when absent, oversized or not a positive number. */
+    private static Integer parsePositiveInt(String v, int maxDigits) {
+        if (v == null || v.isEmpty() || v.length() > maxDigits) {
+            return null;
+        }
+        int n = 0;
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c < '0' || c > '9') {
+                return null;
+            }
+            n = n * 10 + (c - '0');
+            if (n <= 0) {
+                return null;
+            }
+        }
+        return n;
     }
 }
