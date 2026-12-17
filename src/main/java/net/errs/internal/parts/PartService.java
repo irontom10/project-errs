@@ -269,6 +269,10 @@ public class PartService {
         String ts = pat(f.get("tireSize"), false);
         String gr = f.get("groupId") == null ? "" : f.get("groupId").trim();
         String rq = f.get("q") == null ? "" : f.get("q").trim();
+        // legacy frmOnHand "Limit to Tires" (cboTires) + frmTireQE /
+        // frmTireSearchWO tire-size queries: a tires=on flag restricts
+        // the list to is_tire parts.
+        String tires = isTires(f.get("tires")) ? "on" : "";
         String where = " WHERE (? = '' OR p.part_number LIKE ?"
                 + " OR p.description LIKE ?"
                 + " OR EXISTS (SELECT 1 FROM part_aliases al"
@@ -286,9 +290,10 @@ public class PartService {
                 + " AND al.alternate_number LIKE ?))"
                 + " AND (? = '' OR p.description LIKE ?)"
                 + " AND (? = '' OR p.tire_size LIKE ?)"
+                + " AND (? = '' OR p.is_tire = TRUE)"
                 + " AND (? = '' OR p.group_id = ?)";
         Object[] filterArgs = {q, q, q, q, pn, pn, an, an, sku, sku,
-                as, as, de, de, ts, ts, gr, gr};
+                as, as, de, de, ts, ts, tires, gr, gr};
 
         String predicate = where + filters.sql();
         List<Object> parameters = new ArrayList<>();
@@ -352,6 +357,16 @@ public class PartService {
         }
         String escaped = escapeLike(t);
         return prefix ? escaped + "%" : "%" + escaped + "%";
+    }
+
+    /** "Limit to Tires" checkbox values (legacy cboTires No/Yes). */
+    private static boolean isTires(String v) {
+        if (v == null) {
+            return false;
+        }
+        String t = v.trim().toLowerCase(java.util.Locale.ROOT);
+        return t.equals("on") || t.equals("1") || t.equals("yes")
+                || t.equals("true");
     }
 
     /** LIKE metacharacters are escaped with the default backslash

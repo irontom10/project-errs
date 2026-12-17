@@ -44,6 +44,7 @@
             <label>Alternate SKU <input class="a2k-input" name="alternateSku" th:value="${form['alternateSku']}"/></label>
             <label>Legacy description <input class="a2k-input" name="description" th:value="${form['description']}"/></label>
             <label>Tire size <input class="a2k-input" name="tireSize" th:value="${form['tireSize']}"/></label>
+            <label><input type="checkbox" name="tires" value="on" th:checked="${form['tires'] != null}"/> Limit to Tires</label>
             <label>Group <select class="a2k-select" name="groupId"><option value="">All</option>
               <option th:each="g : ${groups}" th:value="${g.groupId}" th:text="${g.description}"
                       th:selected="${g.groupId == form['groupId']}"></option></select></label>
