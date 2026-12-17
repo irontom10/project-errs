@@ -591,6 +591,32 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "internal/pages/workorder/estimate";
     }
 
+    /** Legacy frmWOEstRev (corpus 32965-33096): the Estimate Revisions
+     *  datasheet for one work order with the frmWOEstRevAdd form —
+     *  persisted on work_order_authorizations (legacy tblWOEstRev). */
+    @GetMapping("/workorders/{id}/estimate-revisions")
+    public String estimateRevisions(@PathVariable long id, Model model) {
+        Map<String, Object> detail = view.detail(id);
+        model.addAttribute("detail", detail);
+        model.addAttribute("revisions",
+                engines.engine().workOrders().estRevisions(id));
+        model.addAttribute("defaults", view.revisionDefaults(id));
+        model.addAttribute("contactMethods",
+                List.of("By Phone", "By Fax", "In Person", "By Mail"));
+        model.addAttribute("title", "Estimate Revisions");
+        return "internal/pages/workorder/estimate-revisions";
+    }
+
+    @PostMapping("/workorders/{id}/estimate-revisions")
+    public String addEstimateRevision(@PathVariable long id,
+            @RequestParam Map<String, String> form, Model model) {
+        engines.engine().workOrders().authorizeEstimate(id,
+                optionalMoney(form.get("revisedAmount")),
+                form.get("approvedBy"), form.get("contactMethod"),
+                form.get("phone"), form.get("reason"));
+        return "redirect:/workorders/" + id + "/estimate-revisions";
+    }
+
     @GetMapping("/workorders/{id}/invoice")
     public String invoice(@PathVariable long id, Model model) {
         view.invoice(id).forEach((k, v) -> model.addAttribute(k, v));

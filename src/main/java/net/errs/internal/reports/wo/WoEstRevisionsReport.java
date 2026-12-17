@@ -8,7 +8,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * WO Estimate Revisions (wo-est-revisions): estimates that were converted
- * to work orders, with revision counts from audit events. Consolidates
+ * to work orders, with revision counts from the persisted estimate
+ * revisions (work_order_authorizations, the ERRS home of legacy
+ * tblWOEstRev — frmWOEstRevAdd writes). Consolidates
  * rptWOEstimateRevisionsSub, rptWORevisionSub, Santa Ana Diesel Est Rev
  * and Tire Depot Est Revisions (kb/12-report-matrix; legacy O7 dead
  * subreports kept reachable per family consolidation).
@@ -78,10 +80,9 @@ public class WoEstRevisionsReport extends WoReportSupport
                            COALESCE(c.first_name, ''), ' ',
                            COALESCE(c.last_name, ''))) AS customer,
                        COALESCE(a.unit_number, '') AS vehicle,
-                       (SELECT COUNT(*) FROM audit_events ae
-                         WHERE ae.entity_type = 'estimate'
-                           AND ae.entity_id = e.estimate_id
-                           AND ae.action = 'update') AS revisionCount
+                       (SELECT COUNT(*) FROM work_order_authorizations wa
+                         WHERE wa.work_order_id = w.work_order_id)
+                         AS revisionCount
                 """.stripTrailing() + "\n" + fromWhere
                 + " ORDER BY e.created_at DESC, e.estimate_number";
 

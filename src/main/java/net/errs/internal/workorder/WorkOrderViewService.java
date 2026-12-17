@@ -668,6 +668,37 @@ public class WorkOrderViewService {
         });
     }
 
+    /** Legacy frmWOEstRevAdd defaults (corpus 32965-33096): the
+     *  ApprovedBy box pre-fills from the WO detail contact boxes as
+     *  "Last, First", and Phone pre-fills from the customer's phone.
+     *  ERRS has no per-WO contact boxes, so the customer's person name
+     *  and primary contact phone carry the same defaults. */
+    public Map<String, Object> revisionDefaults(long woId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> row = EngineDb.queryRow(conn,
+                    "SELECT COALESCE(c.last_name, '') AS last_name,"
+                    + " COALESCE(c.first_name, '') AS first_name,"
+                    + " COALESCE((SELECT cc.phone FROM customer_contacts"
+                    + " cc WHERE cc.customer_id = c.customer_id"
+                    + " AND cc.is_primary = 1 ORDER BY cc.contact_id"
+                    + " LIMIT 1), '') AS phone"
+                    + " FROM work_orders w JOIN customers c"
+                    + " ON c.customer_id = w.customer_id"
+                    + " WHERE w.work_order_id = ?", woId);
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            if (row == null) {
+                return m; // detail() 404s first on unknown WOs
+            }
+            String last = String.valueOf(row.get("last_name"));
+            String first = String.valueOf(row.get("first_name"));
+            String name = last.isBlank() ? first
+                    : first.isBlank() ? last : last + ", " + first;
+            m.put("approvedBy", name);
+            m.put("phone", String.valueOf(row.get("phone")));
+            return m;
+        });
+    }
+
     public Map<String, String> companyPreferences() {
         return engines.engine().readTx(conn ->
                 net.errs.internal.system.ShopPreferences.read(conn,

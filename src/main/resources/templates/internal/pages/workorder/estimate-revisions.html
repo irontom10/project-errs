@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Estimate Revisions')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmWOEstRev / frmWOEstRevAdd (corpus 32965-33096):
+         the Estimate Revisions datasheet plus the add-revision form.
+         frmEstRevAdd defaults: Original Amount = the WO detail total
+         (read-only), Revised Date/Time = Date()/Time() (stamped
+         server-side), Approved By = "Last, First" contact, Phone =
+         the customer phone, cboContactHow default "By Phone". -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Estimate Revisions')}"></div>
+      <div class="a2k-plain">
+        <p>
+          <span class="a2k-label">Work Order</span>
+          <b th:text="${detail.number}"></b>
+          &nbsp;·&nbsp;
+          <span class="a2k-label">Customer</span>
+          <span th:text="${detail.customer}"></span>
+          &nbsp;·&nbsp;
+          <span class="a2k-label">Status</span>
+          <span th:text="${detail.status}"></span>
+          &nbsp;·&nbsp;
+          <a class="a2k-link-dark" th:href="@{/workorders/{id}(id=${detail.id})}">Back to work order</a>
+        </p>
+
+        <hr/>
+        <p><b>Recorded revisions</b></p>
+        <table class="a2k-grid" aria-label="Estimate revisions">
+          <thead>
+            <tr>
+              <th>Revised Date / Time</th>
+              <th>Approved By</th>
+              <th>Contact How</th>
+              <th>Phone</th>
+              <th class="num">Original Amount</th>
+              <th class="num">Revised Amount</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${revisions}">
+              <td th:text="${r.at}"></td>
+              <td th:text="${r.approvedBy}"></td>
+              <td th:text="${r.contactMethod}"></td>
+              <td th:text="${r.phone}"></td>
+              <td class="num" th:text="${r.oldAmount == null ? '' : '$' + #numbers.formatDecimal(r.oldAmount, 1, 'COMMA', 2, 'POINT')}"></td>
+              <td class="num" th:text="${r.newAmount == null ? '' : '$' + #numbers.formatDecimal(r.newAmount, 1, 'COMMA', 2, 'POINT')}"></td>
+              <td th:text="${r.reason}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(revisions)}">
+              <td colspan="7"><span class="a2k-hint">No revisions recorded for this work order yet.</span></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <hr/>
+        <p><b>Add a revision</b></p>
+        <form method="post" th:action="@{/workorders/{id}/estimate-revisions(id=${detail.id})}"
+              class="a2k-fieldrow" id="est-rev-form">
+          <label class="a2k-label">Original Amount</label>
+          <input class="a2k-input" readonly="readonly" tabindex="-1"
+                 th:value="${detail.totals.grandTotal == null ? '$0.00' : '$' + #numbers.formatDecimal(detail.totals.grandTotal, 1, 'COMMA', 2, 'POINT')}"
+                 title="The work order total at authorization time (legacy OrigAmt)"/>
+          <label class="a2k-label" for="est-rev-amt">Revised Amount</label>
+          <input class="a2k-input" id="est-rev-amt" name="revisedAmount" type="number"
+                 step="0.01" min="0" inputmode="decimal" required
+                 title="Legacy: You must first enter a Revised amount."/>
+          <label class="a2k-label" for="est-rev-by">Approved By</label>
+          <input class="a2k-input" id="est-rev-by" name="approvedBy" th:value="${defaults.approvedBy}"/>
+          <label class="a2k-label" for="est-rev-phone">Phone</label>
+          <input class="a2k-input" id="est-rev-phone" name="phone" th:value="${defaults.phone}"/>
+          <label class="a2k-label" for="est-rev-how">Contact How</label>
+          <select class="a2k-select" id="est-rev-how" name="contactMethod">
+            <option th:each="m : ${contactMethods}" th:value="${m}" th:text="${m}"
+                    th:selected="${m == 'By Phone'}"></option>
+          </select>
+          <label class="a2k-label" for="est-rev-reason">Reason</label>
+          <input class="a2k-input" id="est-rev-reason" name="reason"/>
+          <button class="a2k-btn" type="submit">Save and Exit</button>
+        </form>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

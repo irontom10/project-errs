@@ -57,8 +57,7 @@
           <button type="button">Work Order</button>
           <div class="a2k-dropdown">
             <a href="#wo-lines">Edit Work Order</a>
-            <span class="off" title="estimate revisions surface not
-                  implemented in ERRS">Estimate Revisions</span>
+            <a th:href="@{/workorders/{id}/estimate-revisions(id=${id})}">Estimate Revisions</a>
             <a th:href="@{/accounting/ar/{id}(id=${customerId})}">Payments</a>
             <a href="#wo-charges">Apply Shop Charge</a>
             <span class="off" title="desktop spell check not
