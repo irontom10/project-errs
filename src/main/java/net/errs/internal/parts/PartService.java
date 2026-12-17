@@ -584,6 +584,26 @@ public class PartService {
         });
     }
 
+    /** Legacy frmAddPartinLIst minimal quick-create
+     *  (fx-wo-inline-part-create): the WO parts grid quick-creates a
+     *  part from ONLY number + description + retail price — no
+     *  category, no min/reorder, no vendor/group. The price lands on
+     *  level "A" (retail). The part is created NON-STOCK on purpose:
+     *  a brand-new part has zero on hand and the collection form has
+     *  no on-hand field, so the stock-item default would make the
+     *  very first WO line add fail the negative-inventory gate
+     *  (policy REJECT) — a product delta recorded in the lane
+     *  HANDOFF. An existing number throws Duplicate exactly like
+     *  create(); callers that treat the number as a suggestion
+     *  resolve it first. */
+    public long quickCreate(String partNumber, String description,
+                            BigDecimal retailPrice) {
+        Map<String, BigDecimal> prices = retailPrice == null
+                ? null : Map.of("A", retailPrice);
+        return create(new PartRequest(partNumber, description, null,
+                false, null, null, prices));
+    }
+
     public void update(long partId, PartRequest req) {
         validate(req);
         db.inTx(conn -> {

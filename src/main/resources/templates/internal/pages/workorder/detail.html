@@ -404,6 +404,32 @@
                 <span></span>
                 <button class="a2k-btn" type="submit">Add part</button>
               </form>
+              <!-- legacy frmAddPartinLIst (kb/04, corpus ~77574;
+                   vm/shots/wo-parts-grid-part-dropdown.png): an
+                   unknown number typed on the parts grid is
+                   quick-created as a MINIMAL part (number,
+                   description, retail price; the rest keeps defaults)
+                   and the WO line is added in the same step — without
+                   leaving the work order. The number resolves
+                   first, so an existing part is never duplicated. -->
+              <form method="post" th:if="${linesEditable}"
+                    th:action="@{/workorders/{id}/parts(id=${id})}"
+                    class="a2k-fieldrow"
+                    aria-label="Quick-create a new part">
+                <input type="hidden" name="quickCreate" value="true"/>
+                <label class="a2k-label">New part #</label>
+                <input class="a2k-input" name="partNumber" list="partlist"
+                       placeholder="type an unused part number" required/>
+                <label class="a2k-label">Description</label>
+                <input class="a2k-input" name="description" required/>
+                <label class="a2k-label">Qty</label>
+                <input class="a2k-input" name="quantity" type="number" step="0.0001" value="1" required
+                       oninput="this.setCustomValidity(this.valueAsNumber === 0 ? 'Enter a nonzero quantity.' : '')"/>
+                <label class="a2k-label">Unit price</label>
+                <input class="a2k-input" name="unitPrice" type="number" step="0.0001" min="0" required inputmode="decimal"/>
+                <span></span>
+                <button class="a2k-btn" type="submit">Create part &amp; add</button>
+              </form>
             </div>
             <div class="a2k-plain a2k-hidden" data-pane="parts-print">
               <!-- legacy frmWOPartsPrintOrder: per-WO parts in print

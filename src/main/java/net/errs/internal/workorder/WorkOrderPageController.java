@@ -32,6 +32,7 @@ public class WorkOrderPageController implements NavMenuContributor {
     private final net.errs.internal.reminders.ReminderService reminders;
 
     private final net.errs.internal.system.RecordNavService recordNav;
+    private final net.errs.internal.parts.PartService parts;
 
     public WorkOrderPageController(WorkOrderViewService view,
                                    CustomerService customers,
@@ -40,8 +41,10 @@ public class WorkOrderPageController implements NavMenuContributor {
                                    net.errs.internal.canned.CannedJobsService canned,
                                    net.errs.internal.employees.EmployeesService employees,
                                    net.errs.internal.reminders.ReminderService reminders,
-                                   net.errs.internal.system.RecordNavService recordNav) {
+                                   net.errs.internal.system.RecordNavService recordNav,
+                                   net.errs.internal.parts.PartService parts) {
         this.recordNav = recordNav;
+        this.parts = parts;
         this.view = view;
         this.customers = customers;
         this.engines = engines;
@@ -527,9 +530,30 @@ public class WorkOrderPageController implements NavMenuContributor {
                 partId = view.resolvePartId(num.trim());
             }
         }
-        final Long selectedPart = partId;
+        // fx-wo-inline-part-create (legacy frmAddPartinLIst, kb/04 +
+        // corpus ~77574): quickCreate=true with an UNRESOLVED number
+        // writes a minimal catalog part (number, description, retail
+        // price — the mission's field set; legacy also demanded group
+        // + vendor, a HANDOFF product decision) and adds the WO line
+        // in the SAME transaction. A resolved number never duplicates:
+        // it takes the select-existing path with the existing part.
+        final boolean quickCreate = "true".equals(form.get("quickCreate"));
+        final Long resolved = partId;
         var engine = engines.engine();
         engine.db().inTx(conn -> {
+            Long selectedPart = resolved;
+            if (quickCreate && selectedPart == null) {
+                String num = form.get("partNumber");
+                if (num == null || num.isBlank()) {
+                    // legacy: "You must enter a part number to continue."
+                    throw new ErrsException.Validation(
+                            "part number required");
+                }
+                selectedPart = parts.quickCreate(num.trim(),
+                        form.get("description"),
+                        optionalMoney(form.get("unitPrice")));
+            }
+            final Long linePart = selectedPart;
             Long vendor = net.errs.common.web.RecordNames.resolveOrInternal(conn, "vendor",
                     form.get("vendorName"), blankId(form.get("vendorId")));
             BigDecimal price = optionalMoney(form.get("unitPrice"));
@@ -537,12 +561,12 @@ public class WorkOrderPageController implements NavMenuContributor {
             net.errs.engine.pricing.PricingService.Quote quote = null;
             if (price == null) {
                 var pricing = engine.pricing();
-                quote = pricing.part(pricing.customerOf("wo", id), selectedPart, vendor, cost);
+                quote = pricing.part(pricing.customerOf("wo", id), linePart, vendor, cost);
                 price = quote.price();
                 cost = quote.cost();
                 vendor = quote.vendorId();
             }
-            long lineId = engine.workOrders().addPart(id, selectedPart, vendor,
+            long lineId = engine.workOrders().addPart(id, linePart, vendor,
                     form.get("description"), net.errs.engine.Money.parse(form.get("quantity")),
                     price, cost, null, null, null, Boolean.parseBoolean(form.get("taxable")),
                     Boolean.parseBoolean(form.get("warranty")));
