@@ -159,16 +159,16 @@ public class VendorService {
 
     /** Creates a vendor; name required, duplicate code -> Duplicate. */
     public long create(Map<String, String> f) {
-        validate(f);
+        VendorFields v = fields(f);
         try (Connection c = ds.getConnection()) {
-            return insert(c, f);
+            return insert(c, v);
         } catch (SQLException e) {
             throw sql(e, "vendor insert failed");
         }
     }
 
     public void update(long id, Map<String, String> f) {
-        validate(f);
+        VendorFields v = fields(f);
         get(id);
         try (Connection c = ds.getConnection()) {
             EngineDb.exec(c,
@@ -177,14 +177,9 @@ public class VendorService {
                     + " address_line1 = ?, address_line2 = ?, city = ?,"
                     + " region = ?, postal_code = ?, country_code = ?,"
                     + " notes = ?, active = ? WHERE vendor_id = ?",
-                    blank(f.get("vendorCode")), name(f.get("name")),
-                    blank(f.get("contactName")), blank(f.get("phone")),
-                    blank(f.get("email")), blank(f.get("addressLine1")),
-                    blank(f.get("addressLine2")), blank(f.get("city")),
-                    blank(f.get("region")), blank(f.get("postalCode")),
-                    f.getOrDefault("countryCode", "US"),
-                    blank(f.get("notes")),
-                    activeFlag(f), id);
+                    v.code(), v.name(), v.contact(), v.phone(), v.email(),
+                    v.line1(), v.line2(), v.city(), v.region(), v.postal(),
+                    v.country(), v.notes(), v.active(), id);
         } catch (SQLException e) {
             throw sql(e, "vendor update failed");
         }
@@ -203,20 +198,15 @@ public class VendorService {
                 || t.equals("0") || t.equals("no"));
     }
 
-    private long insert(Connection c, Map<String, String> f)
-            throws SQLException {
+    private long insert(Connection c, VendorFields v) throws SQLException {
         return EngineDb.insertReturnKey(c,
                 "INSERT INTO vendors (vendor_code, name, contact_name,"
                 + " phone, email, address_line1, address_line2, city,"
                 + " region, postal_code, country_code, notes, active)"
                 + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                blank(f.get("vendorCode")), name(f.get("name")),
-                blank(f.get("contactName")), blank(f.get("phone")),
-                blank(f.get("email")), blank(f.get("addressLine1")),
-                blank(f.get("addressLine2")), blank(f.get("city")),
-                blank(f.get("region")), blank(f.get("postalCode")),
-                f.getOrDefault("countryCode", "US"),
-                blank(f.get("notes")), activeFlag(f));
+                v.code(), v.name(), v.contact(), v.phone(), v.email(),
+                v.line1(), v.line2(), v.city(), v.region(), v.postal(),
+                v.country(), v.notes(), v.active());
     }
 
     /** Open + paid bills of a vendor with derived paid/balance and age. */
@@ -341,10 +331,45 @@ public class VendorService {
                 rs.getString(12), rs.getBoolean(13), BigDecimal.ZERO);
     }
 
-    private static void validate(Map<String, String> f) {
-        if (blank(f.get("name")) == null) {
-            throw new ErrsException.Validation("vendor name required");
+    /** Edge-normalized vendor fields: blank() trims, cap() enforces the
+     *  schema widths (identical in errs_db_2 and portable-v1.sql). One
+     *  normalization shared by create/update so the edge cannot drift
+     *  between the two statements (FX-sweep-parts F4). */
+    private record VendorFields(String code, String name, String contact,
+                                String phone, String email, String line1,
+                                String line2, String city, String region,
+                                String postal, String country, String notes,
+                                boolean active) {}
+
+    private static VendorFields fields(Map<String, String> f) {
+        String country = f.get("countryCode");
+        return new VendorFields(
+                cap(blank(f.get("vendorCode")), 100, "vendor code"),
+                cap(name(f.get("name")), 200, "vendor name"),
+                cap(blank(f.get("contactName")), 200, "contact name"),
+                cap(blank(f.get("phone")), 40, "phone"),
+                cap(blank(f.get("email")), 254, "email"),
+                cap(blank(f.get("addressLine1")), 200, "address line 1"),
+                cap(blank(f.get("addressLine2")), 200, "address line 2"),
+                cap(blank(f.get("city")), 100, "city"),
+                cap(blank(f.get("region")), 100, "region"),
+                cap(blank(f.get("postalCode")), 20, "postal code"),
+                // char(2) NOT NULL DEFAULT 'US': an explicit null falls
+                // back to the column default instead of a 1048 500.
+                cap(country == null ? "US" : country, 2, "country code"),
+                blank(f.get("notes")),
+                activeFlag(f));
+    }
+
+    /** FX-sweep-parts F4: exactly-at-width is accepted; over-width is a
+     *  Validation (MariaDB strict mode would raise 1406 -> Invariant).
+     *  Caps the normalized (trimmed) value. */
+    private static String cap(String s, int max, String field) {
+        if (s != null && s.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
         }
+        return s;
     }
 
     private static ErrsException sql(SQLException e, String what) {
