@@ -22,7 +22,7 @@ final class AutosImport {
     static final List<Mapping> TABLES = List.of(
         new Mapping("tblCustomers","CustomerID","customers","customer_id",
                 "company_name","CompanyName","first_name","ContactFirstName","last_name","ContactLastName",
-                "internal_comments","InternalComments","customer_type","TypeID","tax_exemption_reference","ResaleNo"),
+                "internal_comments","InternalComments","tax_exemption_reference","ResaleNo"),
         new Mapping("tblVehicles","Vehicle ID","assets","asset_id",
                 "manufacturer","Make","model","Model","unit_number","VehicleTagID","vin","Vin","color","Color",
                 "engine","Engine","transmission","Trans","license_plate","License","license_region","LicState","notes","Comments"),
@@ -63,6 +63,13 @@ final class AutosImport {
     private final long shopId;
     private final Map<String,Map<String,Long>> ids = new HashMap<>();
     private final Map<Long,Integer> lines = new HashMap<>();
+    /** tblCustomerTypes TypeID -> TypeDesc and tblSourceofCustomer
+     *  SourceID -> SourceOfCustomer: lookup maps the customers
+     *  projection resolves TypeID/SourceID through (the
+     *  backfill_customer_source_type.py rule). Empty when the shop
+     *  MDB lacks the table — the projection then keeps the raw code. */
+    private Map<String,String> customerTypes = Map.of();
+    private Map<String,String> customerSources = Map.of();
     /** Shop A–D price level ids, seeded at import start. */
     private final Map<String, Long> priceLevelIds = new LinkedHashMap<>();
     /** Lazy shop stock locations: code (upper) -> id, plus the
@@ -101,6 +108,13 @@ final class AutosImport {
         }
         exec(c,"INSERT INTO external_systems(external_system_id,system_code,display_name,system_kind)"
                 +" VALUES(1,'autos2000','Autos2000','access')");
+        // The customer type/source lookup maps (the Python reference
+        // exports them as "lookup maps for customer type/source
+        // (not imported as tables)"): the customers projection
+        // resolves the legacy codes through them.
+        customerTypes = lookup(db, "tblCustomerTypes", "TypeID", "TypeDesc");
+        customerSources = lookup(db, "tblSourceofCustomer",
+                "SourceID", "SourceOfCustomer");
         // The import is the explicit setup moment that carries the
         // legacy RetailPrice A–D data: seed the shop's price levels
         // first so part_prices rows have somewhere to land.
@@ -151,7 +165,10 @@ final class AutosImport {
                 "tblGLChartofAccounts", "tblGLTransactions",
                 "tblTypeofPayment", "tblARPaymentHeader",
                 "tblARPaymentDetail", "tblAPHeader", "tblAPDetail",
-                "tblAPPayments");
+                "tblAPPayments",
+                // Consumed as the customer type/source lookup maps,
+                // not imported as tables (the Python reference rule).
+                "tblCustomerTypes", "tblSourceofCustomer");
         for (String name : db.getTableNames())
             if (TABLES.stream().noneMatch(m -> m.source().equalsIgnoreCase(name))
                     && dedicated.stream().noneMatch(name::equalsIgnoreCase))
@@ -170,6 +187,22 @@ final class AutosImport {
     private Long ref(String table, Object key) { return ids.get(table).get(Objects.toString(key,"")); }
     private static boolean yes(Row r,String field) { return Boolean.TRUE.equals(r.get(field)); }
 
+    /** A legacy lookup table (key column -> text column) as a map,
+     *  trimmed on both sides; an absent table yields an empty map
+     *  (the callers fall back to the raw code). */
+    private static Map<String,String> lookup(Database db, String table,
+            String key, String value) throws IOException {
+        Map<String,String> map = new LinkedHashMap<>();
+        Table t = db.getTable(table);
+        if (t == null) return map;
+        for (Row row : t) {
+            String k = Objects.toString(row.get(key), "").trim();
+            if (!k.isEmpty())
+                map.put(k, Objects.toString(row.get(value), "").trim());
+        }
+        return map;
+    }
+
     private boolean project(String table,String key,Row r,Map<String,Object> f) {
         switch (table) {
             case "customers" -> {
@@ -187,7 +220,25 @@ final class AutosImport {
                                 ? (!company.isBlank() && contact ? "business" : "person")
                                 : (company.isBlank() ? "person" : "business"));
                 f.put("customer_since",r.get("CustSince"));
-                f.put("customer_source",r.get("SourceID"));
+                // TypeID/SourceID resolve through the lookup maps
+                // (the backfill_customer_source_type.py rule the
+                // CustomerTypeReport/CustomerSourceReport javadocs
+                // document): the code lands as its description
+                // ('Ret' -> 'Retail'), an unknown code or the
+                // legacy zero/blank source stays unset. customer_type
+                // is NOT an editable column: the export sync must not
+                // write the resolved name back into the legacy code
+                // column (the customer_source rule). A shop MDB
+                // without the lookup table keeps the raw code.
+                String typeId = Objects.toString(r.get("TypeID"), "").trim();
+                if (!typeId.isEmpty())
+                    f.put("customer_type", customerTypes.isEmpty() ? typeId
+                            : customerTypes.get(typeId));
+                String sourceId = Objects.toString(r.get("SourceID"), "")
+                        .trim();
+                if (!sourceId.isEmpty() && !"0".equals(sourceId))
+                    f.put("customer_source", customerSources.isEmpty()
+                            ? sourceId : customerSources.get(sourceId));
                 f.put("tax_exempt",yes(r,"TaxExempt"));
                 // Legacy credit limit (tblCustomers.CreditLim)
                 // carries over; ck_customers_credit keeps negatives
