@@ -157,6 +157,12 @@ final class AutosImport {
                 f.put("customer_since",r.get("CustSince"));
                 f.put("customer_source",r.get("SourceID"));
                 f.put("tax_exempt",yes(r,"TaxExempt"));
+                // Legacy credit limit (tblCustomers.CreditLim)
+                // carries over; ck_customers_credit keeps negatives
+                // out (they stay in source, field omitted).
+                if (r.get("CreditLim") instanceof Number cl
+                        && cl.doubleValue() >= 0)
+                    f.put("credit_limit",cl);
             }
             case "assets" -> {
                 String year = Objects.toString(r.get("Year"),"").trim();

@@ -27,8 +27,8 @@ class EnginePortableTest {
         shop=dir.resolve("new shop");
         output=dir.resolve("result.mdb");
         try (var db=DatabaseBuilder.create(Database.FileFormat.V2000,source.toFile())) {
-            table(db,"tblCustomers","CustomerID:LONG","CompanyName","ContactLastName","InternalComments:MEMO")
-                .addRow(43,"Alpha",null,"first\nsecond");
+            table(db,"tblCustomers","CustomerID:LONG","CompanyName","ContactLastName","InternalComments:MEMO","CreditLim:MONEY")
+                .addRow(43,"Alpha",null,"first\nsecond",new BigDecimal("4000.0000"));
             table(db,"tblVehicles","Vehicle ID:LONG","CustomerID:LONG","Vin").addRow(17,43,"ABC");
             table(db,"tblWorkorders","WorkorderID","CustomerID:LONG","VehicleID:LONG","Problem:MEMO","Status","WOTotal:MONEY")
                 .addRow("17950",43,17,"Lights","Completed",new BigDecimal("128.0400"));
@@ -198,6 +198,22 @@ class EnginePortableTest {
                 assertEquals("person",r.getString(1));
                 assertEquals("person",r.getString(2));
             }
+        }
+    }
+
+    /** The legacy credit limit (tblCustomers.CreditLim) carries over
+     *  to customers.credit_limit; the fixture's 4000.0 limit lands.
+     *  The column is import-only (not in the editable mapping, like
+     *  tax_exempt), so the round-trip byte equality still holds. */
+    @Test void customerCreditLimitCarriesOver() throws Exception {
+        load();
+        try (var c=connect(); var s=c.createStatement();
+             var r=s.executeQuery(
+                     "SELECT credit_limit FROM customers"
+                     + " WHERE company_name='Alpha'")) {
+            assertTrue(r.next());
+            assertEquals(0, r.getBigDecimal(1)
+                    .compareTo(new BigDecimal("4000.00")));
         }
     }
 
