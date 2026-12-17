@@ -397,6 +397,9 @@ public class WorkOrderPageController implements NavMenuContributor {
         view.printOrders(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("invoice", view.invoiceSummary(id));
         model.addAttribute("woPayments", view.woPayments(id));
+        // legacy frmRecSub via frmWODetail: the vehicle's previous
+        // work-order recommendation notes (corpus 26521)
+        model.addAttribute("previousRecs", view.previousRecommendations(id));
         Map<String, Object> odo = view.odometers(id);
         if (odo != null) {
             odo.forEach((k, v) -> model.addAttribute(k, v));

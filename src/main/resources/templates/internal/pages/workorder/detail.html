@@ -548,6 +548,19 @@
                      name="recommendations" th:value="${recommendations}"/>
               <button class="a2k-btn" type="submit">Save</button>
             </form>
+            <!-- legacy frmRecSub opened from frmWODetail
+                 (~sq_cfrmWODetail~sq_cfrmRecSub, objects tsv 1938):
+                 "Previous Recommendations" (corpus 26521) — the same
+                 vehicle's other work orders carrying a note -->
+            <div class="wo-prevrecs"
+                 th:if="${previousRecs != null and !#lists.isEmpty(previousRecs)}">
+              <span class="cap">Previous Recommendations</span>
+              <div class="wo-prevrec" th:each="p : ${previousRecs}">
+                <b th:text="${p.number}">wo</b>
+                <span class="cap" th:text="${p.date}">date</span>
+                <span th:text="${p.recommendations}">rec</span>
+              </div>
+            </div>
           </div>
           <!-- legacy frmWorkordersEdit (Edit Current Workorder,
                vm/shots/tax1.png): schema-backed field subset -->
