@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Inspection Template')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- Template editor: the legacy frmWOSafeSub columns were fixed in
+         the form definition (corpus 34739-34760), so item lines are
+         edited here instead. Item codes double as the legacy tblWOSafe
+         column names for the SAFETY template, which is what keeps the
+         legacy row mapping column-for-column. -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${template != null} ? ('Inspection Template ' + ${template.code}) : 'New Inspection Template')}"></div>
+      <div class="a2k-plain">
+        <form method="post"
+              th:action="${template != null}
+                          ? @{/workorders/safety-inspection-templates/{id}(id=${template.id})}
+                          : @{/workorders/safety-inspection-templates}"
+              id="insp-tpl-form">
+          <div class="a2k-fieldrow">
+            <label class="a2k-label" for="insp-tpl-code">Code</label>
+            <input class="a2k-input" id="insp-tpl-code" name="code"
+                   maxlength="100" required
+                   th:value="${template != null} ? ${template.code} : ''"/>
+            <label class="a2k-label" for="insp-tpl-name">Name</label>
+            <input class="a2k-input wide" id="insp-tpl-name" name="name"
+                   maxlength="200" required
+                   th:value="${template != null} ? ${template.name} : ''"/>
+            <label class="a2k-label" for="insp-tpl-active"
+                   th:if="${template != null}">Active</label>
+            <input type="checkbox" id="insp-tpl-active" name="active"
+                   th:if="${template != null}"
+                   th:checked="${template.active}"/>
+          </div>
+          <hr/>
+          <p><b>Items</b> <span class="a2k-hint">(kind: boolean = checked
+            box, number, text, choice = short coded value)</span></p>
+          <table class="a2k-grid" aria-label="Template items"
+                 id="insp-tpl-items">
+            <thead>
+              <tr>
+                <th>Item Code</th>
+                <th>Label</th>
+                <th>Kind</th>
+                <th>Unit</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="insp-tpl-items-body">
+              <tr th:each="item, st : ${items}"
+                  th:id="'insp-tpl-item-' + ${st.index}">
+                <td><input class="a2k-input" name="itemCode" maxlength="100"
+                           th:value="${item.code}" aria-label="Item code"/></td>
+                <td><input class="a2k-input wide" name="itemLabel"
+                           maxlength="200" th:value="${item.label}"
+                           aria-label="Item label"/></td>
+                <td>
+                  <select name="itemKind" aria-label="Item kind">
+                    <option value="boolean"
+                            th:selected="${item.kind == 'boolean'}">boolean</option>
+                    <option value="number"
+                            th:selected="${item.kind == 'number'}">number</option>
+                    <option value="text"
+                            th:selected="${item.kind == 'text'}">text</option>
+                    <option value="choice"
+                            th:selected="${item.kind == 'choice'}">choice</option>
+                  </select>
+                </td>
+                <td><input class="a2k-input" name="itemUnit" maxlength="30"
+                           th:value="${item.unit}" aria-label="Item unit"/></td>
+                <td class="a2k-actions">
+                  <button class="a2k-btn" type="button"
+                          onclick="this.closest('tr').remove()">Remove</button>
+                </td>
+              </tr>
+              <tr id="insp-tpl-item-blank">
+                <td><input class="a2k-input" name="itemCode" maxlength="100"
+                           aria-label="Item code"/></td>
+                <td><input class="a2k-input wide" name="itemLabel"
+                           maxlength="200" aria-label="Item label"/></td>
+                <td>
+                  <select name="itemKind" aria-label="Item kind">
+                    <option value="text" selected="selected">text</option>
+                    <option value="boolean">boolean</option>
+                    <option value="number">number</option>
+                    <option value="choice">choice</option>
+                  </select>
+                </td>
+                <td><input class="a2k-input" name="itemUnit" maxlength="30"
+                           aria-label="Item unit"/></td>
+                <td class="a2k-actions">
+                  <button class="a2k-btn" type="button"
+                          onclick="this.closest('tr').remove()">Remove</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            <button class="a2k-btn" type="button" id="insp-tpl-addrow"
+                    onclick="inspAddItemRow()">Add Item</button>
+            <button class="a2k-btn" type="submit" id="insp-tpl-save">Save</button>
+            <a class="a2k-toolbtn"
+               th:href="@{/workorders/safety-inspection-templates}">Back</a>
+          </p>
+        </form>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+<script>
+// Clone the blank editor row above the trailing blank row so new item
+// lines can be added without a page reload (no console output).
+function inspAddItemRow() {
+  var body = document.getElementById('insp-tpl-items-body');
+  var blank = document.getElementById('insp-tpl-item-blank');
+  var row = blank.cloneNode(true);
+  row.removeAttribute('id');
+  row.querySelectorAll('input').forEach(function (el) { el.value = ''; });
+  body.insertBefore(row, blank);
+}
+</script>
+</body>
+</html>

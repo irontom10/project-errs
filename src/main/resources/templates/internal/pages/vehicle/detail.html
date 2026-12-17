@@ -12,6 +12,10 @@
         <a class="a2k-toolbtn" th:href="@{/vehicles}">Vehicle Search</a>
         <a class="a2k-toolbtn" th:href="@{/reports/view/vehicle-history(asset=${vehicle.id})}">Service History</a>
         <a class="a2k-toolbtn" th:href="@{/reports/print/vehicle-history(asset=${vehicle.id})}">Print History</a>
+        <!-- legacy frmWOSafeSub was per-work-order only (subform of
+             frmWorkordersEdit); the asset-level entry point records
+             the same Safety Inspection surface against the vehicle -->
+        <a class="a2k-toolbtn" th:href="@{/vehicles/{id}/safety-inspection(id=${vehicle.id})}">Safety Inspection</a>
       </div>
       <div class="a2k-plain">
         <form method="post" th:action="@{/vehicles/{id}(id=${vehicle.id})}"

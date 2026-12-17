@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Safety Inspection')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmWOSafeSub ("Safety Inspection", corpus 34710-34760):
+         tire tread/PSI grid per position (RFT/LFT/RRT/LRT/Spare) plus
+         the fluid/battery/brake checks (BrkF..Carwash). The legacy
+         form was a hard-coded subform of frmWorkordersEdit (corpus
+         3061); ERRS renders the same surface from the selected
+         template's items so the SAFETY seed (tblWOSafe columns 1:1,
+         kb/03-db-schema-raw.sql:1315) reproduces it exactly. Blank
+         cells stay blank, like the legacy datasheet. -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Safety Inspection')}"></div>
+      <div class="a2k-plain">
+        <p><b th:text="${subject}">subject</b></p>
+
+        <form method="get" th:action="${formAction}"
+              class="a2k-fieldrow" id="insp-template-picker">
+          <label class="a2k-label" for="insp-template">Template</label>
+          <select class="a2k-input" id="insp-template" name="template"
+                  onchange="this.form.submit()">
+            <option th:each="t : ${templates}" th:value="${t.id}"
+                    th:text="${t.code} + ' — ' + ${t.name}"
+                    th:selected="${selected != null and selected.template.id == t.id}">CODE</option>
+          </select>
+          <noscript><button class="a2k-btn" type="submit">Open</button></noscript>
+        </form>
+
+        <div th:if="${selected == null}">
+          <hr/>
+          <p><span class="a2k-hint">No active inspection templates.
+            <a class="a2k-link"
+               th:href="@{/workorders/safety-inspection-templates}">Create one in the template library</a>.</span></p>
+        </div>
+
+        <form th:if="${selected != null}" method="post"
+              th:action="${formAction}"
+              id="insp-record-form">
+          <input type="hidden" name="templateId" th:value="${selected.template.id}"/>
+          <hr/>
+          <div th:if="${not #lists.isEmpty(tireItems)}">
+            <p><b>Tires</b> <span class="a2k-hint">(tread and pressure per
+              position — legacy RFT/LFT/RRT/LRT/Spare columns)</span></p>
+            <table class="a2k-grid" aria-label="Tire tread and pressure">
+              <thead>
+                <tr><th>Check</th><th>Value</th></tr>
+              </thead>
+              <tbody>
+                <tr th:each="item : ${tireItems}">
+                  <td><label th:for="'insp-item-' + ${item.code}"
+                             th:text="${item.label} + (${item.unit != null and !item.unit.isEmpty()} ? ' (' + ${item.unit} + ')' : '')">label</label></td>
+                  <td>
+                    <input th:if="${item.kind == 'boolean'}" type="checkbox"
+                           th:id="'insp-item-' + ${item.code}"
+                           th:name="'item.' + ${item.code}"
+                           aria-label="checked"/>
+                    <input th:if="${item.kind == 'number'}" class="a2k-input"
+                           type="text" inputmode="decimal"
+                           th:id="'insp-item-' + ${item.code}"
+                           th:name="'item.' + ${item.code}"
+                           th:aria-label="${item.label}"/>
+                    <input th:if="${item.kind == 'text' or item.kind == 'choice'}"
+                           class="a2k-input" type="text"
+                           th:maxlength="${item.kind == 'choice'} ? 30 : 255"
+                           th:id="'insp-item-' + ${item.code}"
+                           th:name="'item.' + ${item.code}"
+                           th:aria-label="${item.label}"/>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div th:if="${not #lists.isEmpty(checkItems)}">
+            <p><b>Checks</b> <span class="a2k-hint">(fluids, battery,
+              brakes — legacy BrkF..Carwash columns)</span></p>
+            <table class="a2k-grid" aria-label="Safety checks">
+              <thead>
+                <tr><th>Check</th><th>Value</th></tr>
+              </thead>
+              <tbody>
+                <tr th:each="item : ${checkItems}">
+                  <td><label th:for="'insp-item-' + ${item.code}"
+                             th:text="${item.label} + (${item.unit != null and !item.unit.isEmpty()} ? ' (' + ${item.unit} + ')' : '')">label</label></td>
+                  <td>
+                    <input th:if="${item.kind == 'boolean'}" type="checkbox"
+                           th:id="'insp-item-' + ${item.code}"
+                           th:name="'item.' + ${item.code}"
+                           aria-label="checked"/>
+                    <input th:if="${item.kind == 'number'}" class="a2k-input"
+                           type="text" inputmode="decimal"
+                           th:id="'insp-item-' + ${item.code}"
+                           th:name="'item.' + ${item.code}"
+                           th:aria-label="${item.label}"/>
+                    <input th:if="${item.kind == 'text' or item.kind == 'choice'}"
+                           class="a2k-input" type="text"
+                           th:maxlength="${item.kind == 'choice'} ? 30 : 255"
+                           th:id="'insp-item-' + ${item.code}"
+                           th:name="'item.' + ${item.code}"
+                           th:aria-label="${item.label}"/>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="a2k-fieldrow" style="margin-top:6px;">
+            <label class="a2k-label" for="insp-notes">Notes</label>
+            <textarea class="a2k-textarea wide" id="insp-notes"
+                      name="notes" maxlength="2000"></textarea>
+            <button class="a2k-btn" type="submit" id="insp-save">Save Inspection</button>
+          </div>
+        </form>
+
+        <div th:if="${detail != null}">
+          <hr/>
+          <p><b>Recorded inspection</b>
+            <span class="a2k-hint"
+                  th:text="${detail.header.templateCode} + ' at ' + ${detail.header.inspectedAt}">when</span></p>
+          <p th:if="${detail.header.notes != null}"
+             th:text="${detail.header.notes}">notes</p>
+          <table class="a2k-grid" aria-label="Recorded inspection results"
+                 id="insp-detail">
+            <thead>
+              <tr><th>Check</th><th>Value</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="r : ${detail.results}">
+                <td th:text="${r.label}">label</td>
+                <td th:text="${r.booleanValue != null and r.booleanValue} ? 'yes'
+                            : (${r.numberValue != null} ? (${r.numberValue} + (${r.unit != null and !r.unit.isEmpty()} ? ' ' + ${r.unit} : ''))
+                            : (${r.conditionCode != null} ? ${r.conditionCode}
+                            : (${r.textValue != null} ? ${r.textValue} : '')))">value</td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(detail.results)}">
+                <td colspan="2"><span class="a2k-hint">No values recorded.</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <hr/>
+        <p><b>History</b></p>
+        <table class="a2k-grid" aria-label="Previous inspections">
+          <thead>
+            <tr><th>Inspected</th><th>Template</th><th>Notes</th><th></th></tr>
+          </thead>
+          <tbody>
+            <tr th:each="h : ${history}">
+              <td th:text="${h.inspectedAt}">date</td>
+              <td th:text="${h.templateCode}">code</td>
+              <td th:text="${h.notes}">notes</td>
+              <td>
+                <a class="a2k-link" th:if="${workOrderId != null}"
+                   th:href="@{/workorders/{id}/safety-inspection(id=${workOrderId}, inspection=${h.id})}">View</a>
+                <a class="a2k-link" th:if="${workOrderId == null}"
+                   th:href="@{/vehicles/{id}/safety-inspection(id=${assetId}, inspection=${h.id})}">View</a>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(history)}">
+              <td colspan="4"><span class="a2k-hint">No inspections recorded yet.</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

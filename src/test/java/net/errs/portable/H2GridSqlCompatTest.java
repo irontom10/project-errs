@@ -10,6 +10,7 @@ import java.util.UUID;
 import net.errs.common.web.ListGrid;
 import net.errs.internal.accounting.AccountingService;
 import net.errs.internal.customer.CustomerService;
+import net.errs.internal.inspection.InspectionService;
 import net.errs.internal.reminders.ReminderService;
 import org.junit.jupiter.api.Test;
 
@@ -163,6 +164,112 @@ class H2GridSqlCompatTest {
                     assertEquals(500L, rs.getLong(1),
                             "void and deleted work orders do not raise"
                             + " the last odometer on H2");
+                }
+            }
+        }
+    }
+
+    /** Parity WOSAFE: the frmWOSafeSub lane SQL (template library list
+     *  with item count + search, per-WO and per-asset inspection
+     *  history, recorded results in template line order) is shared SQL
+     *  and must execute on the portable H2 MODE=MySQL dialect. */
+    @Test
+    void inspectionSqlExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE inspection_templates (inspection_template_id BIGINT,"
+                    + " code VARCHAR(100), name VARCHAR(200), active BOOLEAN)");
+            c.createStatement().execute(
+                    "CREATE TABLE inspection_template_items (inspection_item_id BIGINT,"
+                    + " inspection_template_id BIGINT, item_code VARCHAR(100),"
+                    + " label VARCHAR(200), value_kind VARCHAR(20), unit VARCHAR(30),"
+                    + " line_number INT)");
+            c.createStatement().execute(
+                    "CREATE TABLE inspections (inspection_id BIGINT,"
+                    + " inspection_template_id BIGINT, work_order_id BIGINT,"
+                    + " asset_id BIGINT, inspected_at TIMESTAMP, notes TEXT)");
+            c.createStatement().execute(
+                    "CREATE TABLE inspection_results (inspection_id BIGINT,"
+                    + " inspection_item_id BIGINT, boolean_value BOOLEAN,"
+                    + " number_value DECIMAL(20,5), text_value TEXT,"
+                    + " condition_code VARCHAR(30))");
+            c.createStatement().execute(
+                    "INSERT INTO inspection_templates VALUES"
+                    + " (1, 'SAFETY', 'Vehicle Safety Inspection', TRUE)");
+            c.createStatement().execute(
+                    "INSERT INTO inspection_template_items VALUES"
+                    + " (11, 1, 'RFTread', 'Right Front Tire Tread',"
+                    + " 'text', NULL, 2), (12, 1, 'RFPSI',"
+                    + " 'Right Front Tire Pressure', 'number', 'PSI', 1)");
+            c.createStatement().execute(
+                    "INSERT INTO inspections VALUES"
+                    + " (100, 1, 4946, 56, TIMESTAMP '2026-12-17 10:00:00',"
+                    + " NULL)");
+            c.createStatement().execute(
+                    "INSERT INTO inspection_results VALUES"
+                    + " (100, 11, NULL, NULL, '12/32', NULL),"
+                    + " (100, 12, NULL, 80, NULL, NULL)");
+            // Template list: empty search returns the template with its
+            // item count; a non-matching needle returns nothing.
+            try (var ps = c.prepareStatement(
+                    InspectionService.templateListSql())) {
+                ps.setString(1, "");
+                ps.setString(2, "%");
+                ps.setString(3, "%");
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(1L, rs.getLong(1),
+                            "SAFETY template lists on H2");
+                    assertEquals(2, rs.getInt(5),
+                            "item_count subquery works on H2");
+                    assertFalse(rs.next());
+                }
+            }
+            try (var ps = c.prepareStatement(
+                    InspectionService.templateListSql())) {
+                ps.setString(1, "ZZZNOMATCH");
+                ps.setString(2, "%ZZZNOMATCH%");
+                ps.setString(3, "%ZZZNOMATCH%");
+                try (var rs = ps.executeQuery()) {
+                    assertFalse(rs.next(),
+                            "empty-match state stays empty on H2");
+                }
+            }
+            // Per-WO history.
+            try (var ps = c.prepareStatement(
+                    InspectionService.inspectionListSql())) {
+                ps.setLong(1, 4946L);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(100L, rs.getLong(1),
+                            "WO history lists on H2");
+                    assertEquals("SAFETY", rs.getString(3));
+                    assertFalse(rs.next());
+                }
+            }
+            // Per-asset history.
+            try (var ps = c.prepareStatement(
+                    InspectionService.assetInspectionListSql())) {
+                ps.setLong(1, 56L);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(100L, rs.getLong(1),
+                            "asset history lists on H2");
+                    assertFalse(rs.next());
+                }
+            }
+            // Recorded results come back in template line order.
+            try (var ps = c.prepareStatement(
+                    InspectionService.inspectionResultsSql())) {
+                ps.setLong(1, 100L);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals("RFPSI", rs.getString(5),
+                            "line 1 (number) first on H2");
+                    rs.next();
+                    assertEquals("RFTread", rs.getString(5),
+                            "line 2 (text) second on H2");
+                    assertFalse(rs.next());
                 }
             }
         }

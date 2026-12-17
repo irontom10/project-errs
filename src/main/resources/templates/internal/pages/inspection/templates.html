@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Inspection Templates')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmWOSafeSub ("Safety Inspection" datasheet, corpus
+         34710-34760) was a hard-coded subform of the WO edit form
+         (corpus 3061 ~sq_cfrmWorkordersEdit~sq_cfrmWOSafeSub; kb/11
+         records it as an ORPHAN with no mapped main-menu path). The
+         ERRS template library is the editable counterpart of that
+         fixed column set: the seeded SAFETY template mirrors the
+         tblWOSafe columns 1:1 (kb/03-db-schema-raw.sql:1315). -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Inspection Templates')}"></div>
+      <div class="a2k-plain">
+        <form method="get" th:action="@{/workorders/safety-inspection-templates}"
+              class="a2k-fieldrow" id="insp-tpl-search">
+          <label class="a2k-label" for="insp-tpl-q">Search</label>
+          <input class="a2k-input" id="insp-tpl-q" name="q" th:value="${q}"/>
+          <button class="a2k-btn" type="submit">Find</button>
+          <a class="a2k-toolbtn" th:href="@{/workorders/safety-inspection-templates}">Clear</a>
+          <a class="a2k-toolbtn" id="insp-tpl-new"
+             th:href="@{/workorders/safety-inspection-templates/new}">New Template</a>
+        </form>
+        <hr/>
+        <p><b>Library</b></p>
+        <table class="a2k-grid" aria-label="Inspection templates">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Name</th>
+              <th>Active</th>
+              <th>Items</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td><a class="a2k-link" th:id="'insp-tpl-code-' + ${r.code}"
+                     th:href="@{/workorders/safety-inspection-templates/{id}(id=${r.id})}"
+                     th:text="${r.code}">CODE</a></td>
+              <td th:text="${r.name}">name</td>
+              <td th:text="${r.active} ? 'yes' : 'no'">yes</td>
+              <td th:text="${r.itemCount}">0</td>
+              <td class="a2k-actions">
+                <a class="a2k-btn" th:href="@{/workorders/safety-inspection-templates/{id}(id=${r.id})}">Edit</a>
+                <form method="post" style="display:inline"
+                      th:action="@{/workorders/safety-inspection-templates/{id}/delete(id=${r.id})}"
+                      class="wo-inline-form">
+                  <button class="a2k-btn" type="submit"
+                          th:id="'insp-tpl-delete-' + ${r.code}">Delete</button>
+                </form>
+              </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="5">
+                <span class="a2k-hint"
+                      th:text="${q != null and !q.isEmpty()}
+                               ? 'No inspection templates match.'
+                               : 'No inspection templates yet.'">empty</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

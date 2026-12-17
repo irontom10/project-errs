@@ -68,6 +68,11 @@
             <span class="off" title="no email surface in ERRS">Email Work Order</span>
             <a th:href="@{/workorders/{id}/worksheet(id=${id})}">Print Mechanic Work Sheet</a>
             <a th:if="${invoice != null}" th:href="@{/workorders/{id}/invoice(id=${id})}">Print Invoice/Work Order</a>
+            <!-- legacy frmWOSafeSub opened as a subform of
+                 frmWorkordersEdit (corpus 3061); the form-menu
+                 capture is unavailable (kb/13), so the Safety
+                 Inspection surface hangs off the Work Order menu -->
+            <a th:href="@{/workorders/{id}/safety-inspection(id=${id})}">Safety Inspection</a>
           </div>
         </div>
         <div style="position:relative">
