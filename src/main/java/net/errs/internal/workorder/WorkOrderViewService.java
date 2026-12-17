@@ -34,11 +34,11 @@ public class WorkOrderViewService {
                         String complaint, BigDecimal total,
                         long customerId, String company, String model) {}
 
+    /** Effective customer name (OpenTickets.CUSTOMER) — company-preferred,
+     *  consistent with customerSearch (FIXES-WONEW handoff). */
     private static final String BASE =
             "SELECT w.work_order_id, w.work_order_number, w.status,"
-            + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
-            + " COALESCE(c.first_name, ''), ' ',"
-            + " COALESCE(c.last_name, ''))),"
+            + " " + OpenTickets.CUSTOMER + ","
             + " COALESCE(a.unit_number, a.vin, ''),"
             + " COALESCE(DATE_FORMAT(w.received_at, '%c/%e/%Y'), ''),"
             + " COALESCE(w.complaint, ''), COALESCE(w.recommendations, ''),"
@@ -177,9 +177,7 @@ public class WorkOrderViewService {
                 new ListGrid.Column("number", "WO #", "text",
                         "w.work_order_number"),
                 new ListGrid.Column("customer", "Customer", "text",
-                        "TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
-                        + " COALESCE(c.first_name, ''), ' ',"
-                        + " COALESCE(c.last_name, '')))"),
+                        OpenTickets.CUSTOMER),
                 new ListGrid.Column("company", "Company", "text",
                         "COALESCE(c.company_name, '')"),
                 new ListGrid.Column("received", "Received", "date",
@@ -667,6 +665,197 @@ public class WorkOrderViewService {
                         return m;
                     }, woId));
             return model;
+        });
+    }
+
+    /** Legacy frmWOProfit / frmWOProfitAll (corpus 33991-34160 +
+     *  79800 "Profit For Work Order Number"): the per-WO profit
+     *  window. Field formulas mirror the legacy form exactly:
+     *  PartProfit = PSell - PCost, LaborProfit = LGross - EmpCost,
+     *  WOProfit = PartProfit + LaborProfit, total = PSell + LGross,
+     *  and the legacy note "These Totals Do NOT Include Hazard, Core,
+     *  or FET Charges" (the fee columns are excluded; feesTotal is
+     *  shown separately as shop supplies). Percentages follow the
+     *  legacy IIf(denominator=0, 1, num/den) convention.
+     *  Honest delta: legacy txtEmpCost (employee pay) has no ERRS
+     *  schema home — employees carry no pay rate — so labor cost is 0
+     *  and labor profit carries labor retail (the same documented
+     *  consolidation as the marketing Profitability Detail report).
+     *  Sublet cost has no Totals component; summed here. */
+    public Map<String, Object> woProfit(long woId) {
+        return engines.engine().readTx(conn -> {
+            var t = engines.engine().workOrders().displayTotals(conn, woId);
+            BigDecimal subletCost = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(cost), 0) FROM work_order_sublets"
+                    + " WHERE work_order_id = ?",
+                    rs -> rs.getBigDecimal(1), woId);
+            java.math.BigDecimal zero = java.math.BigDecimal.ZERO;
+            java.math.BigDecimal one = java.math.BigDecimal.ONE;
+            java.math.BigDecimal partsRetail = t.partsTotal();
+            java.math.BigDecimal partsCost = t.partsCostTotal();
+            java.math.BigDecimal partsProfit = partsRetail.subtract(partsCost);
+            java.math.BigDecimal laborRetail = t.laborTotal();
+            java.math.BigDecimal laborCost = zero; // no employee pay in schema
+            java.math.BigDecimal laborProfit = laborRetail.subtract(laborCost);
+            java.math.BigDecimal woProfit = partsProfit.add(laborProfit);
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("partsRetail", partsRetail);
+            m.put("partsCost", partsCost);
+            m.put("partsProfit", partsProfit);
+            m.put("partsProfitPct", pct(partsProfit, partsRetail, one));
+            m.put("laborRetail", laborRetail);
+            m.put("laborCost", laborCost);
+            m.put("laborProfit", laborProfit);
+            m.put("laborProfitPct", pct(laborProfit, laborCost, one));
+            m.put("woProfit", woProfit);
+            m.put("overallPct", pct(woProfit, partsCost.add(laborCost), one));
+            m.put("legacyTotal", partsRetail.add(laborRetail));
+            m.put("subletRetail", t.subletTotal());
+            m.put("subletCost", subletCost == null ? zero : subletCost);
+            m.put("shopSupplies", t.feesTotal());
+            m.put("discount", t.discountTotal());
+            m.put("tax", t.taxAmount());
+            m.put("grandTotal", t.grandTotal());
+            return m;
+        });
+    }
+
+    /** Legacy IIf([den]=0, 1, [num]/[den]) percentage convention. */
+    private static java.math.BigDecimal pct(java.math.BigDecimal num,
+            java.math.BigDecimal den, java.math.BigDecimal fallback) {
+        if (den == null || den.signum() == 0) {
+            return fallback;
+        }
+        return num.divide(den, 4, java.math.RoundingMode.HALF_UP);
+    }
+
+    /** Legacy frmWOLaborReminders (corpus 33425-33460: Labor Type
+     *  combo bound to tblLaborTypes, txtMileage/txtMonths, txtDueFrom/
+     *  txtDueTo "Due Between"): the labor-scoped view of the work
+     *  order's labor lines. The Labor Type combo filters the line set
+     *  by labor code (legacy cboLaborID bound LaborTypeID). Honest
+     *  deltas (documented on the page): the legacy per-labor-type
+     *  interval schedule tblCRLabor (Days/Miles/AtWith/Run) has 0 rows
+     *  in the shop MDB and no ERRS schema counterpart, so no due
+     *  computation is rendered; the legacy txtMileage/txtMonths inputs
+     *  keyed tblWorkorders.WMiles/WMonths, columns ERRS work_orders
+     *  does not carry. */
+    public List<Map<String, Object>> woLaborReminders(long woId,
+            Long laborCodeId) {
+        return engines.engine().readTx(conn -> {
+            StringBuilder sql = new StringBuilder(
+                    "SELECT l.line_number, l.description,"
+                    + " COALESCE(lc.code, ''), COALESCE(lc.title, ''),"
+                    + " COALESCE(l.actual_hours, l.estimated_hours),"
+                    + " l.hourly_rate, l.completed_at"
+                    + " FROM work_order_labor l"
+                    + " LEFT JOIN labor_codes lc"
+                    + "  ON lc.labor_code_id = l.labor_code_id"
+                    + " WHERE l.work_order_id = ?");
+            List<Object> args = new ArrayList<>();
+            args.add(woId);
+            if (laborCodeId != null) {
+                sql.append(" AND l.labor_code_id = ?");
+                args.add(laborCodeId);
+            }
+            sql.append(" ORDER BY l.line_number");
+            return EngineDb.queryList(conn, sql.toString(), rs -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("lineNumber", rs.getInt(1));
+                m.put("description", rs.getString(2));
+                m.put("code", rs.getString(3));
+                m.put("title", rs.getString(4));
+                m.put("hours", rs.getBigDecimal(5));
+                m.put("rate", rs.getBigDecimal(6));
+                m.put("completedAt", rs.getTimestamp(7));
+                return m;
+            }, args.toArray());
+        });
+    }
+
+    /** Labor code list for the legacy Labor Type combo (tblLaborTypes
+     *  row source: LaborTypeID + Title). */
+    public List<Map<String, Object>> laborCodeOptions() {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT labor_code_id, code, title FROM labor_codes"
+                + " WHERE active = TRUE ORDER BY title, code",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("code", rs.getString(2));
+                    m.put("title", rs.getString(3));
+                    return m;
+                }));
+    }
+
+    /** Legacy frmWOLaborPrintOrder / frmWOPartsPrintOrder (corpus
+     *  33425-33500): per-WO print order grids ("Work Order Print
+     *  Order" caption, Print Order button). Legacy selected
+     *  POrder + ID + Description ORDER BY POrder; ERRS has no POrder
+     *  column — work_order line_number IS the per-WO line order, so
+     *  the grids sort by it and the "#" column carries the print
+     *  order. Qty (parts) and hours (labor) ride along as the
+     *  actionable pick columns of the same lines. */
+    public Map<String, Object> printOrders(long woId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("printParts", EngineDb.queryList(conn,
+                    "SELECT w.line_number, w.description, w.quantity,"
+                    + " COALESCE(p.part_number, '') FROM work_order_parts w"
+                    + " LEFT JOIN parts p ON p.part_id = w.part_id"
+                    + " WHERE w.work_order_id = ? ORDER BY w.line_number",
+                    rs -> {
+                        Map<String, Object> x = new java.util.LinkedHashMap<>();
+                        x.put("line", rs.getInt(1));
+                        x.put("description", rs.getString(2));
+                        x.put("qty", rs.getBigDecimal(3));
+                        x.put("partNumber", rs.getString(4));
+                        return x;
+                    }, woId));
+            m.put("printLabor", EngineDb.queryList(conn,
+                    "SELECT line_number, description,"
+                    + " COALESCE(actual_hours, estimated_hours)"
+                    + " FROM work_order_labor WHERE work_order_id = ?"
+                    + " ORDER BY line_number",
+                    rs -> {
+                        Map<String, Object> x = new java.util.LinkedHashMap<>();
+                        x.put("line", rs.getInt(1));
+                        x.put("description", rs.getString(2));
+                        x.put("hours", rs.getBigDecimal(3));
+                        return x;
+                    }, woId));
+            return m;
+        });
+    }
+
+    /** Legacy frmWOEstRevAdd defaults (corpus 32965-33096): the
+     *  ApprovedBy box pre-fills from the WO detail contact boxes as
+     *  "Last, First", and Phone pre-fills from the customer's phone.
+     *  ERRS has no per-WO contact boxes, so the customer's person name
+     *  and primary contact phone carry the same defaults. */
+    public Map<String, Object> revisionDefaults(long woId) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> row = EngineDb.queryRow(conn,
+                    "SELECT COALESCE(c.last_name, '') AS last_name,"
+                    + " COALESCE(c.first_name, '') AS first_name,"
+                    + " COALESCE((SELECT cc.phone FROM customer_contacts"
+                    + " cc WHERE cc.customer_id = c.customer_id"
+                    + " AND cc.is_primary = 1 ORDER BY cc.contact_id"
+                    + " LIMIT 1), '') AS phone"
+                    + " FROM work_orders w JOIN customers c"
+                    + " ON c.customer_id = w.customer_id"
+                    + " WHERE w.work_order_id = ?", woId);
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            if (row == null) {
+                return m; // detail() 404s first on unknown WOs
+            }
+            String last = String.valueOf(row.get("last_name"));
+            String first = String.valueOf(row.get("first_name"));
+            String name = last.isBlank() ? first
+                    : first.isBlank() ? last : last + ", " + first;
+            m.put("approvedBy", name);
+            m.put("phone", String.valueOf(row.get("phone")));
+            return m;
         });
     }
 

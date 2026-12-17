@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title th:text="${title}">Work Order Print Order</title><link rel="icon" type="image/png" th:href="@{/icons/favicon.png}"/><link rel="stylesheet" th:href="@{/css/errs-paper.css}"/></head>
+<body><nav class="doc-actions"><strong>ERRS / WORK ORDER PRINT ORDER</strong><button type="button" onclick="window.print()">Print / Save PDF</button><a th:href="@{/workorders/{id}(id=${detail.id})}">Back to work order</a></nav>
+<main class="paper"><header class="doc-head"><div><h1 th:text="${kind == 'labor' ? 'WORK ORDER LABOR PRINT ORDER' : 'WORK ORDER PARTS PRINT ORDER'}">WORK ORDER PARTS PRINT ORDER</h1>
+<div th:if="${documentShop != null and documentShop.printHeader}" class="doc-shop-identity">
+  <p th:text="${documentShop.name}"></p>
+  <p th:if="${!#strings.isEmpty(documentShop.phone)}" th:text="${documentShop.phone}"></p>
+</div></div><div class="doc-meta"><p>WO # <b th:text="${detail.number}"></b></p><p>Customer: <span th:text="${detail.customer}"></span></p><p>Received: <span th:text="${detail.received}"></span></p></div></header>
+<p class="doc-note">Legacy "Work Order Print Order" (frmWOPartsPrintOrder / frmWOLaborPrintOrder): the work order lines in print order. ERRS has no legacy POrder column — work order line_number is the print order.</p>
+<section th:if="${kind == 'parts'}">
+  <table class="doc-table"><thead><tr><th class="num">Print order</th><th>Part #</th><th>Description</th><th class="num">Qty</th></tr></thead><tbody>
+  <tr th:each="p : ${printOrders.printParts}"><td class="num" th:text="${p.line}"></td><td th:text="${p.partNumber}"></td><td th:text="${p.description}"></td><td class="num" th:text="${p.qty}"></td></tr>
+  <tr th:if="${#lists.isEmpty(printOrders.printParts)}"><td colspan="4">No parts on this work order.</td></tr>
+  </tbody></table>
+</section>
+<section th:if="${kind == 'labor'}">
+  <table class="doc-table"><thead><tr><th class="num">Print order</th><th>Description</th><th class="num">Hours</th></tr></thead><tbody>
+  <tr th:each="l : ${printOrders.printLabor}"><td class="num" th:text="${l.line}"></td><td th:text="${l.description}"></td><td class="num" th:text="${l.hours}"></td></tr>
+  <tr th:if="${#lists.isEmpty(printOrders.printLabor)}"><td colspan="3">No labor on this work order.</td></tr>
+  </tbody></table>
+</section>
+</main></body>
+</html>

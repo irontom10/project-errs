@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -131,6 +133,23 @@ class WorkOrderWizardTaxDefaultsTest {
                         "taxExempt", "false"))),
                 "an explicit taxExempt=false must beat the inherited"
                 + " exemption (detail Edit dialog semantics)");
+    }
+
+    /** FIXES-WONEW handoff: the tax-exempt inheritance lookup must
+     *  not pre-empt the engine's requireRef. A nonexistent customerId
+     *  keeps the canonical 400 Validation contract (the engine path),
+     *  not the lookup's 404 NotFound. */
+    @Test
+    void nonexistentCustomerKeepsTheValidation400Contract() throws Exception {
+        mvc.perform(post("/workorders").param("customerId", "999999999"))
+                .andExpect(status().isBadRequest())
+                .andExpect(view().name("internal/pages/home/error"))
+                .andExpect(model().attribute("kind", "Validation"));
+        // An explicit taxExempt never reaches the lookup: same class.
+        mvc.perform(post("/workorders").param("customerId", "999999999")
+                        .param("taxExempt", "false"))
+                .andExpect(status().isBadRequest())
+                .andExpect(model().attribute("kind", "Validation"));
     }
 
     @Test

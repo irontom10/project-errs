@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head(${title})}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${title})}"></div>
+
+      <!-- legacy frmOCCustomerAdd / frmOCCustomerEdit (corpus
+           2645-2651 + 115771: ccboTypeID + ccboSourceID dropdowns,
+           OCCustomerID context). Field-level dump is not in the
+           corpus; the two dropdowns are the only evidenced
+           OC-specific controls, so the dialog reuses the generic
+           customer field set plus the legacy type/source selects. -->
+      <form data-one-of="companyName firstName lastName"
+            data-message="Enter a company, first name or last name."
+            method="post"
+            th:action="${customer != null}
+                    ? @{/workorders/oc/customers/{id}(id=${customer.id})}
+                    : @{/workorders/oc/customers}"
+            class="a2k-fieldrow">
+        <label class="a2k-label">Type</label>
+        <select class="a2k-select" name="customerKind">
+          <option value="business"
+                  th:selected="${customer == null or customer.kind == 'business'}">Business</option>
+          <option value="person"
+                  th:selected="${customer != null and customer.kind == 'person'}">Person</option>
+        </select>
+        <label class="a2k-label">Company</label>
+        <input class="a2k-input" name="companyName" maxlength="200"
+               th:value="${customer != null} ? ${customer.company} : ''"/>
+        <label class="a2k-label">First name</label>
+        <input class="a2k-input" name="firstName" maxlength="100"
+               th:value="${customer != null} ? ${customer.first} : ''"/>
+        <label class="a2k-label">Last name</label>
+        <input class="a2k-input" name="lastName" maxlength="100"
+               th:value="${customer != null} ? ${customer.last} : ''"/>
+        <label class="a2k-label">Customer since</label>
+        <input class="a2k-input" type="date" name="customerSince"
+               th:value="${customer != null} ? ${customer.since} : ''"/>
+        <label class="a2k-label">Credit limit</label>
+        <input class="a2k-input" name="creditLimit" type="number" min="0" step="0.01"
+               th:value="${customer != null} ? ${customer.creditLimit} : ''"/>
+        <label class="a2k-label">Tax exempt</label>
+        <select class="a2k-select" name="taxExempt">
+          <option value="false"
+                  th:selected="${customer == null or !customer.taxExempt}">No</option>
+          <option value="true"
+                  th:selected="${customer != null and customer.taxExempt}">Yes</option>
+        </select>
+        <label class="a2k-label">Exemption ref</label>
+        <input class="a2k-input" name="taxExemptionReference" maxlength="100"
+               th:value="${customer != null} ? ${customer.taxRef} : ''"/>
+        <!-- legacy ccboTypeID / ccboSourceID (tblCustomerTypes /
+             tblSourceofCustomer row values) -->
+        <label class="a2k-label">Customer Type</label>
+        <select class="a2k-select" name="customerType">
+          <option value=""
+                  th:selected="${customer == null or customer.customerType == ''}">(none)</option>
+          <option th:each="t : ${customerTypes}" th:value="${t}"
+                  th:text="${t}"
+                  th:selected="${customer != null and customer.customerType == t}">Retail</option>
+        </select>
+        <label class="a2k-label">Customer Source</label>
+        <select class="a2k-select" name="customerSource">
+          <option value=""
+                  th:selected="${customer == null or customer.customerSource == ''}">(none)</option>
+          <option th:each="s : ${customerSources}" th:value="${s}"
+                  th:text="${s}"
+                  th:selected="${customer != null and customer.customerSource == s}">Walk-In</option>
+        </select>
+        <label class="a2k-label">Notes</label>
+        <textarea class="a2k-textarea wide" name="notes"
+                  th:text="${customer != null} ? ${customer.notes} : ''"></textarea>
+        <span></span>
+        <button class="a2k-btn" type="submit">Save</button>
+        <a class="a2k-toolbtn" th:href="@{/workorders/tickets(tab='counter')}">Cancel</a>
+      </form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

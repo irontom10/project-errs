@@ -932,6 +932,78 @@ public final class WorkOrderService {
         });
     }
 
+    /**
+     * Legacy frmWOEstRevAdd / frmWOEstRevEdit (tblWOEstRev, corpus
+     * 32965-33096 + 79790): record an estimate revision against a work
+     * order — the contact method (cboContactHow: By Phone / By Fax /
+     * In Person / By Mail, default By Phone), phone, approver name and
+     * reason, plus the revised approved amount that replaces the WO
+     * total at authorization time (legacy OrigAmt/RevisedAmt pair —
+     * stored here as old_approved_amount/approved_amount on
+     * work_order_authorizations). Legacy defaults the revision stamp to
+     * Date()/Time(); a missing revised amount raises the legacy
+     * validation "You must first enter a Revised amount."
+     */
+    public long authorizeEstimate(long woId, BigDecimal revisedAmount,
+            String approvedBy, String contactMethod, String phone,
+            String reason) {
+        if (revisedAmount == null || revisedAmount.signum() < 0) {
+            throw new ErrsException.Validation(
+                    "You must first enter a Revised amount.");
+        }
+        String method = contactMethod == null || contactMethod.isBlank()
+                ? "By Phone" : contactMethod.trim();
+        if (!List.of("By Phone", "By Fax", "In Person", "By Mail")
+                .contains(method)) {
+            throw new ErrsException.Validation(
+                    "contact method must be By Phone, By Fax, In Person"
+                    + " or By Mail");
+        }
+        return db.inTx(conn -> {
+            lockWo(conn, woId);
+            BigDecimal old = displayTotals(conn, woId).grandTotal();
+            return EngineDb.insertReturnKey(conn,
+                    "INSERT INTO work_order_authorizations"
+                    + " (work_order_id, authorized_at, authorized_by,"
+                    + " contact_method, phone, old_approved_amount,"
+                    + " approved_amount, reason)"
+                    + " VALUES (?, CURRENT_TIMESTAMP(6), ?, ?, ?,"
+                    + " ?, ?, ?)",
+                    woId, blankToNull(approvedBy), method, blankToNull(phone),
+                    old, revisedAmount, blankToNull(reason));
+        });
+    }
+
+    /** Legacy frmWOEstRev datasheet: recorded revisions for a WO in
+     *  authorization order (legacy LineNo order). */
+    public List<Map<String, Object>> estRevisions(long woId) {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT authorization_id,"
+                + " COALESCE(DATE_FORMAT(authorized_at,"
+                + " '%c/%e/%Y %h:%i %p'), ''),"
+                + " COALESCE(authorized_by, ''), COALESCE(contact_method,"
+                + " ''), COALESCE(phone, ''), old_approved_amount,"
+                + " approved_amount, COALESCE(reason, '')"
+                + " FROM work_order_authorizations WHERE work_order_id = ?"
+                + " ORDER BY authorized_at, authorization_id",
+                rs -> {
+                    Map<String, Object> m = new java.util.LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("at", rs.getString(2));
+                    m.put("approvedBy", rs.getString(3));
+                    m.put("contactMethod", rs.getString(4));
+                    m.put("phone", rs.getString(5));
+                    m.put("oldAmount", rs.getBigDecimal(6));
+                    m.put("newAmount", rs.getBigDecimal(7));
+                    m.put("reason", rs.getString(8));
+                    return m;
+                }, woId));
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
     // ------------------------------------------------------------------
     // helpers
     // ------------------------------------------------------------------

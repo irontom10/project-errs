@@ -87,7 +87,11 @@ public class MigrationRunner implements InitializingBean {
                     "SELECT legacy_status FROM work_orders LIMIT 1"),
             new Migration("0018_wide_mdb_source",
                     "/db/wide-mdb-source-migration-018.sql",
-                    "SELECT id FROM _mig_0018_wide_source LIMIT 1"));
+                    "SELECT id FROM _mig_0018_wide_source LIMIT 1"),
+            new Migration("0019_standard_recommendations",
+                    "/db/standard-recommendations-migration-019.sql",
+                    "SELECT rec_title FROM standard_recommendations"
+                    + " LIMIT 1"));
 
     private final javax.sql.DataSource dataSource;
     private final long shopId;

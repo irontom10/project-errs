@@ -12,6 +12,10 @@
               th:text="${tab == 'estimates' ? 'Edit Estimate' : tab == 'counter' ? 'Edit Counter Sale' : 'Edit Work Order'}"></button>
       <a class="a2k-toolbtn" th:href="${tab == 'estimates'} ? @{/estimates/new} : (${tab == 'counter'} ? @{/workorders/new(ticket='counter')} : @{/workorders/new})"
          th:text="${tab == 'estimates' ? 'Add New Estimate' : tab == 'counter' ? 'Add New Counter Sale' : 'Add New Work Order'}"></a>
+      <!-- legacy OC customer dialog (frmOCCustomerAdd) entry from
+           the counter-sales context -->
+      <a th:if="${tab == 'counter'}" class="a2k-toolbtn"
+         th:href="@{/workorders/oc/customers/new}">Add OC Customer</a>
       <form th:if="${tab == 'estimates'}" method="post" th:action="@{/estimates/0/delete}" id="ticket-delete-form">
         <button type="submit" class="a2k-toolbtn" id="ticket-delete" disabled>Delete Estimate</button>
       </form>

@@ -29,19 +29,22 @@ public class WorkOrderPageController implements NavMenuContributor {
     private final net.errs.common.web.ShopContext shop;
     private final net.errs.internal.canned.CannedJobsService canned;
     private final net.errs.internal.employees.EmployeesService employees;
+    private final net.errs.internal.reminders.ReminderService reminders;
 
     public WorkOrderPageController(WorkOrderViewService view,
                                    CustomerService customers,
                                    EngineHolder engines,
                                    net.errs.common.web.ShopContext shop,
                                    net.errs.internal.canned.CannedJobsService canned,
-                                   net.errs.internal.employees.EmployeesService employees) {
+                                   net.errs.internal.employees.EmployeesService employees,
+                                   net.errs.internal.reminders.ReminderService reminders) {
         this.view = view;
         this.customers = customers;
         this.engines = engines;
         this.shop = shop;
         this.canned = canned;
         this.employees = employees;
+        this.reminders = reminders;
     }
 
     @Override
@@ -223,9 +226,20 @@ public class WorkOrderPageController implements NavMenuContributor {
         // value still wins: the WO detail's Edit dialog and API
         // callers keep Boolean.parseBoolean semantics.
         String exemptIn = form.get("taxExempt");
-        boolean taxExempt = exemptIn != null
-                ? Boolean.parseBoolean(exemptIn)
-                : customers.get(customerId).taxExempt();
+        boolean taxExempt = false;
+        if (exemptIn != null) {
+            taxExempt = Boolean.parseBoolean(exemptIn);
+        } else {
+            try {
+                taxExempt = customers.get(customerId).taxExempt();
+            } catch (ErrsException.NotFound missing) {
+                // FIXES-WONEW handoff: a nonexistent customerId must
+                // keep the engine's canonical 400 Validation contract —
+                // the inheritance lookup defers to requireRef instead
+                // of pre-empting it with a 404 NotFound.
+                taxExempt = false;
+            }
+        }
         long id = engines.engine().workOrders().createWo(
                 number,
                 customerId,
@@ -237,6 +251,111 @@ public class WorkOrderPageController implements NavMenuContributor {
                 taxExempt,
                 form.get("complaint"), null, odometerIn);
         return "redirect:/workorders/" + id;
+    }
+
+    /** Legacy OC customer dropdown value lists (tblCustomerTypes 4
+     *  rows / tblSourceofCustomer 5 rows in the shop MDB). The
+     *  customer-maintenance detail page hardcodes the same lists in
+     *  CustomerPageController (read-only reference — that package is
+     *  outside this lane's ownership); the OC dialog mirrors them
+     *  here with the legacy row values. */
+    private static final List<String> OC_CUSTOMER_TYPES = List.of(
+            "Charge Account", "Commercial", "Retail", "Wholesale");
+    private static final List<String> OC_CUSTOMER_SOURCES = List.of(
+            "Newspaper Flyer", "Catalog", "Magazine", "Referral",
+            "Walk-In");
+
+    /** Legacy frmOCCustomerAdd (corpus 2645-2651 + 115771: ccboTypeID
+     *  and ccboSourceID dropdowns; OCCustomerID/OCWorkOrderID
+     *  context; "You must first select a Customer before
+     *  continuing!"): the OC customer add dialog opened from the
+     *  counter-sales context. Field-level dump is not in the corpus —
+     *  the two dropdowns are the only evidenced OC-specific controls,
+     *  so the dialog reuses the generic customer field set (the same
+     *  fields the WO wizard's "Add Customer" opens) plus the legacy
+     *  type/source selects. */
+    @GetMapping("/workorders/oc/customers/new")
+    public String ocCustomerAdd(Model model) {
+        model.addAttribute("customerTypes", OC_CUSTOMER_TYPES);
+        model.addAttribute("customerSources", OC_CUSTOMER_SOURCES);
+        model.addAttribute("title", "Add OC Customer");
+        return "internal/pages/workorder/oc-customer";
+    }
+
+    @PostMapping("/workorders/oc/customers")
+    public String ocCustomerCreate(@RequestParam Map<String, String> form) {
+        long id = customers.create(form);
+        // legacy returns to the OC context (OCCustomerID selection);
+        // the counter-sales list is the OC context home here.
+        return "redirect:/workorders/tickets?tab=counter";
+    }
+
+    /** Legacy frmOCCustomerEdit (corpus 2645-2648: same ccboTypeID /
+     *  ccboSourceID dropdowns): edit the OC customer. */
+    @GetMapping("/workorders/oc/customers/{id}")
+    public String ocCustomerEdit(@PathVariable long id, Model model) {
+        model.addAttribute("customer", customers.get(id));
+        model.addAttribute("customerTypes", OC_CUSTOMER_TYPES);
+        model.addAttribute("customerSources", OC_CUSTOMER_SOURCES);
+        model.addAttribute("title", "Edit OC Customer");
+        return "internal/pages/workorder/oc-customer";
+    }
+
+    @PostMapping("/workorders/oc/customers/{id}")
+    public String ocCustomerUpdate(@PathVariable long id,
+                                   @RequestParam Map<String, String> form) {
+        customers.update(id, form);
+        return "redirect:/workorders/tickets?tab=counter";
+    }
+
+    /** Legacy frmWOLaborReminders (corpus 33425-33460: Labor Type
+     *  combo, txtDueFrom/txtDueTo "Due Between"): the labor-scoped
+     *  reminder window opened from the WO detail. The labor-line list
+     *  filters by labor code (legacy cboLaborID); the customer
+     *  reminder list is the legacy "Customer Reminders List" scoped by
+     *  the WO's CustomerID/VehicleID (corpus 12411) with the Due
+     *  Between predicate (corpus 81837). */
+    @GetMapping("/workorders/{id}/labor-reminders")
+    public String laborReminders(@PathVariable long id,
+                                 @RequestParam(required = false) Long laborCode,
+                                 @RequestParam(required = false) String dueFrom,
+                                 @RequestParam(required = false) String dueTo,
+                                 Model model) {
+        Map<String, Object> detail = view.detail(id);
+        java.time.LocalDate from = parseDueDate("dueFrom", dueFrom);
+        java.time.LocalDate to = parseDueDate("dueTo", dueTo);
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new ErrsException.Validation(
+                    "Due Between: the from date is after the to date");
+        }
+        Long assetId = detail.get("assetId") == null ? null
+                : ((Number) detail.get("assetId")).longValue();
+        model.addAttribute("detail", detail);
+        model.addAttribute("laborLines",
+                view.woLaborReminders(id, laborCode));
+        model.addAttribute("laborCodes", view.laborCodeOptions());
+        model.addAttribute("laborCode", laborCode);
+        model.addAttribute("dueFrom", dueFrom == null ? "" : dueFrom.trim());
+        model.addAttribute("dueTo", dueTo == null ? "" : dueTo.trim());
+        model.addAttribute("reminders",
+                reminders.byCustomerAndAsset(
+                        (Long) detail.get("customerId"), assetId, from, to));
+        model.addAttribute("vehicleScoped", assetId != null);
+        model.addAttribute("title", "Labor Reminders");
+        return "internal/pages/workorder/labor-reminders";
+    }
+
+    private static java.time.LocalDate parseDueDate(String name,
+            String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(value.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ErrsException.Validation(
+                    name + " must be a YYYY-MM-DD date");
+        }
     }
 
     private static boolean linesEditable(Object status) {
@@ -259,6 +378,9 @@ public class WorkOrderPageController implements NavMenuContributor {
     public String detail(@PathVariable long id, Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("linesEditable", linesEditable(model.asMap().get("status")));
+        // legacy frmWOLaborPrintOrder / frmWOPartsPrintOrder panes:
+        // per-WO print order lines, ordered by line_number.
+        view.printOrders(id).forEach((k, v) -> model.addAttribute(k, v));
         model.addAttribute("invoice", view.invoiceSummary(id));
         model.addAttribute("woPayments", view.woPayments(id));
         Map<String, Object> odo = view.odometers(id);
@@ -578,6 +700,66 @@ public class WorkOrderPageController implements NavMenuContributor {
         model.addAttribute("documentShop", view.documentShop());
         model.addAttribute("title", "Work Order Estimate");
         return "internal/pages/workorder/estimate";
+    }
+
+    /** Legacy frmWOEstRev (corpus 32965-33096): the Estimate Revisions
+     *  datasheet for one work order with the frmWOEstRevAdd form —
+     *  persisted on work_order_authorizations (legacy tblWOEstRev). */
+    @GetMapping("/workorders/{id}/estimate-revisions")
+    public String estimateRevisions(@PathVariable long id, Model model) {
+        Map<String, Object> detail = view.detail(id);
+        model.addAttribute("detail", detail);
+        model.addAttribute("revisions",
+                engines.engine().workOrders().estRevisions(id));
+        model.addAttribute("defaults", view.revisionDefaults(id));
+        model.addAttribute("contactMethods",
+                List.of("By Phone", "By Fax", "In Person", "By Mail"));
+        model.addAttribute("title", "Estimate Revisions");
+        return "internal/pages/workorder/estimate-revisions";
+    }
+
+    @PostMapping("/workorders/{id}/estimate-revisions")
+    public String addEstimateRevision(@PathVariable long id,
+            @RequestParam Map<String, String> form, Model model) {
+        engines.engine().workOrders().authorizeEstimate(id,
+                optionalMoney(form.get("revisedAmount")),
+                form.get("approvedBy"), form.get("contactMethod"),
+                form.get("phone"), form.get("reason"));
+        return "redirect:/workorders/" + id + "/estimate-revisions";
+    }
+
+    /** Legacy frmWOPartsPrintOrder / frmWOLaborPrintOrder "Print Order"
+     *  button (corpus 33425-33500): the per-WO print order as a
+     *  printable page ("Work Order Print Order" caption). */
+    @GetMapping("/workorders/{id}/print-order")
+    public String printOrder(@PathVariable long id,
+            @RequestParam(name = "kind", defaultValue = "parts") String kind,
+            Model model) {
+        if (!"parts".equals(kind) && !"labor".equals(kind)) {
+            throw new ErrsException.Validation(
+                    "print order kind must be parts or labor");
+        }
+        Map<String, Object> detail = view.detail(id);
+        model.addAttribute("detail", detail);
+        model.addAttribute("kind", kind);
+        model.addAttribute("printOrders", view.printOrders(id));
+        model.addAttribute("documentShop", view.documentShop());
+        model.addAttribute("title", "Work Order Print Order");
+        return "internal/pages/workorder/print-order";
+    }
+
+    /** Legacy frmWOProfit / frmWOProfitAll (corpus 33991-34160 +
+     *  79800 "Profit For Work Order Number"): the per-WO profit
+     *  window opened from the WO detail menu ("View Gross and Net
+     *  Profit"). */
+    @GetMapping("/workorders/{id}/profit")
+    public String profit(@PathVariable long id, Model model) {
+        Map<String, Object> detail = view.detail(id);
+        model.addAttribute("detail", detail);
+        model.addAttribute("profit", view.woProfit(id));
+        model.addAttribute("documentShop", view.documentShop());
+        model.addAttribute("title", "Work Order Profit");
+        return "internal/pages/workorder/profit";
     }
 
     @GetMapping("/workorders/{id}/invoice")
