@@ -27,8 +27,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** Period Close (legacy frmGLyGeneralLedgerCloseDialog): one balanced
  *  gl_close entry zeroing revenue/expense activity into the equity
- *  account. Fixture period 2001-01 (ambient revenue/expense activity in
- *  the shared dev shop is 2026+ only, so the period is isolated).
+ *  account. Fixture period 2001-02 — the Autos2000 GL carry-over spans
+ *  2001–2024 but 2001-02/03/04 carry no ambient entries, so the fixture
+ *  periods stay isolated (QA/test activity is 2026+ only).
  *  Journal rows/entries and fixture accounts are deleted in finally
  *  blocks — the shared disposable DB persists across runs. */
 @SpringBootTest
@@ -36,11 +37,11 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles("dev")
 class GlCloseTest {
 
-    private static final LocalDate FROM = LocalDate.of(2001, 1, 1);
-    private static final LocalDate TO = LocalDate.of(2001, 1, 31);
-    private static final LocalDate ACTIVITY = LocalDate.of(2001, 1, 15);
-    private static final LocalDate EMPTY_FROM = LocalDate.of(2002, 1, 1);
-    private static final LocalDate EMPTY_TO = LocalDate.of(2002, 1, 31);
+    private static final LocalDate FROM = LocalDate.of(2001, 2, 1);
+    private static final LocalDate TO = LocalDate.of(2001, 2, 28);
+    private static final LocalDate ACTIVITY = LocalDate.of(2001, 2, 15);
+    private static final LocalDate EMPTY_FROM = LocalDate.of(2001, 4, 1);
+    private static final LocalDate EMPTY_TO = LocalDate.of(2001, 4, 30);
 
     @Autowired
     MockMvc mvc;
@@ -251,7 +252,7 @@ class GlCloseTest {
                     accounting.glEntry(pageId).get("kind"));
             // API surface for a NEW period (the fixture period is now
             // closed): 200 + id.
-            String body = "{\"from\":\"2003-01-01\",\"to\":\"2003-01-31\","
+            String body = "{\"from\":\"2001-03-01\",\"to\":\"2001-03-31\","
                     + "\"equityAccountId\":" + eq + "}";
             mvc.perform(post("/api/v1/accounting/close")
                             .contentType(MediaType.APPLICATION_JSON)
