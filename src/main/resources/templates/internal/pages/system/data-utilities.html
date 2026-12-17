@@ -29,6 +29,8 @@
             <li><a class="a2k-link" th:href="@{/system/peach-export}">Export to Peachtree</a></li>
             <li><a class="a2k-link" th:href="@{/system/qb-uncheck}">Un-Check Quick Books Export</a></li>
             <li><a class="a2k-link" th:href="@{/system/attachments}">Attachment Manager</a></li>
+            <li th:if="${owner}"><a class="a2k-link" id="backup-download" th:href="@{/system/data-utilities/backup}">Download database backup</a>
+              <span class="a2k-hint">— portable single-shop database; server-side backups are an infrastructure operation.</span></li>
           </ul>
         </th:block>
 

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- frmPrevRec parity: Previous/Next record links for detail pages.
+     base = detail route prefix (e.g. /workorders), prevId/nextId are
+     nullable primary keys in PK order. -->
+<p class="a2k-help" th:fragment="links(base, prevId, nextId)"
+   th:if="${prevId != null or nextId != null}">
+  <a class="a2k-link" th:if="${prevId != null}"
+     th:href="@{${base} + '/' + ${prevId}}">&#171; Previous record</a>
+  <span th:if="${prevId != null and nextId != null}"> | </span>
+  <a class="a2k-link" th:if="${nextId != null}"
+     th:href="@{${base} + '/' + ${nextId}}">Next record &#187;</a>
+</p>
+</body>
+</html>

@@ -44,9 +44,11 @@ public class PermissionInterceptor implements HandlerInterceptor {
             return false;
         }
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        // User administration is owner-only even when System read access is granted.
+        // User administration and shop-wide document numbering are
+        // owner-only even when System read access is granted.
         if ((path.startsWith("/system/users") || path.startsWith("/api/v1/system/users")
-                || path.startsWith("/system/groups"))
+                || path.startsWith("/system/groups")
+                || path.startsWith("/system/starting-numbers"))
                 && permissions.allowedModules(user.userId()) != null) {
             response.sendError(403, "owner access required");
             return false;

@@ -18,9 +18,16 @@ import net.errs.engine.ErrsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -371,6 +378,43 @@ public class DataUtilityController {
     }
 
     // ---- backup (fail closed) ---------------------------------------
+
+    /** Owner-only database backup download — legacy frmBackUp /
+     *  frmBackupPopup parity (kb/15). The portable single-shop H2
+     *  database is snapshotted through the same fail-closed code
+     *  path that guards the wipe and handed to the owner. A shared
+     *  server database REFUSES before producing anything: a dump of
+     *  the multi-tenant server would export other shops' data, and
+     *  server-side backup/restore is an infrastructure operation. */
+    @GetMapping("/backup")
+    public synchronized ResponseEntity<Resource> downloadBackup(
+            @AuthenticationPrincipal AuthUser user) throws Exception {
+        long userId = requireOwner(user);
+        EngineAudit.bind(new EngineAudit.Actor(shop.shopId(), userId,
+                "GET", "/system/data-utilities/backup"));
+        String backup;
+        try (Connection c = ds.getConnection()) {
+            if (!isH2(c)) {
+                throw new ErrsException.State(
+                        "Backup download is available on the portable"
+                        + " single-shop database only; server-side"
+                        + " backups are an infrastructure operation.");
+            }
+            backup = backupDatabase(c);
+            EngineAudit.detail(c, "BACKUP_DOWNLOAD",
+                    "shop/" + shop.shopId(), null, "backup=" + backup);
+        }
+        Path out = Path.of(backup);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(out.getFileName().toString(),
+                                        StandardCharsets.UTF_8)
+                                .build().toString())
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .contentLength(Files.size(out))
+                .body(new FileSystemResource(out));
+    }
 
     /** Produces the pre-wipe backup or throws — the caller never
      *  reaches a DELETE without a completed, non-empty snapshot. */

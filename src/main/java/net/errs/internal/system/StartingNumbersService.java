@@ -71,6 +71,10 @@ public class StartingNumbersService {
                     + " 9999999999.");
         }
         try (Connection conn = ds.getConnection()) {
+            Long prior = EngineDb.querySingle(conn,
+                    "SELECT start_value FROM starting_numbers"
+                    + " WHERE shop_id = ? AND kind = ?",
+                    rs -> rs.getLong(1), shop.shopId(), kind);
             EngineDb.exec(conn,
                     "INSERT INTO starting_numbers (shop_id, kind,"
                     + " start_value, updated_at)"
@@ -80,7 +84,8 @@ public class StartingNumbersService {
                     shop.shopId(), kind, value);
             EngineAudit.detail(conn, "STARTING_NUMBER",
                     "shop/" + shop.shopId() + "/" + kind,
-                    "start=" + start(kind), "start=" + value);
+                    "start=" + (prior == null ? 1L : prior.longValue()),
+                    "start=" + value);
         } catch (SQLException e) {
             throw new ErrsException.Invariant(
                     "starting number write failed", e);

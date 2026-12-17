@@ -31,10 +31,14 @@ public class CustomerPageController implements NavMenuContributor {
     private final EngineHolder engines;
     private final DataSource ds;
 
+    private final net.errs.internal.system.RecordNavService recordNav;
+
     public CustomerPageController(CustomerService customers,
                                   net.errs.internal.vehicle.VehicleService
                                           vehicles,
-                                  EngineHolder engines, DataSource ds) {
+                                  EngineHolder engines, DataSource ds,
+                                  net.errs.internal.system.RecordNavService recordNav) {
+        this.recordNav = recordNav;
         this.customers = customers;
         this.vehicles = vehicles;
         this.engines = engines;
@@ -82,6 +86,11 @@ public class CustomerPageController implements NavMenuContributor {
 
     @GetMapping("/customers/{id}")
     public String detail(@PathVariable long id, Model model) {
+        // frmPrevRec parity: Previous/Next record navigation.
+        var recNav = recordNav.nav("customers", id);
+        model.addAttribute("recPrev", recNav.prevId());
+        model.addAttribute("recNext", recNav.nextId());
+        model.addAttribute("recBase", "/customers");
         var customer = customers.get(id);
         model.addAttribute("customer", customer);
         model.addAttribute("contacts", customers.contacts(id));
