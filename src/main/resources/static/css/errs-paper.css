@@ -14,6 +14,7 @@ html,body { margin:0; background:#1f2937; color:#111; font:10pt Arial, sans-seri
 .doc-head h1 { font-size:18pt; margin:0 0 4px; letter-spacing:.02em; }
 .doc-head p { margin:3px 0; }
 .doc-meta { text-align:right; }
+.doc-shop-identity p { margin:3px 0; }
 .doc-band { font-size:10pt; font-weight:bold; background:#e3e3e3; border:1px solid #111; margin:10px 0 0; padding:3px 5px; }
 .doc-info { display:grid; grid-template-columns:1fr 1fr; gap:0; }
 .doc-box { border:1px solid #111; padding:6px; min-height:48px; overflow-wrap:anywhere; }

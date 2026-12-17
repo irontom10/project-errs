@@ -10,7 +10,64 @@
 <nav class="doc-actions"><strong>ERRS / REPORT PREVIEW</strong><form method="get" th:action="@{/reports/print/{id}(id=${reportId})}">
 <input th:if="${params.from != null}" type="hidden" name="from" th:value="${params.from}"/><input th:if="${params.to != null}" type="hidden" name="to" th:value="${params.to}"/>
 <th:block th:each="f : ${params.filters}"><input th:if="${f.key != 'from' and f.key != 'to' and f.key != 'page' and f.key != 'size' and f.key != 'copies'}" type="hidden" th:name="${f.key}" th:value="${f.value}"/></th:block><label>Copies <input name="copies" type="number" min="1" max="5" th:value="${copies}"/></label><button type="submit">Apply</button></form>
-<button type="button" onclick="window.print()" th:disabled="${result.totalCount > #lists.size(result.rows)}">Print / Save PDF</button><button type="button" onclick="history.back()">Back</button></nav>
+<button type="button" onclick="window.print()" th:disabled="${(result == null and document == null) or (result != null and result.totalCount > #lists.size(result.rows))}">Print / Save PDF</button><button type="button" onclick="history.back()">Back</button></nav>
+
+<!-- Legacy single-record documents (kb/16 rep_inv_print /
+     rep_est_print / rep_mechsheet): header band with shop identity,
+     customer/vehicle info, parts+labor grids from the document's own
+     column metadata, totals column, signature line, dated footer. -->
+<th:block th:if="${document != null}">
+<main th:each="copy : ${#numbers.sequence(1,copies)}" class="paper copy">
+<header class="doc-head"><div><h1 th:text="${document.title}"></h1>
+<div class="doc-shop-identity">
+<p th:text="${document.shop.name}"></p>
+<p th:if="${!#strings.isEmpty(document.shop.address1)}" th:text="${document.shop.address1}"></p>
+<p th:if="${!#strings.isEmpty(document.shop.address2)}" th:text="${document.shop.address2}"></p>
+<p><span th:text="${document.shop.city}"></span> <span th:text="${document.shop.region}"></span> <span th:text="${document.shop.postal}"></span></p>
+<p th:if="${!#strings.isEmpty(document.shop.phone)}" th:text="${document.shop.phone}"></p>
+</div></div><div class="doc-meta">
+<p><b th:text="${document.docLabel}"></b> <span th:text="${document.docNumber}"></span></p>
+<p><b th:text="${document.docDateLabel}"></b> <span th:text="${document.docDate}"></span></p>
+<p><b>Status:</b> <span th:text="${document.status}"></span></p>
+</div></header>
+<div class="doc-info"><div class="doc-box"><b>Customer</b><span th:text="${document.customer}"></span><div th:if="${!#strings.isEmpty(document.customerAddress)}" th:text="${document.customerAddress}"></div></div>
+<div class="doc-box"><b>Vehicle</b><span th:text="${document.vehicle}"></span></div></div>
+<section th:each="sec : ${document.sections}" th:if="${!#lists.isEmpty(sec.rows)}">
+<h2 class="doc-band" th:text="${sec.title}"></h2>
+<table class="doc-table"><thead><tr><th th:each="col : ${sec.columns}" th:classappend="${col.num} ? 'num' : ''" th:text="${col.label}"></th></tr></thead>
+<tbody><tr th:each="row : ${sec.rows}"><td th:each="col : ${sec.columns}" th:classappend="${col.num} ? 'num' : ''" th:text="${row[col.key]}"></td></tr></tbody></table>
+</section>
+<table class="doc-total" th:if="${!#lists.isEmpty(document.totals)}">
+<tr th:each="t : ${document.totals}"><td th:text="${t.label}"></td><td th:text="${t.value}"></td></tr>
+</table>
+<div class="doc-sign" th:if="${document.signature}">Signature: <span></span></div>
+<footer class="report-footer" th:text="${printedOn}"></footer>
+</main>
+</th:block>
+
+<!-- Record selector for the document families: the legacy chooser
+     stands in for the datasheet the record used to be picked from. -->
+<th:block th:if="${selector != null}">
+<main class="paper">
+<div class="report-heading"><h1 th:text="${reportName}"></h1></div>
+<p class="doc-note">Legacy single-record document: enter a record (or pick one below) to print one invoice / estimate / worksheet.</p>
+<form method="get" th:action="@{/reports/print/{id}(id=${reportId})}">
+<input th:if="${params.from != null}" type="hidden" name="from" th:value="${params.from}"/><input th:if="${params.to != null}" type="hidden" name="to" th:value="${params.to}"/>
+<label>Record <input type="text" th:name="${selector.recordKey}" th:placeholder="${selector.recordKey}"/></label>
+<button type="submit">Open document</button>
+</form>
+<table class="doc-table"><thead><tr><th th:each="col : ${selector.columns}" th:text="${col.label}"></th><th></th></tr></thead>
+<tbody>
+<tr th:each="row : ${selector.rows}"><td th:each="col : ${selector.columns}" th:text="${row[col.key]}"></td>
+<td><a th:href="@{/reports/print/{id}(id=${reportId})} + '?' + ${selector.recordKey} + '=' + ${#uris.escapeQueryParam(row[selector.rowKey])}">Print</a></td></tr>
+<tr th:if="${#lists.isEmpty(selector.rows)}"><td th:colspan="${#lists.size(selector.columns) + 1}">No records match the criteria.</td></tr>
+</tbody></table>
+</main>
+</th:block>
+
+<!-- List reports: bounded export table with title band, Total,
+     criteria note and dated footer. -->
+<th:block th:unless="${document != null or selector != null}">
 <main th:each="copy : ${#numbers.sequence(1,copies)}" class="paper copy" th:classappend="${#lists.size(columns) > 8} ? 'wide' : ''">
 <div class="report-heading"><h1 th:text="${reportName}"></h1><b>Total: <span th:text="${result.totalCount}"></span></b></div>
 <th:block th:if="${reportId == 'vehicle-history' and result.metadata['vehicleHeader'] != null}"><div th:each="sec : ${result.metadata['vehicleHeader']}"><div class="doc-band" th:text="${sec['title']}"></div><div class="doc-info"><div class="doc-box" th:each="e : ${sec['fields']}"><b th:text="${e.key}"></b><span th:text="${e.value}"></span></div></div></div></th:block>
@@ -46,5 +103,6 @@
 <tbody><tr th:each="row : ${result.rows}"><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${col.type == 'money' and row[col.key] instanceof T(java.lang.Number) ? '$' + #numbers.formatDecimal(row[col.key], 1, 'COMMA', 2, 'POINT') : row[col.key]}"></td></tr>
 <tr th:if="${#lists.isEmpty(result.rows)}"><td th:colspan="${#lists.size(columns)}">No records.</td></tr></tbody>
 <tfoot th:unless="${#maps.isEmpty(result.totals)}"><tr><td th:each="col : ${columns}" th:classappend="${col.type == 'money' or col.type == 'number'} ? 'num' : ''" th:text="${result.totals[col.key] == null ? '' : (col.type == 'money' and result.totals[col.key] instanceof T(java.lang.Number) ? '$' + #numbers.formatDecimal(result.totals[col.key], 1, 'COMMA', 2, 'POINT') : result.totals[col.key])}"></td></tr></tfoot></table><footer class="report-footer" th:text="${printedOn}"></footer></main>
+</th:block>
 </body>
 </html>

@@ -53,6 +53,15 @@ public class ReportService {
         return size < 1 || size > MAX_PAGE_ROWS ? 100 : size;
     }
 
+    /** Legacy footer date: "EEEE, MMMM d, uuuu" US format. Shared by
+     *  the print page, the document PDF and the list PDF so browser
+     *  print and PDF footers always agree (kb/16). */
+    public static String printedOn() {
+        return java.time.LocalDate.now().format(
+                java.time.format.DateTimeFormatter.ofPattern(
+                        "EEEE, MMMM d, uuuu", java.util.Locale.US));
+    }
+
     public static Map<String, Object> reportFilters(Map<String, String> raw) {
         Map<String, Object> result = new LinkedHashMap<>();
         if (raw != null) result.putAll(raw);

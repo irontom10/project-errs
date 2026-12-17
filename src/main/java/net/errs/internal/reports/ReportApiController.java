@@ -21,13 +21,16 @@ public class ReportApiController {
 
     private final ReportService reports;
     private final ReportPdfService pdf;
+    private final ReportDocumentService documents;
     private final Map<String, ReportFamily> families;
 
     public ReportApiController(ReportService reports,
                                ReportPdfService pdf,
+                               ReportDocumentService documents,
                                List<ReportFamily> familyBeans) {
         this.reports = reports;
         this.pdf = pdf;
+        this.documents = documents;
         this.families = new java.util.HashMap<>();
         for (ReportFamily family : familyBeans) {
             this.families.put(family.reportId(), family);
@@ -183,6 +186,53 @@ public class ReportApiController {
                 "",
                 "asc");
 
+        // kb/16 single-record documents: the PDF route renders the
+        // same document the print page does. A record parameter
+        // selects it; without one the first candidate (what the
+        // selector's top Print link offers) is rendered, because a
+        // PDF has no room for a selector screen.
+        String docKind = ReportDocumentService.docKindOf(reportId);
+        if (docKind != null) {
+            String recordKey = ReportDocumentService.recordKeyOf(docKind);
+            String record = ReportDocumentService.filterText(
+                    filterMap, recordKey);
+            if (record == null) {
+                ReportService.ReportResult candidates = family.execute(
+                        new ReportService.ReportParams(params.from(),
+                                params.to(), params.filters(), 0, 1,
+                                "", "asc"));
+                if (candidates.rows().isEmpty()) {
+                    throw new net.errs.engine.ErrsException.Validation(
+                            "no records match the criteria for "
+                            + reportId);
+                }
+                Object first = candidates.rows().get(0)
+                        .get(ReportDocumentService.rowKeyOf(docKind));
+                record = first == null ? null : first.toString();
+            }
+            if (record == null || record.isBlank()) {
+                throw new net.errs.engine.ErrsException.Validation(
+                        "record not found for " + reportId);
+            }
+            Map<String, Object> document = switch (docKind) {
+                case "invoice" -> documents.invoice(record);
+                case "estimate" -> documents.estimate(record);
+                default -> documents.worksheet(record,
+                        !"false".equals(ReportDocumentService
+                                .filterText(filterMap, "withPL")),
+                        ReportDocumentService.filterText(
+                                filterMap, "mech"));
+            };
+            byte[] docBytes = pdf.renderDocument(document,
+                    ReportService.printedOn(),
+                    ReportService.clampCopies(copies));
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"" + reportId
+                            + ".pdf\"")
+                    .body(docBytes);
+        }
+
         ReportService.ReportResult result = ReportService.export(family, params);
         StringBuilder meta = new StringBuilder();
         if (from != null && !from.isBlank()) {
@@ -202,7 +252,8 @@ public class ReportApiController {
         }
 
         byte[] bytes = pdf.render(family.reportName(), meta.toString(),
-                result, family.columns(), ReportService.clampCopies(copies));
+                result, family.columns(), ReportService.clampCopies(copies),
+                ReportService.printedOn());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + reportId + ".pdf\"")
