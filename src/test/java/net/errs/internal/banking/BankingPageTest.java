@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
 import javax.sql.DataSource;
 import net.errs.engine.EngineDb;
 import net.errs.engine.TestEnv;
@@ -85,6 +88,14 @@ class BankingPageTest {
                     + " WHERE shop_id = 363");
             EngineDb.exec(c, "DELETE FROM bank_account_types"
                     + " WHERE shop_id = 363");
+            // 0024 parity backfill: employees.pay_type_id points at
+            // the shop pay types and fk_employee_pay_type blocks the
+            // wipe — null the references first (scope: exactly the
+            // shop's pay_types being deleted; out-of-scope references
+            // stay). The caller snapshots and restores both sides.
+            EngineDb.exec(c, "UPDATE employees SET pay_type_id = NULL"
+                    + " WHERE pay_type_id IN (SELECT pay_type_id"
+                    + " FROM pay_types WHERE shop_id = 363)");
             EngineDb.exec(c, "DELETE FROM pay_types"
                     + " WHERE shop_id = 363");
             EngineDb.exec(c, "DELETE FROM cash_drawer_days"
@@ -92,6 +103,63 @@ class BankingPageTest {
             EngineDb.exec(c, "DELETE FROM check_writer_prefs"
                     + " WHERE shop_id = 363");
         }
+    }
+
+    /** Column list shared by the ambient pay_types snapshot and
+     *  restore (physical column order of pay_types). */
+    private static final String PAY_TYPE_COLUMNS = "pay_type_id, shop_id,"
+            + " pay_desc, short_name, frequency, hours_per_unit,"
+            + " sys_pay_type, w2_box_code, ot_enabled, ot_quantity,"
+            + " ot_rate, ot_pay_type_id, default_exp_acct, created_at,"
+            + " updated_at";
+
+    /** Full ambient pay_types rows for shop 363 (0024 import parity
+     *  data; restore material for the empty-state wipe). */
+    private List<Object[]> payTypeSnapshot() throws Exception {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c, "SELECT " + PAY_TYPE_COLUMNS
+                    + " FROM pay_types WHERE shop_id = 363"
+                    + " ORDER BY pay_type_id",
+                    BankingPageTest::rowValues);
+        }
+    }
+
+    /** Ambient employees.pay_type_id references (employee_id,
+     *  pay_type_id) for restore after the wipe nulls them. */
+    private List<Object[]> employeePayTypeRefSnapshot() throws Exception {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c, "SELECT employee_id, pay_type_id"
+                    + " FROM employees WHERE pay_type_id IS NOT NULL"
+                    + " ORDER BY employee_id", BankingPageTest::rowValues);
+        }
+    }
+
+    /** Put the ambient pay types and employee references back exactly
+     *  (rows first — fk_employee_pay_type needs the parents). */
+    private void restoreAmbientPayTypes(List<Object[]> rows,
+            List<Object[]> refs) throws Exception {
+        try (Connection c = ds.getConnection()) {
+            for (Object[] row : rows) {
+                EngineDb.exec(c, "INSERT INTO pay_types ("
+                        + PAY_TYPE_COLUMNS + ") VALUES"
+                        + " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
+                        + " ?, ?, ?)", row);
+            }
+            for (Object[] ref : refs) {
+                EngineDb.exec(c, "UPDATE employees SET pay_type_id = ?"
+                        + " WHERE employee_id = ?", ref[1], ref[0]);
+            }
+        }
+    }
+
+    /** Whole-row value snapshot (generic pass-through columns). */
+    private static Object[] rowValues(ResultSet rs) throws SQLException {
+        int columns = rs.getMetaData().getColumnCount();
+        Object[] row = new Object[columns];
+        for (int i = 1; i <= columns; i++) {
+            row[i - 1] = rs.getObject(i);
+        }
+        return row;
     }
 
     private long accountId(String number) throws Exception {
@@ -142,26 +210,36 @@ class BankingPageTest {
         // The banking tables belong to this lane exclusively: clear
         // every fixture row (any marker) first so the empty-state
         // assertions are deterministic, never ambient-dependent.
-        clearBankingFixtures();
-        String[][] pages = {
-            {"/accounting/banking/accounts", "No bank accounts"},
-            {"/accounting/banking/accounts/new", "Account number"},
-            {"/accounting/banking/register", "No bank"},
-            {"/accounting/banking/recon", "No bank"},
-            {"/accounting/banking/deposit", "No bank"},
-            {"/accounting/banking/drawer",
-                    "beginning balance of the Cash Drawer"},
-            {"/accounting/banking/pay-types", "No pay types"},
-            {"/accounting/banking/pay-types/quick-list", "No pay types"},
-        };
-        for (String[] page : pages) {
-            String html = mvc.perform(get(page[0]))
-                    .andExpect(status().isOk()).andReturn()
-                    .getResponse().getContentAsString();
-            assertTrue(html.contains(page[1]),
-                    page[0] + " must contain '" + page[1] + "'");
-            assertTrue(html.contains("a2k-statusbar"),
-                    page[0] + " must render the statusbar fragment");
+        // The pay_types wipe is FK-referenced by the 0024 employee
+        // parity backfill (ambient legacy imports), so snapshot both
+        // sides and restore in finally — the shared dev DB persists
+        // and the test must not corrupt the ambient rows.
+        List<Object[]> payTypes = payTypeSnapshot();
+        List<Object[]> payTypeRefs = employeePayTypeRefSnapshot();
+        try {
+            clearBankingFixtures();
+            String[][] pages = {
+                {"/accounting/banking/accounts", "No bank accounts"},
+                {"/accounting/banking/accounts/new", "Account number"},
+                {"/accounting/banking/register", "No bank"},
+                {"/accounting/banking/recon", "No bank"},
+                {"/accounting/banking/deposit", "No bank"},
+                {"/accounting/banking/drawer",
+                        "beginning balance of the Cash Drawer"},
+                {"/accounting/banking/pay-types", "No pay types"},
+                {"/accounting/banking/pay-types/quick-list", "No pay types"},
+            };
+            for (String[] page : pages) {
+                String html = mvc.perform(get(page[0]))
+                        .andExpect(status().isOk()).andReturn()
+                        .getResponse().getContentAsString();
+                assertTrue(html.contains(page[1]),
+                        page[0] + " must contain '" + page[1] + "'");
+                assertTrue(html.contains("a2k-statusbar"),
+                        page[0] + " must render the statusbar fragment");
+            }
+        } finally {
+            restoreAmbientPayTypes(payTypes, payTypeRefs);
         }
     }
 
