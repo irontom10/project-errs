@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.sql.*;
 import java.util.*;
 import static net.errs.engine.EngineDb.*;
+import static net.errs.engine.Money.fitWidth;
 
 /** Historical projections plus the legacy accounting carry-over (GL
  *  journal, AR, AP — see {@link AutosAccountingImport}). Never imports
@@ -32,6 +33,15 @@ final class AutosImport {
         new Mapping("tblParts","PartID","parts","part_id","sku","SKUNo","notes","Comments","tire_size","TireSize"),
         new Mapping("tblWorkorders","WorkorderID","work_orders","work_order_id",
                 "complaint","Problem","recommendations","Recomandation","purchase_order_reference","PurchaseOrderNumber"),
+        // Labor types (legacy tblLaborTypes, kb/13: 56 of 59 rows land,
+        // 3 blank-Title rows stay in source) BEFORE tblWOLabor so the
+        // line-level labor_code_id resolves through the ids map. The
+        // legacy 'Desciption' typo column maps fine through row.get.
+        // default_hours/taxable/active/track_id are NOT editable: the
+        // export sync compares strings, so only the two text columns
+        // round-trip (same text-only rule as every mapping above).
+        new Mapping("tblLaborTypes","LaborTypeID","labor_codes","labor_code_id",
+                "title","Title","description","Desciption"),
         new Mapping("tblWOLabor","LaborID","work_order_labor","work_order_labor_id"),
         new Mapping("tblWOParts","WorkOrderPartID","work_order_parts","work_order_part_id"),
         new Mapping("tblCustomersAlt","AltCustomerID","customer_alts","customer_alt_id",
@@ -111,6 +121,7 @@ final class AutosImport {
                     exec(c,"INSERT INTO asset_customer_links(asset_id,customer_id) VALUES(?,?)",id,ref("customers",row.get("CustomerID")));
                 if (m.target().equals("customers")) contact(id,row);
                 if (m.target().equals("parts")) partSupply(id,row);
+                if (m.target().equals("labor_codes")) laborPrices(id,row);
                 if (m.target().equals("work_orders"))
                     exec(c,"INSERT INTO mdb_work_totals VALUES(?,?,?,?,?,?,?,?,?,?)",id,
                             row.get("WOLaborTotal"),row.get("WOPartsTotal"),row.get("WOSubletTotal"),
@@ -121,10 +132,12 @@ final class AutosImport {
         }
         groups(db);
         partAlts(db);
+        laborTracks(db);
         // The accounting carry-over (GL journal, AR, AP) runs on the
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
         Set<String> dedicated = Set.of("tblPartGroup", "tblPartsAlt",
+                "tblLaborTrackTypes",
                 "tblGLChartofAccounts", "tblGLTransactions",
                 "tblTypeofPayment", "tblARPaymentHeader",
                 "tblARPaymentDetail", "tblAPHeader", "tblAPDetail",
@@ -185,6 +198,31 @@ final class AutosImport {
                 f.put("active",yes(r,"Active"));
             }
             case "vendors" -> f.put("name",Objects.toString(r.get("CompanyName"),key));
+            case "labor_codes" -> {
+                // The generic loop never inserts the key column:
+                // labor_codes.code carries the legacy LaborTypeID
+                // verbatim (the reference importer's txt() rule; both
+                // corpora carry no whitespace variant).
+                f.put("code",key);
+                // Title is NOT NULL in ERRS; a blank Title keeps the
+                // row in source (snap20: '67', '72', 'PMI-A' — kb/13).
+                if (Objects.toString(r.get("Title"),"").trim().isEmpty())
+                    return false;
+                // Hours -> default_hours DECIMAL(10,3) HALF_UP, the
+                // LaborService.hoursOrNull shape; null stays null.
+                if (r.get("Hours") instanceof Number n)
+                    f.put("default_hours",fitWidth(
+                            new BigDecimal(n.toString()),10,3,"default hours"));
+                f.put("taxable",yes(r,"Taxable"));
+                // Legacy carries no Active flag; imported codes are
+                // active (the reference importer hard-codes TRUE).
+                f.put("active",true);
+                // LaborTrackID is free text — legacy tolerated empty
+                // and unresolved track refs (migration 010), so a
+                // dangling id stays as entered; blank stays unset.
+                String track = Objects.toString(r.get("LaborTrackID"),"").trim();
+                if (!track.isEmpty()) f.put("track_id",track);
+            }
             case "parts" -> {
                 // Trim the legacy PartID for the search/resolve field:
                 // three shop rows carry a leading tab (one also a
@@ -259,6 +297,11 @@ final class AutosImport {
                 f.put("line_number",lines.merge(wo,1,Integer::sum));
                 if (table.equals("work_order_labor")) {
                     f.put("description",Objects.toString(r.get("Description"),""));
+                    // kb/13: the line's LaborTypeID resolves through
+                    // the labor_codes mapping (tblLaborTypes lands
+                    // before tblWOLabor); unmapped/blank-title codes
+                    // stay NULL (snap20: 194 lines).
+                    f.put("labor_code_id",ref("labor_codes",r.get("LaborTypeID")));
                     f.put("employee_id",ref("employees",r.get("EmployeeID")));
                     f.put("hourly_rate",Objects.toString(r.get("LaborRate"),"0"));
                     f.put("taxable",yes(r,"LaborTaxable"));
@@ -460,6 +503,62 @@ final class AutosImport {
         }
         System.out.printf("tblPartsAlt: %d mapped, %d retained only in source%n",
                 mapped, count - mapped);
+    }
+
+    /** tblLaborTrackTypes -> labor_track_types: the legacy track
+     *  master (migration 010; snap20: 56 rows). Composite PK
+     *  (shop_id, track_id) — insertReturnKey cannot take it, so rows
+     *  land through exec() with a seen-set guard (F10): a repeated
+     *  LaborTrackID would violate the PK mid-transaction. The key is
+     *  case-folded because track_id is utf8mb4_unicode_ci (neither
+     *  corpus carries a repeat today; the fixture pins the guard).
+     *  account/labor_rate coalesce nulls to the NOT NULL defaults
+     *  (''/0) — the app's own add form leaves them at those defaults.
+     *  No external_record_links entry (the Python reference importer
+     *  links only labor codes; part_groups/part_aliases precedent). */
+    private void laborTracks(Database db) throws SQLException, IOException {
+        Table t = db.getTable("tblLaborTrackTypes");
+        if (t == null) return;
+        int count = 0;
+        int mapped = 0;
+        Set<String> seen = new HashSet<>();
+        for (Row row : t) {
+            count++;
+            String tid = Objects.toString(row.get("LaborTrackID"),"").trim();
+            if (tid.isEmpty() || !seen.add(tid.toLowerCase(Locale.ROOT)))
+                continue;
+            exec(c, "INSERT INTO labor_track_types (track_id, shop_id,"
+                    + " description, account, labor_rate) VALUES (?,?,?,?,?)",
+                    tid, shopId,
+                    Objects.toString(row.get("LaborDesc"),"").trim(),
+                    Objects.toString(row.get("Account"),"").trim(),
+                    zero(row.get("LaborRate")));
+            mapped++;
+        }
+        System.out.printf("tblLaborTrackTypes: %d mapped, %d retained only in source%n",
+                mapped, count - mapped);
+    }
+
+    /** tblLaborTypes LaborRateA–D -> labor_prices tiers A–D against
+     *  the shop's seeded price levels (kb/13: 224 rows for snap20 —
+     *  the WO labor dropdown's LATHE/MILL $135.00 is tier D). Zero
+     *  tiers are unset (stay out) and negatives violate ck_labor_rate
+     *  (stay in source) — the reference importer's rules. F10: one
+     *  row per (labor_code_id, price_level_id) is structural — a
+     *  repeated LaborTypeID is already rejected by uq_labor_code
+     *  before this runs, and the four tiers are distinct levels. */
+    private void laborPrices(long laborCodeId, Row r) throws SQLException {
+        String[][] tiers = {{"LaborRateA","A"},{"LaborRateB","B"},
+                {"LaborRateC","C"},{"LaborRateD","D"}};
+        for (String[] tier : tiers) {
+            if (!(r.get(tier[0]) instanceof Number n)) continue;
+            BigDecimal rate = new BigDecimal(n.toString());
+            if (rate.signum() <= 0) continue;
+            exec(c, "INSERT INTO labor_prices (labor_code_id,"
+                    + " price_level_id, hourly_rate) VALUES (?, ?, ?)",
+                    laborCodeId, priceLevelIds.get(tier[1]),
+                    fitWidth(rate,19,4,"hourly rate"));
+        }
     }
 
     private static BigDecimal zero(Object v) {
