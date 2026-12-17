@@ -94,6 +94,11 @@ class AutosImportPartsClusterTest {
             alts.addRow(2L, "P-100", "ALT-101", "SKU-ALT");
             // Orphan alt (part not in the MDB) stays in source.
             alts.addRow(3L, "GHOST", "ORPHAN-1", null);
+            // Legacy repeats: the same AltNumber twice for one part,
+            // and an AltNumber equalling another row's SKUNumber.
+            // uq_part_alias would reject both; the importer must skip.
+            alts.addRow(4L, "P-100", "ALT-100", null);
+            alts.addRow(5L, "P-100", "SKU-ALT", null);
             table(db, "tblPartGroup",
                     "GroupID", "Upadate:BOOLEAN", "Description",
                     "UseMarkup:BOOLEAN", "Min1:MONEY", "Max1:MONEY",

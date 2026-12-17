@@ -432,6 +432,12 @@ final class AutosImport {
         if (t == null) return;
         int count = 0;
         int mapped = 0;
+        // Legacy tblPartsAlt can repeat the same value for one part
+        // (two rows with the same AltNumber, or one row's AltNumber
+        // equalling another row's SKUNumber); uq_part_alias
+        // (part_id, alternate_number) would reject the second insert
+        // mid-transaction. Track emitted keys and skip repeats.
+        Set<String> seen = new HashSet<>();
         for (Row row : t) {
             count++;
             Long part = ref("parts", row.get("PartID"));
@@ -439,12 +445,13 @@ final class AutosImport {
             String sku = Objects.toString(row.get("SKUNumber"), "").trim();
             if (part == null) continue;
             boolean any = false;
-            if (!alt.isEmpty()) {
+            if (!alt.isEmpty() && seen.add(part + "\u0000" + alt)) {
                 exec(c, "INSERT INTO part_aliases (part_id, alternate_number,"
                         + " alias_kind) VALUES (?, ?, 'alternate')", part, alt);
                 any = true;
             }
-            if (!sku.isEmpty() && !sku.equals(alt)) {
+            if (!sku.isEmpty() && !sku.equals(alt)
+                    && seen.add(part + "\u0000" + sku)) {
                 exec(c, "INSERT INTO part_aliases (part_id, alternate_number,"
                         + " alias_kind) VALUES (?, ?, 'sku')", part, sku);
                 any = true;
