@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Current Inventory Worth')}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Current Inventory Worth')}"></div>
+
+      <!-- legacy frmInventoryWorth: part-number begin/end filters; the
+           Between-Dates control has no dated worth entity in the
+           derived model (current snapshot) — see PARITY report -->
+      <form method="get" th:action="@{/inventory/worth}" id="wo-search"
+            data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('wo-search',${pagination},${sort},@{/inventory/worth})}"></div>
+        <div class="errs-list-controls">
+          <label>General search <input class="a2k-input" name="q"
+                                       th:value="${form['q']}"
+                                       placeholder="part number or description"/></label>
+          <label>Part numbers from <input class="a2k-input" name="letterBegin"
+                                          th:value="${form['letterBegin']}"
+                                          size="8" maxlength="40"/></label>
+          <label>to <input class="a2k-input" name="letterEnd"
+                           th:value="${form['letterEnd']}"
+                           size="8" maxlength="40"/></label>
+        </div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Inventory worth results">
+        <table class="a2k-grid errs-list-grid" id="worth-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'wo-search',${form},false)}"></thead>
+          <tbody id="errs-list-body">
+            <tr th:each="r : ${rows}" th:data-part="${r.partId}">
+              <td><a class="a2k-link" th:href="@{'/parts/' + ${r.partId}}"
+                     th:text="${r.partNumber}">P#</a></td>
+              <td th:text="${r.description}">desc</td>
+              <td class="num"
+                  th:text="${r.onHand.stripTrailingZeros().toPlainString()}">0</td>
+              <td class="num"
+                  th:text="${r.unitCost == null ? '' :
+                       '$' + #numbers.formatDecimal(r.unitCost, 1,
+                       'COMMA', 2, 'POINT')}">$0.00</td>
+              <td class="num"
+                  th:text="${r.retailPrice == null ? '' :
+                       '$' + #numbers.formatDecimal(r.retailPrice, 1,
+                       'COMMA', 2, 'POINT')}">$0.00</td>
+              <td class="num"
+                  th:text="${'$' + #numbers.formatDecimal(r.wholesaleValue, 1,
+                  'COMMA', 2, 'POINT')}">$0.00</td>
+              <td class="num"
+                  th:text="${'$' + #numbers.formatDecimal(r.retailValue, 1,
+                  'COMMA', 2, 'POINT')}">$0.00</td>
+              <td class="num"
+                  th:text="${'$' + #numbers.formatDecimal(r.netValue, 1,
+                  'COMMA', 2, 'POINT')}">$0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="8" class="a2k-center">No stock on hand.</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="5" class="num"><strong>Wholesale Value</strong></td>
+              <td class="num"><strong>$</strong><span
+                  th:text="${#numbers.formatDecimal(wholesaleTotal, 1,
+                  'COMMA', 2, 'POINT')}">0.00</span></td>
+              <td colspan="2"></td>
+            </tr>
+            <tr>
+              <td colspan="5" class="num"><strong>Retail Value</strong></td>
+              <td colspan="2"></td>
+              <td class="num"><strong>$</strong><span
+                  th:text="${#numbers.formatDecimal(retailTotal, 1,
+                  'COMMA', 2, 'POINT')}">0.00</span></td>
+            </tr>
+            <tr>
+              <td colspan="5" class="num"><strong>Net Value</strong></td>
+              <td colspan="2"></td>
+              <td class="num"><strong>$</strong><span
+                  th:text="${#numbers.formatDecimal(netTotal, 1,
+                  'COMMA', 2, 'POINT')}">0.00</span></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('wo-search',${pagination})}"></nav>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+<script>
+(function () {
+  var cell = document.querySelector('.a2k-statusbar .cell');
+  if (cell) cell.textContent = 'Current Inventory Worth';
+})();
+</script>
+</body>
+</html>

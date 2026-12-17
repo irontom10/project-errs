@@ -27,7 +27,8 @@ import net.errs.engine.gl.JournalPoster.Request;
  *       did drift — head 6 accumulated 8,392 details over years);</li>
  *   <li>allocations reference invoices by FK with per-invoice cumulative
  *       ceiling (legacy slot array had no ceiling; over-application was
- *       possible — corrected, allocation over balance => Invariant);</li>
+ *       possible — corrected, allocation over balance => Validation,
+ *       matching the AP ceiling reclassification 9c91dcb);</li>
  *   <li>payment receipt posts a REAL double entry (Dr Checking / Cr AR);
  *       legacy appended net-zero "Payments Cr" marker rows to the charge
  *       batch (kb/08 §5.3) — not reproduced;</li>
@@ -86,6 +87,15 @@ public final class ArService {
             // "PAYMENT-<null>" journal source. Require it at entry.
             throw new ErrsException.Validation(
                     "payment reference required (idempotency key)");
+        }
+        // Effective width is the derived journal key, not the column:
+        // the payment journal writes source_reference = "PAYMENT-" +
+        // ref into VARCHAR(120) — 8 + 112 = 120 exactly (QA-3
+        // contract: exactly-at-width accepted, over-width Validation
+        // before the DB can raise an Invariant; mirrors AP's 105 cap).
+        if (reference.length() > 112) {
+            throw new ErrsException.Validation(
+                    "payment reference too long (max 112 characters)");
         }
         if (allocations == null || allocations.isEmpty()) {
             throw new ErrsException.Validation(
@@ -202,7 +212,9 @@ public final class ArService {
                 a.invoiceId()).stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal ceiling = total.subtract(Money.nz(already));
         if (Money.round2(a.amount()).compareTo(ceiling) > 0) {
-            throw new ErrsException.Invariant(
+            // Caller error, same class as the AP ceiling (9c91dcb):
+            // Validation (400), not Invariant (500).
+            throw new ErrsException.Validation(
                     "allocation " + a.amount() + " exceeds remaining balance "
                     + ceiling + " of invoice " + a.invoiceId());
         }

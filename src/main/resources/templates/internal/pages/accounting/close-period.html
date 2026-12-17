@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Period Close')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('General Ledger Close')}"></div>
+
+      <!-- legacy frmGLyGeneralLedgerCloseDialog (corpus 17040+): From/To
+           dates + a required Retained Earnings/Equity account ("RE Acct
+           Sub ID", Account Type = equity), then Continue posts the
+           close. ERRS posts one balanced gl_close journal entry that
+           zeroes revenue/expense activity in the period into equity. -->
+      <form method="post" th:action="@{/accounting/close}"
+            style="padding:8px;" id="close-form">
+        <div class="a2k-fieldrow">
+          <label class="a2k-label" for="close-from">From Date</label>
+          <input class="a2k-input" id="close-from" type="date" name="from"
+                 required/>
+          <label class="a2k-label" for="close-to">To Date</label>
+          <input class="a2k-input" id="close-to" type="date" name="to"
+                 required/>
+        </div>
+        <div class="a2k-fieldrow">
+          <label class="a2k-label" for="close-equity">Equity Account</label>
+          <select class="a2k-input" id="close-equity" name="equityAccount"
+                  required>
+            <option value="">-- Retained Earnings account --</option>
+            <option th:each="e : ${equityAccounts}" th:value="${e.id}"
+                    th:text="${e.code + ' - ' + e.name}">3999 - Retained
+              Earnings</option>
+          </select>
+        </div>
+
+        <div class="a2k-maroon-band">Are You Sure You Want to Close all
+          Accounts? This will roll all transactions into the beginning
+          balances and you will not be able to run a detailed income
+          statement for this period.</div>
+        <p class="a2k-hint-onblack">The close posts one balanced journal
+          entry (source <code>gl_close</code>) that zeroes every revenue
+          and expense account with activity in the period into the
+          selected equity account. Entries are immutable, so the closed
+          period's transactions remain queryable.</p>
+
+        <div style="margin-top:8px; display:flex; gap:6px;
+                    align-items:center;">
+          <button class="a2k-btn" type="submit">Continue</button>
+          <a class="a2k-btn" href="/accounting/gl">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

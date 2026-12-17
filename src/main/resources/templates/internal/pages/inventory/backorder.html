@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Parts Currently On Order')}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Parts Currently On Order')}"></div>
+
+      <!-- legacy frmInventoryPartsBackorder: vendor filter + letter
+           range + between-dates (the date filter has no dated
+           backorder entity in the derived model — see PARITY report) -->
+      <form method="get" th:action="@{/inventory/backorder}" id="bo-search"
+            data-live-list="true">
+        <div th:replace="~{internal/fragments/a2k/list-grid :: controls('bo-search',${pagination},${sort},@{/inventory/backorder})}"></div>
+        <div class="errs-list-controls">
+          <label>General search <input class="a2k-input" name="q"
+                                       th:value="${form['q']}"
+                                       placeholder="part number or description"/></label>
+          <label>Vendor
+            <select class="a2k-input" name="vendor">
+              <option value="">All vendors</option>
+              <option th:each="v : ${vendors}" th:value="${v.vendorId()}"
+                      th:selected="${form['vendor'] != null
+                          and form['vendor'] == v.vendorId().toString()}"
+                      th:text="${v.name}">Vendor</option>
+            </select>
+          </label>
+          <label>Part letters from <input class="a2k-input" name="letterBegin"
+                                          th:value="${form['letterBegin']}"
+                                          size="4" maxlength="20"/></label>
+          <label>to <input class="a2k-input" name="letterEnd"
+                           th:value="${form['letterEnd']}"
+                           size="4" maxlength="20"/></label>
+        </div>
+      </form>
+      <div class="a2k-gridwrap errs-list-scroll" tabindex="0" role="region"
+           aria-label="Backorder results">
+        <table class="a2k-grid errs-list-grid" id="bo-grid">
+          <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'bo-search',${form},false)}"></thead>
+          <tbody id="errs-list-body">
+            <tr th:each="r : ${rows}" th:data-part="${r.partId}">
+              <td><a class="a2k-link" th:href="@{'/parts/' + ${r.partId}}"
+                     th:text="${r.partNumber}">P#</a></td>
+              <td th:text="${r.description}">desc</td>
+              <td class="num"
+                  th:text="${r.onOrder.signum() == 0 ? '0'
+                       : r.onOrder.stripTrailingZeros().toPlainString()}">0</td>
+              <td class="num"
+                  th:text="${r.unitCost == null ? '' :
+                       '$' + #numbers.formatDecimal(r.unitCost, 1,
+                       'COMMA', 2, 'POINT')}">$0.00</td>
+              <td class="num"
+                  th:text="${r.onHand.signum() == 0 ? '0'
+                       : r.onHand.stripTrailingZeros().toPlainString()}">0</td>
+              <td th:text="${r.vendorName == null ? '' : r.vendorName}">vendor</td>
+              <td class="num"
+                  th:text="${r.totalCost == null ? '' :
+                       '$' + #numbers.formatDecimal(r.totalCost, 1,
+                       'COMMA', 2, 'POINT')}">$0.00</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+              <td colspan="7" class="a2k-center">No parts on backorder.</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="6" class="num"><strong>Grand Total
+                (Average Cost)</strong></td>
+              <td class="num"><strong>$</strong><span
+                  th:text="${#numbers.formatDecimal(totalCost, 1,
+                  'COMMA', 2, 'POINT')}">0.00</span></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <nav th:replace="~{internal/fragments/a2k/list-grid :: pager('bo-search',${pagination})}"></nav>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+<script>
+(function () {
+  // legacy report footer label: Grand Total = Sum([Total])
+  var cell = document.querySelector('.a2k-statusbar .cell');
+  if (cell) cell.textContent = 'Parts Currently On Order';
+})();
+</script>
+</body>
+</html>

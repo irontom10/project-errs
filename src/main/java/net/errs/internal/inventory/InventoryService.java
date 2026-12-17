@@ -655,4 +655,313 @@ public class InventoryService {
         return engines.engine().config().negativePolicy();
     }
 
+    // ---- Backorder / Worth (legacy frmInventoryPartsBackorder,
+    // frmInventoryWorth; corpus "Parts Currently On Order" /
+    // "Current Inventory Worth") ------------------------------------
+
+    /**
+     * One row of the legacy "Parts Currently On Order" backorder
+     * report: a part-level (legacy tblParts is per-part; no location
+     * column) view of stock parts at the reorder point. On Hand sums
+     * the movement ledger over the served shop's locations; Unit Cost
+     * is the average/latest-cost derivation used by valuation
+     * (latest shop movement cost, falling back to vendor_parts);
+     * Total Cost = ReorderQuan x Unit Cost (legacy GroupFooter sums
+     * [Total]). Shop scoping is via stock_locations (parts are global;
+     * kb/08 §3) — a part counts for a shop when it has a location
+     * there.
+     */
+    public record BackorderRow(long partId, String partNumber,
+                               String description, BigDecimal onOrder,
+                               BigDecimal unitCost, BigDecimal onHand,
+                               String vendorName, BigDecimal totalCost) {}
+
+    public record BackorderSummary(ListGrid.Page<BackorderRow> page,
+                                   BigDecimal totalCost) {}
+
+    public record BackorderVendor(long vendorId, String name) {}
+
+    /** Shared shop-scoped derivations for the part-level lists. */
+    private static final String SHOP_ON_HAND =
+            "(SELECT COALESCE(SUM(m.quantity_change), 0)"
+            + " FROM inventory_movements m"
+            + " JOIN stock_locations sl2"
+            + " ON sl2.stock_location_id = m.stock_location_id"
+            + " WHERE m.part_id = p.part_id AND sl2.shop_id = ?)";
+
+    private static final String SHOP_LATEST_COST =
+            "COALESCE((SELECT m2.unit_cost FROM inventory_movements m2"
+            + " JOIN stock_locations sl2"
+            + " ON sl2.stock_location_id = m2.stock_location_id"
+            + " WHERE m2.part_id = p.part_id AND sl2.shop_id = ?"
+            + " AND m2.unit_cost IS NOT NULL"
+            + " ORDER BY m2.occurred_at DESC, m2.movement_id DESC"
+            + " LIMIT 1),"
+            + " (SELECT vp.last_unit_cost FROM vendor_parts vp"
+            + " WHERE vp.part_id = p.part_id"
+            + " AND vp.last_unit_cost IS NOT NULL"
+            + " ORDER BY vp.updated_at DESC LIMIT 1))";
+
+    private static final String SHOP_VENDOR_NAME =
+            "(SELECT v.name FROM vendor_parts vp"
+            + " JOIN vendors v ON v.vendor_id = vp.vendor_id"
+            + " WHERE vp.part_id = p.part_id"
+            + " ORDER BY vp.updated_at DESC LIMIT 1)";
+
+    private static final String SHOP_VENDOR_ID =
+            "(SELECT vp.vendor_id FROM vendor_parts vp"
+            + " WHERE vp.part_id = p.part_id"
+            + " ORDER BY vp.updated_at DESC LIMIT 1)";
+
+    private static final String SHOP_RETAIL_A =
+            "(SELECT pp.unit_price FROM part_prices pp"
+            + " JOIN price_levels pl ON pl.price_level_id = pp.price_level_id"
+            + " WHERE pp.part_id = p.part_id AND pl.shop_id = ?"
+            + " AND pl.code = 'A')";
+
+    /** Vendor choices for the backorder vendor filter (legacy cboVendor
+     *  was bound from tblVendors; ERRS sources vendors through
+     *  vendor_parts, the tblPartsAltVendors mapping). */
+    public List<BackorderVendor> backorderVendors() {
+        return db.inTx(conn -> EngineDb.queryList(conn,
+                "SELECT DISTINCT vp.vendor_id, v.name"
+                + " FROM vendor_parts vp JOIN vendors v"
+                + " ON v.vendor_id = vp.vendor_id"
+                + " ORDER BY v.name",
+                rs -> new BackorderVendor(rs.getLong(1), rs.getString(2))));
+    }
+
+    public static List<ListGrid.Column> backorderColumns() {
+        return List.of(
+                new ListGrid.Column("partNumber", "Part Number", "text",
+                        "b.part_number"),
+                new ListGrid.Column("description", "Part Description",
+                        "text", "b.description"),
+                new ListGrid.Column("onOrder", "On Order", "number",
+                        "b.reorder_quantity"),
+                new ListGrid.Column("unitCost", "Unit Cost", "number",
+                        "b.unit_cost"),
+                new ListGrid.Column("onHand", "On Hand", "number",
+                        "b.on_hand"),
+                new ListGrid.Column("vendorName", "Vendor", "text",
+                        "b.vendor_name"),
+                new ListGrid.Column("totalCost", "Total Cost", "number",
+                        "b.reorder_quantity * b.unit_cost"));
+    }
+
+    /** Paged backorder list + grand total (legacy GroupFooter
+     *  Sum([Total])). Letter range filters are the legacy txtPartsLetter
+     *  Between bounds (inclusive string comparison); the legacy
+     *  Between-Dates filter has no dated backorder entity in the
+     *  derived model and is recorded as unresolved (PARITY report). */
+    public BackorderSummary backorderPage(int page, int size,
+                                          Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = backorderColumns();
+        var sort = ListGrid.sort(form, columns, "partNumber");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort,
+                "b.part_id");
+        String query = form.get("q") == null ? "" : form.get("q").trim();
+        String vendorParam = form.get("vendor");
+        final long vendorArg;
+        if (vendorParam != null && !vendorParam.isBlank()) {
+            try {
+                vendorArg = Long.parseLong(vendorParam.trim());
+            } catch (NumberFormatException e) {
+                throw new ErrsException.Validation(
+                        "vendor: invalid selection");
+            }
+        } else {
+            vendorArg = 0;
+        }
+        String letterBegin = form.get("letterBegin") == null
+                ? "" : form.get("letterBegin").trim();
+        String letterEnd = form.get("letterEnd") == null
+                ? "" : form.get("letterEnd").trim();
+        String base = "SELECT p.part_id, p.part_number, p.description,"
+                + " p.reorder_quantity," + SHOP_LATEST_COST
+                + " AS unit_cost," + SHOP_ON_HAND + " AS on_hand,"
+                + " " + SHOP_VENDOR_ID + " AS vendor_id,"
+                + " " + SHOP_VENDOR_NAME + " AS vendor_name"
+                + " FROM parts p WHERE p.stock_item = TRUE"
+                + " AND p.reorder_quantity >= 1"
+                + " AND EXISTS (SELECT 1 FROM stock_locations sl"
+                + " WHERE sl.shop_id = ?)";
+        String predicate = " FROM (" + base + ") b WHERE 1 = 1"
+                + " AND (? = '' OR b.part_number LIKE CONCAT(?, '%')"
+                + " OR b.description LIKE CONCAT('%', ?, '%'))"
+                + " AND (? = 0 OR b.vendor_id = ?)"
+                + " AND (? = '' OR b.part_number >= ?)"
+                + " AND (? = '' OR b.part_number <= ?)"
+                + filters.sql();
+        return db.inTx(conn -> {
+            List<Object> args = new ArrayList<>();
+            // base: cost(?), on_hand(?), vendor_id(-), vendor_name(-),
+            // exists(?) — subquery order of appearance.
+            args.add(shopId);
+            args.add(shopId);
+            args.add(shopId);
+            // outer: q x3, vendor x2, letter x4, grid filters.
+            java.util.Collections.addAll(args, query, query, query,
+                    vendorArg, vendorArg, letterBegin, letterBegin,
+                    letterEnd, letterEnd);
+            args.addAll(filters.args());
+            Long n = EngineDb.querySingle(conn, "SELECT COUNT(*)"
+                    + predicate, rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            BigDecimal grand = EngineDb.querySingle(conn,
+                    "SELECT COALESCE(SUM(ROUND(b.reorder_quantity"
+                    + " * COALESCE(b.unit_cost, 0), 2)), 0)"
+                    + predicate, rs -> rs.getBigDecimal(1),
+                    args.toArray());
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<BackorderRow> rows = EngineDb.queryList(conn,
+                    "SELECT b.part_id, b.part_number, b.description,"
+                    + " b.reorder_quantity, b.unit_cost, b.on_hand,"
+                    + " b.vendor_name,"
+                    + " b.reorder_quantity * b.unit_cost AS total_cost"
+                    + predicate + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?",
+                    rs -> new BackorderRow(rs.getLong(1),
+                            rs.getString(2), rs.getString(3),
+                            rs.getBigDecimal(4), rs.getBigDecimal(5),
+                            rs.getBigDecimal(6), rs.getString(7),
+                            rs.getBigDecimal(8)),
+                    params.toArray());
+            return new BackorderSummary(
+                    new ListGrid.Page<>(rows, total, actual, limit),
+                    Money.round2(Money.nz(grand)));
+        });
+    }
+
+    /**
+     * One row of the legacy "Current Inventory Worth" view: stock
+     * parts with a non-zero derived on hand (legacy qryInventoryWorth
+     * filter Stock=1 AND OnHand&lt;&gt;0). Wholesale value = on hand x
+     * latest cost; retail value = on hand x price level A; net = the
+     * difference. The legacy WholeSale/Retail price sources could not
+     * be fully decoded from the corpus (qryInventoryWorthSub SQL is
+     * not in the string dump; tblParts carries no wholesale column) —
+     * the mapping is recorded in PARITY-ACCOUNTING.md as an open
+     * evidence question, not a verified legacy behavior.
+     */
+    public record WorthRow(long partId, String partNumber,
+                           String description, BigDecimal onHand,
+                           BigDecimal unitCost, BigDecimal retailPrice,
+                           BigDecimal wholesaleValue,
+                           BigDecimal retailValue, BigDecimal netValue) {}
+
+    public record WorthSummary(ListGrid.Page<WorthRow> page,
+                               BigDecimal wholesaleTotal,
+                               BigDecimal retailTotal,
+                               BigDecimal netTotal) {}
+
+    public static List<ListGrid.Column> worthColumns() {
+        return List.of(
+                new ListGrid.Column("partNumber", "Part Number", "text",
+                        "b.part_number"),
+                new ListGrid.Column("description", "Description", "text",
+                        "b.description"),
+                new ListGrid.Column("onHand", "On Hand", "number",
+                        "b.on_hand"),
+                new ListGrid.Column("unitCost", "Unit Cost", "number",
+                        "b.unit_cost"),
+                new ListGrid.Column("retailPrice", "Retail Price",
+                        "number", "b.retail_price"),
+                new ListGrid.Column("wholesaleValue", "Wholesale Value",
+                        "number",
+                        "b.on_hand * COALESCE(b.unit_cost, 0)"),
+                new ListGrid.Column("retailValue", "Retail Value",
+                        "number",
+                        "b.on_hand * COALESCE(b.retail_price, 0)"),
+                new ListGrid.Column("netValue", "Net Value", "number",
+                        "b.on_hand"
+                        + " * (COALESCE(b.retail_price, 0)"
+                        + " - COALESCE(b.unit_cost, 0))"));
+    }
+
+    /** Paged worth list + the three legacy footer totals (Wholesale
+     *  Value / Retail Value / Net Value). Net total = retail total -
+     *  wholesale total, so the footer arithmetic always agrees. */
+    public WorthSummary worthPage(int page, int size,
+                                  Map<String, String> form) {
+        int limit = ListGrid.size(size);
+        var columns = worthColumns();
+        var sort = ListGrid.sort(form, columns, "partNumber");
+        var filters = ListGrid.filters(form, columns);
+        String order = ListGrid.orderBy(columns, sort, "b.part_id");
+        String query = form.get("q") == null ? "" : form.get("q").trim();
+        String letterBegin = form.get("letterBegin") == null
+                ? "" : form.get("letterBegin").trim();
+        String letterEnd = form.get("letterEnd") == null
+                ? "" : form.get("letterEnd").trim();
+        String base = "SELECT p.part_id, p.part_number, p.description,"
+                + " " + SHOP_ON_HAND + " AS on_hand,"
+                + " " + SHOP_LATEST_COST + " AS unit_cost,"
+                + " " + SHOP_RETAIL_A + " AS retail_price"
+                + " FROM parts p WHERE p.stock_item = TRUE"
+                + " AND EXISTS (SELECT 1 FROM stock_locations sl"
+                + " WHERE sl.shop_id = ?)";
+        String predicate = " FROM (" + base + ") b WHERE b.on_hand <> 0"
+                + " AND (? = '' OR b.part_number LIKE CONCAT(?, '%')"
+                + " OR b.description LIKE CONCAT('%', ?, '%'))"
+                + " AND (? = '' OR b.part_number >= ?)"
+                + " AND (? = '' OR b.part_number <= ?)"
+                + filters.sql();
+        return db.inTx(conn -> {
+            List<Object> args = new ArrayList<>();
+            // base: on_hand(?), cost(?), retail(?), exists(?).
+            args.add(shopId);
+            args.add(shopId);
+            args.add(shopId);
+            args.add(shopId);
+            // outer: q x3, letter x4, grid filters.
+            java.util.Collections.addAll(args, query, query, query,
+                    letterBegin, letterBegin, letterEnd, letterEnd);
+            args.addAll(filters.args());
+            Long n = EngineDb.querySingle(conn, "SELECT COUNT(*)"
+                    + predicate, rs -> rs.getLong(1), args.toArray());
+            long total = n == null ? 0 : n;
+            int actual = ListGrid.page(page, total, limit);
+            Map<String, Object> totals = EngineDb.queryRow(conn,
+                    "SELECT COALESCE(SUM(ROUND(b.on_hand"
+                    + " * COALESCE(b.unit_cost, 0), 2)), 0) AS wholesale,"
+                    + " COALESCE(SUM(ROUND(b.on_hand"
+                    + " * COALESCE(b.retail_price, 0), 2)), 0)"
+                    + " AS retail" + predicate, args.toArray());
+            BigDecimal wholesale = Money.round2(
+                    Money.nz((BigDecimal) totals.get("wholesale")));
+            BigDecimal retail = Money.round2(
+                    Money.nz((BigDecimal) totals.get("retail")));
+            List<Object> params = new ArrayList<>(args);
+            params.add(limit);
+            params.add((long) (actual - 1) * limit);
+            List<WorthRow> rows = EngineDb.queryList(conn,
+                    "SELECT b.part_id, b.part_number, b.description,"
+                    + " b.on_hand, b.unit_cost, b.retail_price,"
+                    + " b.on_hand * COALESCE(b.unit_cost, 0)"
+                    + " AS wholesale_value,"
+                    + " b.on_hand * COALESCE(b.retail_price, 0)"
+                    + " AS retail_value,"
+                    + " b.on_hand * (COALESCE(b.retail_price, 0)"
+                    + " - COALESCE(b.unit_cost, 0)) AS net_value"
+                    + predicate + " ORDER BY " + order
+                    + " LIMIT ? OFFSET ?",
+                    rs -> new WorthRow(rs.getLong(1), rs.getString(2),
+                            rs.getString(3), rs.getBigDecimal(4),
+                            rs.getBigDecimal(5), rs.getBigDecimal(6),
+                            rs.getBigDecimal(7), rs.getBigDecimal(8),
+                            rs.getBigDecimal(9)),
+                    params.toArray());
+            return new WorthSummary(
+                    new ListGrid.Page<>(rows, total, actual, limit),
+                    wholesale, retail,
+                    Money.round2(retail.subtract(wholesale)));
+        });
+    }
+
 }

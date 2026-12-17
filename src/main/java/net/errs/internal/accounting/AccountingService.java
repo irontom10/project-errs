@@ -10,10 +10,12 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.common.web.ListGrid;
+import net.errs.engine.AccountMap;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import net.errs.engine.ar.ArService;
+import net.errs.engine.gl.JournalPoster;
 import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Service;
 
@@ -700,5 +702,508 @@ public class AccountingService {
                     AccountingService::mapChartRow, params.toArray());
             return new ListGrid.Page<>(rows, total, actual, limit);
         });
+    }
+
+    // ---- Chart of accounts maintenance (legacy "Update Chart of
+    // Accounts" + frmGLzChartofAccountsEdit dialog; corpus 16748+) ----
+
+    /** The legacy account types (tblGLChartofAccountTypes). ERRS keeps
+     *  the same five and adds asset as a first-class type (legacy
+     *  parked inventory cost in Checking — kb/08 §5.4 correction). */
+    public static final List<String> ACCOUNT_TYPES = List.of(
+            "asset", "liability", "equity", "revenue", "expense");
+
+    /** Parent choices for the edit dialog: the served shop's accounts,
+     *  ordered by code (legacy cboAcct* bound tblGLChartofAccounts). */
+    public List<Map<String, Object>> parentOptions() {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT a.ledger_account_id, a.account_code, a.name"
+                + " FROM ledger_accounts a WHERE a.shop_id = ?"
+                + " ORDER BY a.account_code",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("code", rs.getString(2));
+                    m.put("name", rs.getString(3));
+                    return m;
+                }, engines.engine().config().shopId()));
+    }
+
+    /** One account for the edit dialog; null when the id is not the
+     *  served shop's (shop isolation). */
+    public Map<String, Object> accountForEdit(long id) {
+        return engines.engine().readTx(conn -> {
+            Map<String, Object> m = EngineDb.queryRow(conn,
+                    "SELECT a.ledger_account_id, a.account_code, a.name,"
+                    + " a.account_type, a.active, a.parent_account_id"
+                    + " FROM ledger_accounts a WHERE a.shop_id = ?"
+                    + " AND a.ledger_account_id = ?",
+                    engines.engine().config().shopId(), id);
+            if (m == null) return null;
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("id", m.get("ledger_account_id"));
+            out.put("code", m.get("account_code"));
+            out.put("name", m.get("name"));
+            out.put("type", m.get("account_type"));
+            out.put("active", m.get("active"));
+            out.put("parentId", m.get("parent_account_id"));
+            return out;
+        });
+    }
+
+    /**
+     * Create or update one chart-of-accounts row. Validation mirrors
+     * the legacy dialog fields: code + name required (column widths
+     * 40/200), type from the legacy set, optional parent within the
+     * served shop with a cycle guard. Duplicate code within the shop
+     * is a {@link ErrsException.Duplicate}; a foreign-shop or missing
+     * parent is a {@link ErrsException.Validation}.
+     *
+     * <p>Legacy dialog fields with NO ERRS column (lane owns no
+     * migrations): Beginning Balance, Group Sequence, Group Type —
+     * recorded in PARITY-ACCOUNTING.md.
+     *
+     * @return ledger_account_id
+     */
+    public long saveAccount(Long id, String code, String name,
+                            String type, Long parentId, boolean active) {
+        String c = code == null ? "" : code.trim();
+        String n = name == null ? "" : name.trim();
+        String t = type == null ? "" : type.trim();
+        if (c.isEmpty()) {
+            throw new ErrsException.Validation("account code required");
+        }
+        if (c.length() > 40) {
+            throw new ErrsException.Validation(
+                    "account code exceeds 40 characters");
+        }
+        if (n.isEmpty()) {
+            throw new ErrsException.Validation("account name required");
+        }
+        if (n.length() > 200) {
+            throw new ErrsException.Validation(
+                    "account name exceeds 200 characters");
+        }
+        if (!ACCOUNT_TYPES.contains(t)) {
+            throw new ErrsException.Validation(
+                    "account type must be one of " + ACCOUNT_TYPES);
+        }
+        long shopId = engines.engine().config().shopId();
+        return engines.engine().readTx(conn -> {
+            Long parent = null;
+            if (parentId != null && parentId != 0) {
+                parent = requireParent(conn, shopId, parentId, id);
+            }
+            Long dup = EngineDb.querySingle(conn,
+                    "SELECT ledger_account_id FROM ledger_accounts"
+                    + " WHERE shop_id = ? AND account_code = ?"
+                    + " AND (ledger_account_id <> ? OR ? IS NULL)",
+                    rs -> rs.getLong(1), shopId, c, id, id);
+            if (dup != null) {
+                throw new ErrsException.Duplicate(
+                        "account code already in use: " + c);
+            }
+            if (id == null) {
+                return EngineDb.insertReturnKey(conn,
+                        "INSERT INTO ledger_accounts (shop_id,"
+                        + " account_code, name, account_type,"
+                        + " parent_account_id, active)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)",
+                        shopId, c, n, t, parent, active);
+            }
+            Map<String, Object> existing = EngineDb.queryRow(conn,
+                    "SELECT ledger_account_id FROM ledger_accounts"
+                    + " WHERE shop_id = ? AND ledger_account_id = ?",
+                    shopId, id);
+            if (existing == null) {
+                throw new ErrsException.NotFound(
+                        "account " + id + " not in the served shop");
+            }
+            EngineDb.exec(conn,
+                    "UPDATE ledger_accounts SET account_code = ?,"
+                    + " name = ?, account_type = ?, parent_account_id = ?,"
+                    + " active = ? WHERE shop_id = ?"
+                    + " AND ledger_account_id = ?",
+                    c, n, t, parent, active, shopId, id);
+            return id;
+        });
+    }
+
+    /** Parent must exist in the served shop, not be the account
+     *  itself, and not sit above it in the existing chain (cycle
+     *  guard; the legacy model was flat so cycles could not occur). */
+    private static Long requireParent(Connection conn, long shopId,
+                                      long parentId, Long selfId)
+            throws SQLException {
+        long self = selfId == null ? 0 : selfId;
+        long seen = parentId;
+        int hops = 0;
+        while (seen != 0) {
+            if (seen == self) {
+                throw new ErrsException.Validation(
+                        "an account cannot be its own parent");
+            }
+            Map<String, Object> row = EngineDb.queryRow(conn,
+                    "SELECT parent_account_id FROM ledger_accounts"
+                    + " WHERE shop_id = ? AND ledger_account_id = ?",
+                    shopId, seen);
+            if (row == null) {
+                throw new ErrsException.Validation(
+                        "parent account " + seen
+                        + " is not in the served shop");
+            }
+            if (++hops > 20) {
+                throw new ErrsException.Invariant(
+                        "account parent chain too deep");
+            }
+            Object next = row.get("parent_account_id");
+            seen = next == null ? 0 : ((Number) next).longValue();
+        }
+        return parentId;
+    }
+
+    // ---- Work Order GL Account Setup (legacy frmMCIAcct /
+    // tblMCIAcct, corpus 16593+ "Work Order GL Account Setup") ----
+
+    /** One setup row: legacy label, ERRS slot, currently-effective
+     *  account code. Legacy slots with no ERRS engine consumer
+     *  (Labor COG, Sublet COG, FET, Core, Haz, AP/AR Credit) are not
+     *  exposed — the engine never reads them; see PARITY-ACCOUNTING.md. */
+    public record SlotRow(String slot, String label, String code) {}
+
+    /** Legacy label map for the ERRS slot set, in engine declaration
+     *  order. Legacy form labels (corpus 16593-16760). */
+    private static final String[][] SLOT_LABELS = {
+        {AccountMap.WO_TOTAL, "Work Order Income"},
+        {AccountMap.PARTS_REVENUE, "Parts Income"},
+        {AccountMap.LABOR_REVENUE, "Labor Income"},
+        {AccountMap.SUBLET_REVENUE, "Sublet Income"},
+        {AccountMap.SHOP_SUPPLIES, "Shop Supplies Costs"},
+        {AccountMap.SALES_TAX, "Sales Tax"},
+        {AccountMap.DISCOUNTS, "Discounts"},
+        {AccountMap.ACCOUNTS_RECEIVABLE, "Accounts Receivable"},
+        {AccountMap.ACCOUNTS_PAYABLE, "Accounts Payable"},
+        {AccountMap.PARTS_COG, "Parts Cost of Sales"},
+        {AccountMap.CHECKING, "Checking"},
+        {AccountMap.INVENTORY_ASSET, "Inventory Asset"},
+        {"apExpense", "AP Expense"},
+    };
+
+    /** Effective slots + legacy labels for the setup form. */
+    public List<SlotRow> setupRows() {
+        Map<String, String> effective = engines.engine().config().slots();
+        List<SlotRow> rows = new ArrayList<>();
+        for (String[] def : SLOT_LABELS) {
+            rows.add(new SlotRow(def[0], def[1],
+                    effective.getOrDefault(def[0], "")));
+        }
+        return rows;
+    }
+
+    /**
+     * Persist per-shop account-slot overrides (legacy tblMCIAcct was
+     * one company-wide row; ERRS stores them in shop_preferences so
+     * every shop can set its own codes). Every submitted code must
+     * exist and be active in the served shop's chart — the engine
+     * fails closed on unknown/inactive codes (compat-matrix 1.6), so
+     * saving one would brick every mutation. Afterwards the cached
+     * engine is invalidated so the next use rebuilds with the new map.
+     *
+     * @param codes slot name -> account code
+     */
+    public void saveSetup(Map<String, String> codes) {
+        long shopId = engines.engine().config().shopId();
+        Map<String, String> defaults = EngineHolder.slotDefaults();
+        // Validate the full slot set first: a partial save must not
+        // leave the shop with a half-updated account map.
+        Map<String, String> validated = new LinkedHashMap<>();
+        for (String slot : defaults.keySet()) {
+            String raw = codes == null ? null : codes.get(slot);
+            if (raw == null || raw.isBlank()) {
+                throw new ErrsException.Validation(
+                        "account code required for " + slot);
+            }
+            final String code = raw.trim();
+            Map<String, Object> acct = engines.engine().readTx(conn ->
+                    EngineDb.queryRow(conn,
+                            "SELECT ledger_account_id, active"
+                            + " FROM ledger_accounts"
+                            + " WHERE shop_id = ? AND account_code = ?",
+                            shopId, code));
+            if (acct == null) {
+                throw new ErrsException.Validation(
+                        "no account " + code + " in the served shop"
+                        + " (slot " + slot + ")");
+            }
+            Object active = acct.get("active");
+            boolean isActive = active instanceof Boolean b ? b
+                    : active instanceof Number n ? n.intValue() != 0
+                    : false;
+            if (!isActive) {
+                throw new ErrsException.Validation(
+                        "account " + code + " is not active"
+                        + " (slot " + slot + ")");
+            }
+            validated.put(slot, code);
+        }
+        engines.engine().readTx(conn -> {
+            for (var e : validated.entrySet()) {
+                EngineDb.exec(conn,
+                        "INSERT INTO shop_preferences (shop_id, pref_key,"
+                        + " pref_value) VALUES (?, ?, ?)"
+                        + " ON DUPLICATE KEY UPDATE"
+                        + " pref_value = VALUES(pref_value)",
+                        shopId, EngineHolder.slotPrefKey(e.getKey()),
+                        e.getValue());
+            }
+            return null;
+        });
+        engines.invalidate();
+    }
+
+    // ---- GL Adjustments (legacy frmGLzGLAdjustments / zGLAdjustments,
+    // corpus 17030+): a balanced manual journal entry — reason plus G/L
+    // account lines, each a single debit OR credit, total debits equal
+    // total credits. Posted through the engine JournalPoster (no raw GL
+    // writes), so the entry is immutable, numbered, idempotency-keyed
+    // and reversible like every other journal entry. ----
+
+    /** One adjustment line: an account and an amount on one side only
+     *  (the legacy Debit Amount / Credit Amount columns, exactly one
+     *  filled per row — ck_journal_line_sides). */
+    public record AdjustmentLine(long ledgerAccountId, BigDecimal amount,
+                                 boolean debit, String description) {}
+
+    /**
+     * Post a balanced manual GL adjustment. Validation mirrors the
+     * legacy form: a reason is required, at least two lines, each line
+     * a positive amount on one side against an account that exists and
+     * is active in the served shop; the engine enforces the balance
+     * (total debits == total credits) and rejects zero/negative or
+     * both-sides lines.
+     *
+     * <p>source_kind is {@code gl_adjustment}; each posting gets a
+     * fresh unique source_reference so distinct adjustments are
+     * distinct entries.
+     *
+     * @return journal_entry_id
+     */
+    public long postAdjustment(LocalDate date, String reason,
+                               List<AdjustmentLine> lines) {
+        if (date == null) {
+            throw new ErrsException.Validation("entry date required");
+        }
+        String desc = reason == null ? "" : reason.trim();
+        if (desc.isEmpty()) {
+            throw new ErrsException.Validation(
+                    "reason required (legacy Reason field)");
+        }
+        if (lines == null || lines.size() < 2) {
+            throw new ErrsException.Validation(
+                    "an adjustment requires at least two lines");
+        }
+        long shopId = engines.engine().config().shopId();
+        var poster = engines.engine().journal();
+        List<JournalPoster.Line> posterLines = new ArrayList<>();
+        for (AdjustmentLine l : lines) {
+            if (l == null) {
+                throw new ErrsException.Validation(
+                        "adjustment line required");
+            }
+            if (l.amount() == null || l.amount().signum() <= 0) {
+                throw new ErrsException.Validation(
+                        "line amount must be greater than zero");
+            }
+            Map<String, Object> acct = engines.engine().readTx(conn ->
+                    EngineDb.queryRow(conn,
+                            "SELECT ledger_account_id, active"
+                            + " FROM ledger_accounts"
+                            + " WHERE shop_id = ? AND ledger_account_id = ?",
+                            shopId, l.ledgerAccountId()));
+            if (acct == null) {
+                throw new ErrsException.Validation("account "
+                        + l.ledgerAccountId()
+                        + " is not in the served shop");
+            }
+            Object active = acct.get("active");
+            boolean isActive = active instanceof Boolean b ? b
+                    : active instanceof Number n ? n.intValue() != 0
+                    : false;
+            if (!isActive) {
+                throw new ErrsException.Validation("account "
+                        + l.ledgerAccountId() + " is not active");
+            }
+            String lineDesc = l.description() == null
+                    || l.description().isBlank() ? desc : l.description();
+            posterLines.add(l.debit()
+                    ? JournalPoster.Line.dr(l.ledgerAccountId(),
+                            l.amount(), lineDesc)
+                    : JournalPoster.Line.cr(l.ledgerAccountId(),
+                            l.amount(), lineDesc));
+        }
+        // Legacy footer invariant: Total Debits == Total Credits. The
+        // engine re-checks (Invariant), but a client-side imbalance is
+        // a 400 here, not a 500.
+        BigDecimal dr = BigDecimal.ZERO;
+        BigDecimal cr = BigDecimal.ZERO;
+        for (AdjustmentLine l : lines) {
+            if (l.debit()) {
+                dr = dr.add(l.amount());
+            } else {
+                cr = cr.add(l.amount());
+            }
+        }
+        if (dr.compareTo(cr) != 0) {
+            throw new ErrsException.Validation(
+                    "unbalanced entry: total debits " + dr
+                    + " != total credits " + cr);
+        }
+        String reference = "ADJ-" + System.nanoTime();
+        JournalPoster.Request request = new JournalPoster.Request(
+                date, "gl_adjustment", reference, desc, posterLines);
+        return engines.engine().readTx(conn ->
+                poster.post(conn, request));
+    }
+
+    // ---- Period Close (legacy frmGLyGeneralLedgerCloseDialog,
+    // kb/07-vm-lab): a From/To period plus a required equity (Retained
+    // Earnings) account. Legacy "rolls all transactions into the
+    // beginning balances" by zeroing Revenue (Account Type 3) and
+    // Expense (Account Type 4) accounts into the equity account. ERRS
+    // balances are derived from immutable journal lines, so the closing
+    // entry IS the roll-forward: one balanced gl_close entry that
+    // zeroes every revenue/expense account with posted activity in the
+    // period into the equity account. The legacy destructive utilities
+    // (Clear GL Transaction Records, Zero Beginning Balances, Erase
+    // Chart) have no ERRS equivalent and are deliberately NOT
+    // implemented (PARITY-ACCOUNTING.md). ----
+
+    /** Active equity accounts for the close dialog's combo (legacy
+     *  "RE Acct Sub ID": the query filters Account Type = equity). */
+    public List<Map<String, Object>> equityOptions() {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT a.ledger_account_id, a.account_code, a.name"
+                + " FROM ledger_accounts a WHERE a.shop_id = ?"
+                + " AND a.account_type = 'equity' AND a.active"
+                + " ORDER BY a.account_code",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("code", rs.getString(2));
+                    m.put("name", rs.getString(3));
+                    return m;
+                }, engines.engine().config().shopId()));
+    }
+
+    /**
+     * Close a period: post one balanced gl_close entry that zeroes all
+     * posted revenue/expense activity in [from, to] into the equity
+     * account. Validation mirrors the legacy dialog: the equity account
+     * is required, must exist, be active and be an equity account
+     * ("You did not select a Retained Earnings Account"); a period with
+     * no revenue/expense activity is a validation error, not an empty
+     * entry.
+     *
+     * <p>Idempotent per period: source_reference "CLOSE-&lt;from&gt;-
+     * &lt;to&gt;" — closing the same period twice raises
+     * {@link ErrsException.Duplicate} (409).
+     *
+     * @return journal_entry_id of the closing entry
+     */
+    public long closePeriod(LocalDate from, LocalDate to,
+                            long equityAccountId) {
+        if (from == null || to == null) {
+            throw new ErrsException.Validation(
+                    "from and to dates required");
+        }
+        Boundary.dateRange(from, to);
+        long shopId = engines.engine().config().shopId();
+        Map<String, Object> eq = engines.engine().readTx(conn ->
+                EngineDb.queryRow(conn,
+                        "SELECT account_type, active FROM ledger_accounts"
+                        + " WHERE shop_id = ? AND ledger_account_id = ?",
+                        shopId, equityAccountId));
+        if (eq == null) {
+            throw new ErrsException.Validation("equity account "
+                    + equityAccountId + " is not in the served shop");
+        }
+        Object active = eq.get("active");
+        boolean isActive = active instanceof Boolean b ? b
+                : active instanceof Number n ? n.intValue() != 0
+                : false;
+        if (!isActive) {
+            throw new ErrsException.Validation("equity account "
+                    + equityAccountId + " is not active");
+        }
+        if (!"equity".equals(eq.get("account_type"))) {
+            throw new ErrsException.Validation("equity account "
+                    + equityAccountId + " is not an equity account"
+                    + " (legacy requires a Retained Earnings account)");
+        }
+        // Legacy targets Account Type 3 (Revenue) and 4 (Expense);
+        // per-account posted net (debits - credits) over the period.
+        List<Map<String, Object>> nets = engines.engine().readTx(conn ->
+                EngineDb.queryList(conn,
+                        "SELECT l.ledger_account_id, a.account_type,"
+                        + " COALESCE(SUM(l.debit), 0)"
+                        + " - COALESCE(SUM(l.credit), 0) AS net"
+                        + " FROM journal_lines l"
+                        + " JOIN journal_entries j"
+                        + " ON j.journal_entry_id = l.journal_entry_id"
+                        + " JOIN ledger_accounts a"
+                        + " ON a.ledger_account_id = l.ledger_account_id"
+                        + " WHERE j.shop_id = ? AND j.status = 'posted'"
+                        + " AND j.entry_date >= ? AND j.entry_date <= ?"
+                        + " AND a.account_type IN ('revenue', 'expense')"
+                        + " GROUP BY l.ledger_account_id, a.account_type",
+                        rs -> {
+                            Map<String, Object> m = new LinkedHashMap<>();
+                            m.put("id", rs.getLong(1));
+                            m.put("type", rs.getString(2));
+                            m.put("net", rs.getBigDecimal(3));
+                            return m;
+                        }, shopId, from, to));
+        List<JournalPoster.Line> lines = new ArrayList<>();
+        BigDecimal equitySigned = BigDecimal.ZERO;
+        for (var row : nets) {
+            BigDecimal net = (BigDecimal) row.get("net");
+            if (net.signum() == 0) {
+                continue; // nothing to zero
+            }
+            equitySigned = equitySigned.add(net);
+            long acctId = ((Number) row.get("id")).longValue();
+            // Zero the account on the opposite side of its net
+            // balance: debit a credit-balance account, credit a
+            // debit-balance one.
+            if (net.signum() > 0) {
+                lines.add(JournalPoster.Line.cr(acctId, net,
+                        "period close"));
+            } else {
+                lines.add(JournalPoster.Line.dr(acctId, net.negate(),
+                        "period close"));
+            }
+        }
+        if (lines.isEmpty()) {
+            throw new ErrsException.Validation(
+                    "no revenue or expense activity to close in the"
+                    + " period " + from + " to " + to);
+        }
+        // One equity line offsets the account lines and carries the
+        // period's net income (credit) or net loss (debit).
+        if (equitySigned.signum() != 0) {
+            if (equitySigned.signum() > 0) {
+                lines.add(JournalPoster.Line.dr(equityAccountId,
+                        equitySigned, "period close"));
+            } else {
+                lines.add(JournalPoster.Line.cr(equityAccountId,
+                        equitySigned.negate(), "period close"));
+            }
+        }
+        String reference = "CLOSE-" + from + "-" + to;
+        JournalPoster.Request request = new JournalPoster.Request(
+                to, "gl_close", reference,
+                "Period close " + from + " to " + to, lines);
+        return engines.engine().readTx(conn ->
+                engines.engine().journal().post(conn, request));
     }
 }

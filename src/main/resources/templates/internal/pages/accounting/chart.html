@@ -8,7 +8,8 @@
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Chart of Accounts')}"></div>
       <div class="a2k-toolbar">
-        <span class="a2k-label">Balances are sums of posted journal lines (debit - credit).</span>
+        <a class="a2k-toolbtn" th:href="@{/accounting/chart/new}">Add Account</a>
+        <span class="a2k-label">Balances are sums of posted journal lines (debit - credit). Search by code, name or type in the filters below (legacy Search for Accounts dialog).</span>
       </div>
 
       <form method="get" action="/accounting/chart" id="chart-form" data-live-list="true">
@@ -20,7 +21,9 @@
           <thead th:replace="~{internal/fragments/a2k/list-grid :: head(${columns},${sort},'chart-form',${form},false)}"></thead>
           <tbody id="errs-list-body">
             <tr th:each="r : ${rows}">
-              <td class="num" th:text="${r.code}">1000</td>
+              <td class="num"><a class="a2k-link"
+                  th:href="@{'/accounting/chart/' + ${r.id} + '/edit'}"
+                  th:text="${r.code}">1000</a></td>
               <td th:text="${r.name}">n</td>
               <td th:text="${r.type}">asset</td>
               <td th:text="${r.active} ? 'Y' : 'N'">Y</td>

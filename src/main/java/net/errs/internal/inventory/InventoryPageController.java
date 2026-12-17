@@ -98,6 +98,53 @@ public class InventoryPageController {
         return "internal/pages/inventory/on-order";
     }
 
+    /** Legacy frmInventoryPartsBackorder — "Parts Currently On Order"
+     *  (corpus evidence): stock parts at the reorder point, part-level
+     *  rows with vendor + letter-range filters and a Total Cost grand
+     *  total. */
+    @GetMapping("/inventory/backorder")
+    public String backorder(@RequestParam java.util.Map<String, String> form,
+                            Model model) {
+        shell(model);
+        var columns = InventoryService.backorderColumns();
+        var result = inventory.backorderPage(
+                pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.page().items());
+        model.addAttribute("pagination", result.page());
+        model.addAttribute("totalCost", result.totalCost());
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns,
+                        "partNumber"));
+        model.addAttribute("form", form);
+        model.addAttribute("vendors", inventory.backorderVendors());
+        return "internal/pages/inventory/backorder";
+    }
+
+    /** Legacy frmInventoryWorth — "Current Inventory Worth" (corpus
+     *  evidence): stock parts with non-zero on hand; Wholesale /
+     *  Retail / Net footer totals. */
+    @GetMapping("/inventory/worth")
+    public String worth(@RequestParam java.util.Map<String, String> form,
+                        Model model) {
+        shell(model);
+        var columns = InventoryService.worthColumns();
+        var result = inventory.worthPage(pageNumber(form.get("page"), 1),
+                pageNumber(form.get("size"), 50), form);
+        model.addAttribute("rows", result.page().items());
+        model.addAttribute("pagination", result.page());
+        model.addAttribute("wholesaleTotal", result.wholesaleTotal());
+        model.addAttribute("retailTotal", result.retailTotal());
+        model.addAttribute("netTotal", result.netTotal());
+        model.addAttribute("columns", columns);
+        model.addAttribute("sort",
+                net.errs.common.web.ListGrid.sort(form, columns,
+                        "partNumber"));
+        model.addAttribute("form", form);
+        return "internal/pages/inventory/worth";
+    }
+
     @GetMapping("/inventory/history")
     public String history(@RequestParam java.util.Map<String, String> form,
                           Model model) {

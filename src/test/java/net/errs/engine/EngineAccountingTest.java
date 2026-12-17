@@ -99,13 +99,16 @@ class EngineAccountingTest {
         Object[] t = openArInvoice();
         long cust = (Long) t[0];
         long invId = (Long) t[2];
-        // invoice total is 100.00; allocate 500 exceeds the ceiling
+        // invoice total is 100.00; allocate 500 exceeds the ceiling.
+        // Caller error => Validation 400 (mirrors the AP ceiling
+        // reclassification 9c91dcb and the AP over-payment test); the
+        // old Invariant 500 was the FIXES-AP SUSPECTED defect.
         call("/api/v1/accounting/ar/" + cust + "/payments",
                 Map.of("amount", "500.00", "method", "CHECK",
                         "reference", "ACCOVER-" + System.nanoTime(),
                         "allocations", java.util.List.of(Map.of(
                                 "invoiceId", String.valueOf(invId),
-                                "amount", "500.00"))), 500);
+                                "amount", "500.00"))), 400);
     }
 
     @Test

@@ -49,7 +49,10 @@ public class AccountingPageController implements NavMenuContributor {
                 new NavItem("Accounts Payable", "/ap"),
                 new NavItem("AP Payments", "/ap/payments"),
                 new NavItem("GL Transactions", "/accounting/gl"),
+                new NavItem("GL Adjustments", "/accounting/adjustments"),
+                new NavItem("Period Close", "/accounting/close"),
                 new NavItem("Chart of Accounts", "/accounting/chart"),
+                new NavItem("GL Account Setup", "/accounting/setup"),
                 new NavItem("Trial Balance", "/accounting/trial"),
                 new NavItem("Daily Closing", "/accounting/closing")));
     }
@@ -239,6 +242,150 @@ public class AccountingPageController implements NavMenuContributor {
         model.addAttribute("form", form);
         model.addAttribute("title", "Chart of Accounts");
         return "internal/pages/accounting/chart";
+    }
+
+    @GetMapping("/accounting/chart/new")
+    public String chartNew(Model model) {
+        model.addAttribute("account", null);
+        model.addAttribute("parents", accounting.parentOptions());
+        model.addAttribute("types", AccountingService.ACCOUNT_TYPES);
+        model.addAttribute("title", "Chart of Accounts Edit");
+        return "internal/pages/accounting/chart-form";
+    }
+
+    @GetMapping("/accounting/chart/{id}/edit")
+    public String chartEdit(@PathVariable long id, Model model) {
+        var account = accounting.accountForEdit(id);
+        if (account == null) {
+            throw new ErrsException.NotFound("account " + id
+                    + " is not in the served shop");
+        }
+        model.addAttribute("account", account);
+        model.addAttribute("parents", accounting.parentOptions());
+        model.addAttribute("types", AccountingService.ACCOUNT_TYPES);
+        model.addAttribute("title", "Chart of Accounts Edit");
+        return "internal/pages/accounting/chart-form";
+    }
+
+    @PostMapping("/accounting/chart")
+    public String chartSave(@RequestParam(required = false) Long id,
+                            @RequestParam String code,
+                            @RequestParam String name,
+                            @RequestParam String type,
+                            @RequestParam(required = false) Long parentId,
+                            @RequestParam(required = false) String active) {
+        // Legacy default is active: absent (API-style) means active;
+        // the form pairs the checkbox with a trailing hidden "off"
+        // (checkbox first, hidden second) so unchecked submits "off".
+        accounting.saveAccount(id, code, name, type, parentId,
+                active == null || "on".equals(active));
+        return "redirect:/accounting/chart";
+    }
+
+    // ---- Work Order GL Account Setup (legacy frmMCIAcct) ----
+
+    @GetMapping("/accounting/setup")
+    public String setup(Model model) {
+        model.addAttribute("rows", accounting.setupRows());
+        model.addAttribute("parents", accounting.parentOptions());
+        model.addAttribute("title", "Work Order GL Account Setup");
+        return "internal/pages/accounting/setup";
+    }
+
+    @PostMapping("/accounting/setup")
+    public String setupSave(@RequestParam Map<String, String> form) {
+        // Form field names are the slot names (slot.<slot>); strip the
+        // prefix and hand the slot->code map to the service.
+        Map<String, String> codes = new java.util.LinkedHashMap<>();
+        for (var e : form.entrySet()) {
+            if (e.getKey().startsWith("slot.")) {
+                codes.put(e.getKey().substring("slot.".length()),
+                        e.getValue());
+            }
+        }
+        accounting.saveSetup(codes);
+        return "redirect:/accounting/setup";
+    }
+
+    // ---- GL Adjustments (legacy frmGLzGLAdjustments) ----
+
+    @GetMapping("/accounting/adjustments")
+    public String adjustForm(Model model) {
+        model.addAttribute("parents", accounting.parentOptions());
+        model.addAttribute("title", "GL Adjustments");
+        return "internal/pages/accounting/gl-adjust";
+    }
+
+    @PostMapping("/accounting/adjustments")
+    public String adjustPost(@RequestParam String date,
+                             @RequestParam String reason,
+                             @RequestParam(required = false)
+                             List<String> acct,
+                             @RequestParam(required = false)
+                             List<String> debit,
+                             @RequestParam(required = false)
+                             List<String> credit,
+                             @RequestParam(required = false)
+                             List<String> desc) {
+        // Each rendered row contributes acct[i]/debit[i]/credit[i]/
+        // desc[i] in DOM order; rows with no account are ignored.
+        List<AccountingService.AdjustmentLine> lines = new ArrayList<>();
+        if (acct != null) {
+            for (int i = 0; i < acct.size(); i++) {
+                String a = acct.get(i) == null ? "" : acct.get(i).trim();
+                if (a.isEmpty()) {
+                    continue;
+                }
+                String d = pick(debit, i);
+                String c = pick(credit, i);
+                boolean isDebit;
+                BigDecimal amount;
+                if (!d.isEmpty() && !c.isEmpty()) {
+                    throw new ErrsException.Validation(
+                            "a line cannot carry both a debit and a"
+                            + " credit");
+                } else if (!d.isEmpty()) {
+                    isDebit = true;
+                    amount = Boundary.money(d, "debit");
+                } else if (!c.isEmpty()) {
+                    isDebit = false;
+                    amount = Boundary.money(c, "credit");
+                } else {
+                    throw new ErrsException.Validation(
+                            "a line requires an amount");
+                }
+                lines.add(new AccountingService.AdjustmentLine(
+                        Boundary.id(a, "account"), amount, isDebit,
+                        pick(desc, i)));
+            }
+        }
+        long id = accounting.postAdjustment(
+                Boundary.date(date, "date"), reason, lines);
+        return "redirect:/accounting/gl/" + id;
+    }
+
+    private static String pick(List<String> values, int i) {
+        return values != null && i < values.size() && values.get(i) != null
+                ? values.get(i).trim() : "";
+    }
+
+    // ---- Period Close (legacy frmGLyGeneralLedgerCloseDialog) ----
+
+    @GetMapping("/accounting/close")
+    public String closeForm(Model model) {
+        model.addAttribute("equityAccounts", accounting.equityOptions());
+        model.addAttribute("title", "Period Close");
+        return "internal/pages/accounting/close-period";
+    }
+
+    @PostMapping("/accounting/close")
+    public String closePost(@RequestParam String from,
+                            @RequestParam String to,
+                            @RequestParam String equityAccount) {
+        long id = accounting.closePeriod(
+                Boundary.date(from, "from"), Boundary.date(to, "to"),
+                Boundary.id(equityAccount, "equity account"));
+        return "redirect:/accounting/gl/" + id;
     }
 
     @GetMapping("/accounting/trial")

@@ -37,6 +37,22 @@ public class EngineHolder {
         {"apExpense", "5000"},
     };
 
+    /** The canonical slot set with default codes, in declaration
+     *  order (legacy tblMCIAcct combo order is documented in
+     *  PARITY-ACCOUNTING.md). */
+    public static Map<String, String> slotDefaults() {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String[] def : SLOT_DEFAULTS) {
+            out.put(def[0], def[1]);
+        }
+        return out;
+    }
+
+    /** shop_preferences key prefix for per-shop slot overrides. */
+    public static String slotPrefKey(String slot) {
+        return "accountSlot." + slot;
+    }
+
     private final DataSource dataSource;
     private final ShopContext shop;
     private final Environment env;
@@ -80,11 +96,43 @@ public class EngineHolder {
         return local;
     }
 
+    public void invalidate() {
+        // Drop the cached engine so the next engine() rebuilds with the
+        // current shop_preferences slot overrides. A thread already
+        // holding the old engine keeps it briefly (documented eventual
+        // consistency); no mutation reads slots mid-request otherwise.
+        synchronized (this) {
+            engine = null;
+        }
+    }
+
     private ErrsEngine.Config config() {
-        Map<String, String> slots = new LinkedHashMap<>();
-        for (String[] def : SLOT_DEFAULTS) {
-            slots.put(def[0], env.getProperty(
-                    "errs.account-slots." + def[0], def[1]));
+        Map<String, String> slots = slotDefaults();
+        for (String slot : slots.keySet()) {
+            String configured = env.getProperty(
+                    "errs.account-slots." + slot, (String) null);
+            if (configured != null && !configured.isBlank()) {
+                slots.put(slot, configured.trim());
+            }
+        }
+        // Shop-scoped overrides (legacy tblMCIAcct was one company-wide
+        // row; ERRS is multi-shop, so the setup page persists per-shop
+        // codes in shop_preferences) win over the environment defaults.
+        // A missing shop_preferences table (preferences not installed)
+        // leaves the defaults in force.
+        try (Connection c = dataSource.getConnection()) {
+            for (String slot : slots.keySet()) {
+                String pref = EngineDb.querySingle(c,
+                        "SELECT pref_value FROM shop_preferences"
+                        + " WHERE shop_id = ? AND pref_key = ?",
+                        rs -> rs.getString(1), shop.shopId(),
+                        slotPrefKey(slot));
+                if (pref != null && !pref.isBlank()) {
+                    slots.put(slot, pref.trim());
+                }
+            }
+        } catch (SQLException e) {
+            // e.g. shop_preferences absent — defaults remain.
         }
         // querySingle yields null when the shop has NO location row —
         // check before unboxing, or the missing-row case surfaces as a

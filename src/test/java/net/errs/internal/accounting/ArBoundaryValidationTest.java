@@ -142,6 +142,36 @@ class ArBoundaryValidationTest {
     }
 
     @Test
+    void apiOverWidthReferenceIs400Not500() throws Exception {
+        // Effective width is the derived journal key "PAYMENT-" + ref
+        // (8 chars) into VARCHAR(120): 112 chars fits exactly, 113 is
+        // a Validation 400 at the edge — never a DB Invariant 500.
+        Object[] t = openArInvoice();
+        long cust = (Long) t[0];
+        mvc.perform(post("/api/v1/accounting/ar/" + cust + "/payments")
+                .contentType("application/json")
+                .content(body("amount", "100.00", "reference", "R".repeat(113),
+                        "allocations", mapper.readValue(
+                                "[{\"invoiceId\":\"" + t[2]
+                                + "\",\"amount\":\"100.00\"}]", List.class))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(
+                        org.hamcrest.Matchers.containsString("reference")));
+    }
+
+    @Test
+    void pageOverWidthReferenceIs400Not500() throws Exception {
+        Object[] t = openArInvoice();
+        long cust = (Long) t[0];
+        mvc.perform(post("/accounting/ar/" + cust + "/payment")
+                .param("amount", "100.00")
+                .param("reference", "R".repeat(113))
+                .param("invoiceId", String.valueOf(t[2]))
+                .param("allocAmount", "100.00"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void apiRefundWithoutAmountIs400NotNpe500() throws Exception {
         Object[] t = openArInvoice();
         mvc.perform(post("/api/v1/accounting/ar/" + t[0] + "/refund")

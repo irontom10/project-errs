@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: head('Work Order GL Account Setup')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Work Order GL Account Setup')}"></div>
+
+      <!-- legacy frmMCIAcct "Work Order GL Account Setup" (corpus
+           16593+). Legacy tblMCIAcct stored one company-wide row; ERRS
+           is multi-shop so each shop's codes persist in
+           shop_preferences (accountSlot.<slot>). Legacy slots with no
+           ERRS engine consumer (Labor/Sublet COG, FET, Core, Haz,
+           AP/AR Credit) are not exposed — the engine never reads
+           them; see PARITY-ACCOUNTING.md. -->
+      <form method="post" th:action="@{/accounting/setup}" style="padding:8px;"
+            id="setup-form">
+        <table class="a2k-grid errs-list-grid">
+          <thead>
+            <tr>
+              <th>Account</th>
+              <th class="num">Account Code</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${rows}">
+              <td th:text="${r.label}">Work Order Income</td>
+              <td>
+                <select class="a2k-input" th:name="'slot.' + ${r.slot}"
+                        th:id="'slot-' + ${r.slot}" required>
+                  <option th:each="p : ${parents}" th:value="${p.code}"
+                          th:text="${p.code + ' - ' + p.name}"
+                          th:selected="${p.code == r.code}">1000 - Checking</option>
+                </select>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="a2k-note">Each slot must point at an active account
+          in this shop's chart of accounts; the engine fails closed on
+          unknown or inactive codes. Saving rebuilds the running
+          account map for this shop.</div>
+        <div style="margin-top:10px; display:flex; gap:6px;">
+          <button class="a2k-btn" type="submit">Save and Continue</button>
+          <a class="a2k-btn" href="/accounting/chart">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
