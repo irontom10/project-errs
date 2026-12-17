@@ -29,19 +29,22 @@ public class WorkOrderPageController implements NavMenuContributor {
     private final net.errs.common.web.ShopContext shop;
     private final net.errs.internal.canned.CannedJobsService canned;
     private final net.errs.internal.employees.EmployeesService employees;
+    private final net.errs.internal.reminders.ReminderService reminders;
 
     public WorkOrderPageController(WorkOrderViewService view,
                                    CustomerService customers,
                                    EngineHolder engines,
                                    net.errs.common.web.ShopContext shop,
                                    net.errs.internal.canned.CannedJobsService canned,
-                                   net.errs.internal.employees.EmployeesService employees) {
+                                   net.errs.internal.employees.EmployeesService employees,
+                                   net.errs.internal.reminders.ReminderService reminders) {
         this.view = view;
         this.customers = customers;
         this.engines = engines;
         this.shop = shop;
         this.canned = canned;
         this.employees = employees;
+        this.reminders = reminders;
     }
 
     @Override
@@ -303,6 +306,56 @@ public class WorkOrderPageController implements NavMenuContributor {
                                    @RequestParam Map<String, String> form) {
         customers.update(id, form);
         return "redirect:/workorders/tickets?tab=counter";
+    }
+
+    /** Legacy frmWOLaborReminders (corpus 33425-33460: Labor Type
+     *  combo, txtDueFrom/txtDueTo "Due Between"): the labor-scoped
+     *  reminder window opened from the WO detail. The labor-line list
+     *  filters by labor code (legacy cboLaborID); the customer
+     *  reminder list is the legacy "Customer Reminders List" scoped by
+     *  the WO's CustomerID/VehicleID (corpus 12411) with the Due
+     *  Between predicate (corpus 81837). */
+    @GetMapping("/workorders/{id}/labor-reminders")
+    public String laborReminders(@PathVariable long id,
+                                 @RequestParam(required = false) Long laborCode,
+                                 @RequestParam(required = false) String dueFrom,
+                                 @RequestParam(required = false) String dueTo,
+                                 Model model) {
+        Map<String, Object> detail = view.detail(id);
+        java.time.LocalDate from = parseDueDate("dueFrom", dueFrom);
+        java.time.LocalDate to = parseDueDate("dueTo", dueTo);
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new ErrsException.Validation(
+                    "Due Between: the from date is after the to date");
+        }
+        Long assetId = detail.get("assetId") == null ? null
+                : ((Number) detail.get("assetId")).longValue();
+        model.addAttribute("detail", detail);
+        model.addAttribute("laborLines",
+                view.woLaborReminders(id, laborCode));
+        model.addAttribute("laborCodes", view.laborCodeOptions());
+        model.addAttribute("laborCode", laborCode);
+        model.addAttribute("dueFrom", dueFrom == null ? "" : dueFrom.trim());
+        model.addAttribute("dueTo", dueTo == null ? "" : dueTo.trim());
+        model.addAttribute("reminders",
+                reminders.byCustomerAndAsset(
+                        (Long) detail.get("customerId"), assetId, from, to));
+        model.addAttribute("vehicleScoped", assetId != null);
+        model.addAttribute("title", "Labor Reminders");
+        return "internal/pages/workorder/labor-reminders";
+    }
+
+    private static java.time.LocalDate parseDueDate(String name,
+            String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(value.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ErrsException.Validation(
+                    name + " must be a YYYY-MM-DD date");
+        }
     }
 
     private static boolean linesEditable(Object status) {

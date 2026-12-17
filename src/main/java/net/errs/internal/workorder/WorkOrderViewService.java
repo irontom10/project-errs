@@ -729,6 +729,65 @@ public class WorkOrderViewService {
         return num.divide(den, 4, java.math.RoundingMode.HALF_UP);
     }
 
+    /** Legacy frmWOLaborReminders (corpus 33425-33460: Labor Type
+     *  combo bound to tblLaborTypes, txtMileage/txtMonths, txtDueFrom/
+     *  txtDueTo "Due Between"): the labor-scoped view of the work
+     *  order's labor lines. The Labor Type combo filters the line set
+     *  by labor code (legacy cboLaborID bound LaborTypeID). Honest
+     *  deltas (documented on the page): the legacy per-labor-type
+     *  interval schedule tblCRLabor (Days/Miles/AtWith/Run) has 0 rows
+     *  in the shop MDB and no ERRS schema counterpart, so no due
+     *  computation is rendered; the legacy txtMileage/txtMonths inputs
+     *  keyed tblWorkorders.WMiles/WMonths, columns ERRS work_orders
+     *  does not carry. */
+    public List<Map<String, Object>> woLaborReminders(long woId,
+            Long laborCodeId) {
+        return engines.engine().readTx(conn -> {
+            StringBuilder sql = new StringBuilder(
+                    "SELECT l.line_number, l.description,"
+                    + " COALESCE(lc.code, ''), COALESCE(lc.title, ''),"
+                    + " COALESCE(l.actual_hours, l.estimated_hours),"
+                    + " l.hourly_rate, l.completed_at"
+                    + " FROM work_order_labor l"
+                    + " LEFT JOIN labor_codes lc"
+                    + "  ON lc.labor_code_id = l.labor_code_id"
+                    + " WHERE l.work_order_id = ?");
+            List<Object> args = new ArrayList<>();
+            args.add(woId);
+            if (laborCodeId != null) {
+                sql.append(" AND l.labor_code_id = ?");
+                args.add(laborCodeId);
+            }
+            sql.append(" ORDER BY l.line_number");
+            return EngineDb.queryList(conn, sql.toString(), rs -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("lineNumber", rs.getInt(1));
+                m.put("description", rs.getString(2));
+                m.put("code", rs.getString(3));
+                m.put("title", rs.getString(4));
+                m.put("hours", rs.getBigDecimal(5));
+                m.put("rate", rs.getBigDecimal(6));
+                m.put("completedAt", rs.getTimestamp(7));
+                return m;
+            }, args.toArray());
+        });
+    }
+
+    /** Labor code list for the legacy Labor Type combo (tblLaborTypes
+     *  row source: LaborTypeID + Title). */
+    public List<Map<String, Object>> laborCodeOptions() {
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT labor_code_id, code, title FROM labor_codes"
+                + " WHERE active = TRUE ORDER BY title, code",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("code", rs.getString(2));
+                    m.put("title", rs.getString(3));
+                    return m;
+                }));
+    }
+
     /** Legacy frmWOLaborPrintOrder / frmWOPartsPrintOrder (corpus
      *  33425-33500): per-WO print order grids ("Work Order Print
      *  Order" caption, Print Order button). Legacy selected

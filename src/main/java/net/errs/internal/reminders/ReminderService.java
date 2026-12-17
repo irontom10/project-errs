@@ -195,6 +195,41 @@ public class ReminderService {
                 ReminderService::mapRow, shopId, reminderId));
     }
 
+    /** Legacy "Customer Reminders List" (corpus 12411: tblRemindersSet
+     *  WHERE CustomerID = frmWODetail AND VehicleID = txtVehicleID,
+     *  Sent = 0) scoped to one WO's customer and vehicle, plus the
+     *  legacy Due Between filter (frmCRCreate txtDueFrom/txtDueTo ->
+     *  DateDue BETWEEN, corpus 81837). A null asset widens to the
+     *  customer's whole reminder set (legacy equality match on a
+     *  missing vehicle id matches nothing, but the WO-scoped list
+     *  would then be empty by construction; the customer set is the
+     *  honest fallback and is documented on the page). */
+    public List<ReminderRow> byCustomerAndAsset(long customerId,
+            Long assetId, java.time.LocalDate dueFrom,
+            java.time.LocalDate dueTo) {
+        StringBuilder sql = new StringBuilder(ROW_SELECT)
+                .append(" WHERE mr.shop_id = ? AND mr.customer_id = ?")
+                .append(" AND mr.status = 'active'");
+        List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        args.add(customerId);
+        if (assetId != null) {
+            sql.append(" AND mr.asset_id = ?");
+            args.add(assetId);
+        }
+        if (dueFrom != null) {
+            sql.append(" AND mr.next_due_on >= ?");
+            args.add(java.sql.Date.valueOf(dueFrom));
+        }
+        if (dueTo != null) {
+            sql.append(" AND mr.next_due_on <= ?");
+            args.add(java.sql.Date.valueOf(dueTo));
+        }
+        sql.append(" ORDER BY mp.name, mr.next_due_on, mr.reminder_id");
+        return db.inTx(conn -> EngineDb.queryList(conn, sql.toString(),
+                ReminderService::mapRow, args.toArray()));
+    }
+
     /**
      * Create an instance (legacy frmCRCreate: plan + customer + vehicle
      * + DateFinished/DateDue/Mileage -> tblRemindersSet row). Validates

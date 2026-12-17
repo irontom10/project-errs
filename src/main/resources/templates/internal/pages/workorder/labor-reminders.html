@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Labor Reminders')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmWOLaborReminders (corpus 33425-33460): Labor Type
+         combo (tblLaborTypes), txtDueFrom/txtDueTo "Due Between"; the
+         reminder list is the legacy "Customer Reminders List" scoped
+         by the WO's CustomerID/VehicleID (corpus 12411) with the Due
+         Between predicate (corpus 81837). -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Labor Reminders')}"></div>
+      <div class="a2k-plain">
+        <p>
+          <span class="a2k-label">Work Order</span>
+          <b th:text="${detail.number}"></b>
+          &nbsp;·&nbsp;
+          <span class="a2k-label">Customer</span>
+          <span th:text="${detail.customer}"></span>
+          &nbsp;·&nbsp;
+          <span class="a2k-label">Vehicle</span>
+          <span th:text="${detail.vehicle}"></span>
+          &nbsp;·&nbsp;
+          <a class="a2k-link-dark" th:href="@{/workorders/{id}(id=${detail.id})}">Back to work order</a>
+        </p>
+
+        <form method="get" th:action="@{/workorders/{id}/labor-reminders(id=${detail.id})}"
+              class="a2k-fieldrow" id="labor-rem-filters">
+          <label class="a2k-label" for="lr-labor">Labor Type</label>
+          <select class="a2k-select" id="lr-labor" name="laborCode">
+            <option value="">(all labor types)</option>
+            <option th:each="c : ${laborCodes}" th:value="${c.id}"
+                    th:text="${c.title} + ' (' + ${c.code} + ')'"
+                    th:selected="${laborCode != null and laborCode == c.id}"></option>
+          </select>
+          <label class="a2k-label" for="lr-from">Due Between</label>
+          <input class="a2k-input" id="lr-from" type="date" name="dueFrom"
+                 th:value="${dueFrom}"/>
+          <span class="a2k-label">and</span>
+          <input class="a2k-input" id="lr-to" type="date" name="dueTo"
+                 th:value="${dueTo}"/>
+          <button class="a2k-btn" type="submit">Run</button>
+          <a class="a2k-toolbtn" th:href="@{/workorders/{id}/labor-reminders(id=${detail.id})}">Clear</a>
+        </form>
+
+        <hr/>
+        <p><b>Work order labor</b></p>
+        <table class="a2k-grid" aria-label="Work order labor">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Labor Code</th>
+              <th>Labor Type</th>
+              <th>Description</th>
+              <th class="num">Hours</th>
+              <th class="num">Rate</th>
+              <th>Completed</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="l : ${laborLines}">
+              <td th:text="${l.lineNumber}"></td>
+              <td th:text="${l.code}"></td>
+              <td th:text="${l.title}"></td>
+              <td th:text="${l.description}"></td>
+              <td class="num" th:text="${l.hours}"></td>
+              <td class="num" th:text="${l.rate}"></td>
+              <td th:text="${l.completedAt}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(laborLines)}">
+              <td colspan="7"><span class="a2k-hint">No labor lines for this filter.</span></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <hr/>
+        <p><b>Customer reminders</b>
+          <span th:unless="${vehicleScoped}" class="a2k-hint">
+            (no vehicle on this work order — showing all active
+            reminders for the customer)</span></p>
+        <table class="a2k-grid" aria-label="Customer reminders">
+          <thead>
+            <tr>
+              <th>Reminder</th>
+              <th>Vehicle</th>
+              <th>Last Service</th>
+              <th>Due</th>
+              <th class="num">Due Miles</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="r : ${reminders}">
+              <td th:text="${r.planName}"></td>
+              <td th:text="${r.assetLabel}"></td>
+              <td th:text="${r.lastServiceAt}"></td>
+              <td th:text="${r.nextDueOn}"></td>
+              <td class="num" th:text="${r.nextDueMileage}"></td>
+              <td th:text="${r.status}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(reminders)}">
+              <td colspan="6"><span class="a2k-hint">No active reminders match this filter.</span></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p class="a2k-hint">Honest deltas: the legacy per-labor-type
+          interval schedule (tblCRLabor: Days/Miles/AtWith/Run) has 0
+          rows in the shop database and no ERRS schema counterpart, so
+          no due computation is rendered; the legacy txtMileage /
+          txtMonths inputs keyed tblWorkorders.WMiles / WMonths,
+          columns ERRS work orders do not carry.</p>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
