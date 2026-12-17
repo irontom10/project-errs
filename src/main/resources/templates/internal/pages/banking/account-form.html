@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Bank Account')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb(${title})}"></div>
+      <div class="a2k-plain">
+        <form method="post"
+              th:action="${id == null} ? @{/accounting/banking/accounts}
+                                       : @{/accounting/banking/accounts/{i}(i=${id})}"
+              class="a2k-fieldrow" id="ba-form"
+              style="flex-wrap:wrap;">
+          <label class="a2k-label" for="ba-account-number">Account number</label>
+          <input class="a2k-input" id="ba-account-number" name="accountNumber"
+                 maxlength="50" th:value="${values.get('accountNumber')}" required/>
+          <label class="a2k-label" for="ba-account-type">Account type</label>
+          <select class="a2k-input" id="ba-account-type" name="accountType">
+            <option value="">(none)</option>
+            <option th:each="t : ${types}" th:value="${t}" th:text="${t}"
+                    th:selected="${t == values.get('accountType')}"></option>
+          </select>
+          <label class="a2k-label" for="ba-bank-name">Bank name</label>
+          <input class="a2k-input" id="ba-bank-name" name="bankName"
+                 maxlength="50" th:value="${values.get('bankName')}" required/>
+          <label class="a2k-label" for="ba-aba">ABA number</label>
+          <input class="a2k-input" id="ba-aba" name="abaNumber" maxlength="50"
+                 th:value="${values.get('abaNumber')}"/>
+          <label class="a2k-label" for="ba-street">Street</label>
+          <input class="a2k-input" id="ba-street" name="street" maxlength="50"
+                 th:value="${values.get('street')}"/>
+          <label class="a2k-label" for="ba-suite">Suite</label>
+          <input class="a2k-input" id="ba-suite" name="suite" maxlength="50"
+                 th:value="${values.get('suite')}"/>
+          <label class="a2k-label" for="ba-city">City</label>
+          <input class="a2k-input" id="ba-city" name="city" maxlength="50"
+                 th:value="${values.get('city')}"/>
+          <label class="a2k-label" for="ba-state">State/province</label>
+          <input class="a2k-input" id="ba-state" name="stateProvince"
+                 maxlength="50" th:value="${values.get('stateProvince')}"/>
+          <label class="a2k-label" for="ba-zip">Zip/postal code</label>
+          <input class="a2k-input" id="ba-zip" name="zipPostalCode"
+                 maxlength="50" th:value="${values.get('zipPostalCode')}"/>
+          <label class="a2k-label" for="ba-country">Country</label>
+          <input class="a2k-input" id="ba-country" name="country"
+                 maxlength="50" th:value="${values.get('country')}"/>
+          <label class="a2k-label" for="ba-contact">Contact name</label>
+          <input class="a2k-input" id="ba-contact" name="contactName"
+                 maxlength="50" th:value="${values.get('contactName')}"/>
+          <label class="a2k-label" for="ba-phone">Phone number</label>
+          <input class="a2k-input" id="ba-phone" name="phoneNumber"
+                 maxlength="50" th:value="${values.get('phoneNumber')}"/>
+          <label class="a2k-label" for="ba-fax">Fax number</label>
+          <input class="a2k-input" id="ba-fax" name="faxNumber" maxlength="50"
+                 th:value="${values.get('faxNumber')}"/>
+          <label class="a2k-label" for="ba-starting">Starting check number</label>
+          <input class="a2k-input" id="ba-starting" name="startingCheckNumber"
+                 type="number" min="0"
+                 th:value="${values.get('startingCheckNumber')}"/>
+          <label class="a2k-label" for="ba-stmt-date">Last statement date</label>
+          <input class="a2k-input" id="ba-stmt-date" name="lastStatementDate"
+                 type="date" th:value="${values.get('lastStatementDate')}"/>
+          <label class="a2k-label" for="ba-stmt-bal">Last statement balance</label>
+          <input class="a2k-input" id="ba-stmt-bal" name="lastStatementBalance"
+                 th:value="${values.get('lastStatementBalance')}"/>
+          <button class="a2k-btn" type="submit">Save</button>
+          <a class="a2k-btn" th:href="@{/accounting/banking/accounts}">Cancel</a>
+        </form>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

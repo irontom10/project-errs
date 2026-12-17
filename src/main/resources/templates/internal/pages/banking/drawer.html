@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Cash Drawer')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmCashBegin / frmCashDate / frmCashDrawToday /
+         frmCashDrawEdit + Sub (tblCashDraw: CashDate + Amount) and
+         rptCashDraw. The legacy open prompt is verbatim: "Please
+         enter the beginning balance of the Cash Drawer." The
+         "Use Cash Draw" pref (cboUseCash) maps to shop_preferences
+         useCashDraw; unset = enabled. Physical drawer hardware is the
+         only external-blocked piece; the session accounting is not. -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Cash Drawer')}"></div>
+      <div class="a2k-plain">
+        <p th:unless="${useCashDraw}"><span class="a2k-hint">Use Cash
+          Draw is set to No — the drawer screens stay read-only in the
+          legacy shop; accounting below still shows the maintained
+          days.</span></p>
+        <form method="get" th:action="@{/accounting/banking/drawer}"
+              class="a2k-fieldrow" id="cd-date">
+          <label class="a2k-label" for="cd-day">Cash date</label>
+          <input class="a2k-input" id="cd-day" name="date" type="date"
+                 th:value="${day}"/>
+          <button class="a2k-btn" type="submit">Open day</button>
+          <a class="a2k-btn"
+             th:href="@{/accounting/banking/print/drawer(date=${day})}">Print reconciliation</a>
+        </form>
+
+        <hr/>
+        <p><b th:text="'Cash drawer — ' + ${day}">Cash drawer</b></p>
+        <p th:if="${drawerDay == null}"><span class="a2k-hint">Please
+          enter the beginning balance of the Cash Drawer.</span></p>
+        <form method="post" th:action="@{/accounting/banking/drawer/day}"
+              class="a2k-fieldrow" id="cd-begin">
+          <input type="hidden" name="cashDate" th:value="${day}"/>
+          <label class="a2k-label" for="cd-balance">Beginning balance</label>
+          <input class="a2k-input" id="cd-balance" name="beginningBalance"
+                 th:value="${drawerDay != null} ? ${drawerDay.beginningBalance} : ''"/>
+          <button class="a2k-btn" type="submit"
+                  th:text="${drawerDay == null} ? 'Begin day' : 'Update day'">Begin day</button>
+        </form>
+
+        <table class="a2k-grid" aria-label="Cash drawer totals">
+          <tbody>
+            <tr><td>BeginBalance</td><td class="num" th:text="${totals.beginBalance}">0.00</td></tr>
+            <tr><td>Checks</td><td class="num" th:text="${totals.checks}">0.00</td></tr>
+            <tr><td>Cash</td><td class="num" th:text="${totals.cash}">0.00</td></tr>
+            <tr><td>Day Ending Cash Draw Balance</td><td class="num" th:text="${totals.ending}">0.00</td></tr>
+            <tr><td th:text="${totals.dayMaintained} ? 'Day maintained' : 'Day not maintained'">Day not maintained</td>
+                <td th:text="${totals.dayMaintained} ? '✔' : '✘'">✘</td></tr>
+          </tbody>
+        </table>
+
+        <form method="post"
+              th:action="@{/accounting/banking/drawer/use-cash-draw}"
+              class="a2k-fieldrow" id="cd-use">
+          <span class="a2k-hint">Use Cash Draw</span>
+          <button class="a2k-btn" type="submit" name="useCashDraw"
+                  value="Yes">Yes</button>
+          <button class="a2k-btn" type="submit" name="useCashDraw"
+                  value="No">No</button>
+        </form>
+
+        <hr/>
+        <p><b>Date range</b> <span class="a2k-hint">(frmCashDate /
+          frmCashDrawEdit)</span></p>
+        <form method="get" th:action="@{/accounting/banking/drawer}"
+              class="a2k-fieldrow" id="cd-range">
+          <label class="a2k-label" for="cd-from">From</label>
+          <input class="a2k-input" id="cd-from" name="from" type="date"
+                 th:value="${from}"/>
+          <label class="a2k-label" for="cd-to">To</label>
+          <input class="a2k-input" id="cd-to" name="to" type="date"
+                 th:value="${to}"/>
+          <button class="a2k-btn" type="submit">Show range</button>
+        </form>
+        <table class="a2k-grid" aria-label="Cash drawer days">
+          <thead><tr><th>Cash date</th><th>Beginning balance</th>
+          <th></th></tr></thead>
+          <tbody>
+            <tr th:each="d : ${range}">
+              <td th:text="${d.cashDate}">2026-12-17</td>
+              <td class="num" th:text="${d.beginningBalance}">0.00</td>
+              <td><a th:href="@{/accounting/banking/drawer(date=${d.cashDate})}">Open</a></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(range)}">
+              <td colspan="3"><span class="a2k-hint">No maintained cash
+                drawer days in range (or no range selected).</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

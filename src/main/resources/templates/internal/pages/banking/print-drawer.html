@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="${title}">Cash Drawer Reconciliation</title>
+  <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
+</head>
+<body>
+<nav class="doc-actions"><strong>ERRS / Cash Drawer Reconciliation</strong>
+<button type="button" onclick="window.print()">Print / Save PDF</button>
+<button type="button" onclick="history.back()">Back</button></nav>
+<main class="paper">
+<header class="doc-head">
+<div><h1>Cash Drawer Reconciliation</h1>
+<p th:text="${totals.cashDate}">2026-12-17</p></div>
+<div class="doc-shop-identity"><p>Shop <span th:text="${shop}">363</span></p></div>
+</header>
+<table class="doc-total">
+<tr><td>BeginBalance</td><td th:text="${totals.beginBalance}">0.00</td></tr>
+<tr><td>Checks</td><td th:text="${totals.checks}">0.00</td></tr>
+<tr><td>Cash</td><td th:text="${totals.cash}">0.00</td></tr>
+<tr><td>Day Ending Cash Draw Balance</td><td th:text="${totals.ending}">0.00</td></tr>
+<tr><td th:text="${totals.dayMaintained} ? 'Day maintained' : 'Day not maintained'">Day not maintained</td><td></td></tr>
+</table>
+</main>
+</body>
+</html>

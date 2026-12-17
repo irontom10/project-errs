@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="${title}">Check</title>
+  <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
+</head>
+<body>
+<nav class="doc-actions"><strong>ERRS / Check</strong>
+<button type="button" onclick="window.print()">Print / Save PDF</button>
+<button type="button" onclick="history.back()">Back</button></nav>
+<main class="paper">
+<!-- legacy rptCheckPrintTop / Bottom / Continuous stock: the check
+     face carries the tblCWPreferences letterhead, Pay to the Order Of,
+     the amount in words (NumWord), and the ABA/account/check line. -->
+<header class="doc-head">
+<div>
+<h1 th:text="${prefs.get('companyName') != null and !#strings.isEmpty(prefs.get('companyName'))} ? ${prefs.get('companyName')} : 'Check'">Shop</h1>
+<p th:if="${prefs.get('street') != null and !#strings.isEmpty(prefs.get('street'))}"
+   th:text="${prefs.get('street')}"></p>
+<p th:if="${prefs.get('suite') != null and !#strings.isEmpty(prefs.get('suite'))}"
+   th:text="${prefs.get('suite')}"></p>
+<p th:if="${prefs.get('cityStateZip') != null and !#strings.isEmpty(prefs.get('cityStateZip'))}"
+   th:text="${prefs.get('cityStateZip')}"></p>
+<p th:if="${prefs.get('phoneNumber') != null and !#strings.isEmpty(prefs.get('phoneNumber'))}"
+   th:text="${prefs.get('phoneNumber')}"></p>
+</div>
+<div class="doc-meta">
+<p><b>Date:</b> <span th:text="${transaction.checkDate}">2026-12-17</span></p>
+<p><b>Check #:</b> <span th:text="${transaction.checkNumber}">101</span></p>
+</div>
+</header>
+<table class="doc-total">
+<tr><td>Pay to the Order Of</td><td th:text="${transaction.payee}">ACME Parts</td></tr>
+<tr><td>Amount</td><td th:text="${transaction.paymentAmount}">0.00</td></tr>
+<tr><td>In words</td><td th:text="${words}">Zero and 00/100</td></tr>
+<tr><td>For</td><td th:text="${transaction.memo}"></td></tr>
+<tr th:if="${transaction.voucher != null and !#strings.isEmpty(transaction.voucher)}">
+<td>Voucher</td><td th:text="${transaction.voucher}"></td></tr>
+</table>
+<p class="doc-note" th:text="${account.abaNumber != null ? account.abaNumber : ''} + ' • ' + ${account.accountNumber}">021000021 • 100</p>
+<table class="doc-table" th:if="${stub and !#lists.isEmpty(lines)}">
+<thead><tr><th>Stub</th></tr></thead>
+<tbody><tr><td th:each="line, st : ${lines}"><span th:text="${line}">line</span><br th:unless="${st.last}"/></td></tr></tbody>
+</table>
+<p class="doc-note">Shop <span th:text="${shop}">363</span> — signature: ______________________</p>
+</main>
+</body>
+</html>

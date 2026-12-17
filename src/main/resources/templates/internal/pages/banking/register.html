@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Check Writer')}"></head>
+<body class="wo-page">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main style="padding:8px;">
+    <!-- legacy frmCheckWriter + zCheck Register / frmCheckRegister
+         (tblCWCheckWriter, kb/03-db-schema-raw.sql:300-316; corpus
+         11300-11830) + frmCheckSearchDialog (11494-11535) +
+         frmCheckPrintDialog. INDEPENDENT manual ledger: kb/08 §8.2
+         [V] verified no WO/AR/AP journal ever linked the register —
+         check_transactions post no engine journal rows; the running
+         Balance is the legacy DSum over non-void rows. -->
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Check Writer')}"></div>
+      <div class="a2k-plain">
+        <p th:if="${account == null}"><span class="a2k-hint">No bank
+          account yet — create one on the Bank Accounts page, then the
+          check writer opens on its next check number.</span></p>
+        <th:block th:if="${account != null}">
+          <form method="get" th:action="@{/accounting/banking/register}"
+                class="a2k-fieldrow" id="cw-account">
+            <label class="a2k-label" for="cw-account-select">Bank account</label>
+            <select class="a2k-input" id="cw-account-select" name="account">
+              <option th:each="a : ${accounts}" th:value="${a.bankAccountId}"
+                      th:text="${a.accountNumber + ' — ' + a.bankName}"
+                      th:selected="${a.bankAccountId == account}"></option>
+            </select>
+            <button class="a2k-btn" type="submit">Open</button>
+            <a class="a2k-btn"
+               th:href="@{/accounting/banking/register(account=${account},view=uncleared)}"
+               th:if="${!unclearedOnly}">Uncleared only</a>
+            <a class="a2k-btn"
+               th:href="@{/accounting/banking/register(account=${account})}"
+               th:if="${unclearedOnly}">All transactions</a>
+            <a class="a2k-btn"
+               th:href="@{/accounting/banking/register/print(account=${account},mode=register)}">Print register</a>
+          </form>
+
+          <form method="get" th:action="@{/accounting/banking/register}"
+                class="a2k-fieldrow" id="cw-search">
+            <input type="hidden" name="account" th:value="${account}"/>
+            <label class="a2k-label" for="cw-search-type">Search by</label>
+            <select class="a2k-input" id="cw-search-type" name="searchType">
+              <option value="">(none)</option>
+              <option th:each="t : ${searchTypes}" th:value="${t}"
+                      th:text="${t}" th:selected="${t == searchType}"></option>
+            </select>
+            <input class="a2k-input" name="searchText" th:value="${searchText}"
+                   aria-label="Search text"/>
+            <button class="a2k-btn" type="submit">Search</button>
+          </form>
+
+          <hr/>
+          <p><b>New transaction</b> <span class="a2k-hint">Next check
+            number: <span th:text="${nextCheckNumber}">101</span></span></p>
+          <form method="post"
+                th:action="@{/accounting/banking/register/transactions}"
+                class="a2k-fieldrow" id="cw-new" style="flex-wrap:wrap;">
+            <input type="hidden" name="bankAccountId" th:value="${account}"/>
+            <label class="a2k-label" for="cw-type">Trans type</label>
+            <select class="a2k-input" id="cw-type" name="transType">
+              <option th:each="t : ${transTypes}" th:value="${t}"
+                      th:text="${t}">Check</option>
+            </select>
+            <label class="a2k-label" for="cw-date">Check date</label>
+            <input class="a2k-input" id="cw-date" name="checkDate"
+                   type="date"/>
+            <label class="a2k-label" for="cw-payee">Pay to the order of</label>
+            <input class="a2k-input" id="cw-payee" name="payee"
+                   maxlength="50" list="cw-payees"/>
+            <datalist id="cw-payees">
+              <option th:each="p : ${payees}" th:value="${p}"></option>
+            </datalist>
+            <label class="a2k-label" for="cw-number">Check number</label>
+            <input class="a2k-input" id="cw-number" name="checkNumber"
+                   type="number" min="0"/>
+            <label class="a2k-label" for="cw-payment">Payment</label>
+            <input class="a2k-input" id="cw-payment" name="paymentAmount"/>
+            <label class="a2k-label" for="cw-deposit">Deposit</label>
+            <input class="a2k-input" id="cw-deposit" name="depositAmount"/>
+            <label class="a2k-label" for="cw-memo">Memo</label>
+            <input class="a2k-input" id="cw-memo" name="memo" maxlength="150"/>
+            <label class="a2k-label" for="cw-voucher">Voucher</label>
+            <input class="a2k-input" id="cw-voucher" name="voucher"
+                   maxlength="255"/>
+            <button class="a2k-btn" type="submit">Save</button>
+          </form>
+
+          <hr/>
+          <form method="post" id="cw-print-marked"
+                th:action="@{/accounting/banking/register/print-marked}">
+            <input type="hidden" name="bankAccountId" th:value="${account}"/>
+            <button class="a2k-btn" type="submit"
+                    form="cw-print-marked">Print marked checks</button>
+          </form>
+
+          <table class="a2k-grid" aria-label="Check register">
+            <thead>
+              <tr>
+                <th></th><th>Check #</th><th>Date</th><th>Type</th>
+                <th>Payee</th><th>Payment</th><th>Deposit</th>
+                <th>Memo</th><th>Voucher</th><th>Cleared</th>
+                <th>Voided</th><th>Balance</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="r : ${rows}" th:id="'t' + ${r.transaction.transId}">
+                <td><input type="checkbox" name="trans"
+                           th:value="${r.transaction.transId}"
+                           form="cw-print-marked"
+                           th:checked="${r.transaction.printed()}"/></td>
+                <td class="num" th:text="${r.transaction.checkNumber}">101</td>
+                <td th:text="${r.transaction.checkDate}">2026-12-17</td>
+                <td th:text="${r.transaction.transType}">Check</td>
+                <td th:text="${r.transaction.payee}">ACME Parts</td>
+                <td class="num" th:text="${r.transaction.paymentAmount}">0.00</td>
+                <td class="num" th:text="${r.transaction.depositAmount}">0.00</td>
+                <td th:text="${r.transaction.memo}"></td>
+                <td th:text="${r.transaction.voucher}"></td>
+                <td>
+                  <form method="post" style="display:inline"
+                        th:action="@{/accounting/banking/register/transactions/{id}/clear(id=${r.transaction.transId})}">
+                    <input type="hidden" name="bankAccountId" th:value="${account}"/>
+                    <input type="hidden" name="cleared"
+                           th:value="${r.transaction.cleared()} ? 'false' : 'true'"/>
+                    <button class="a2k-btn" type="submit"
+                            th:text="${r.transaction.cleared()} ? 'Y' : 'N'">N</button>
+                  </form>
+                </td>
+                <td>
+                  <form method="post" style="display:inline"
+                        th:action="@{/accounting/banking/register/transactions/{id}/void(id=${r.transaction.transId})}">
+                    <input type="hidden" name="bankAccountId" th:value="${account}"/>
+                    <input type="hidden" name="voided"
+                           th:value="${r.transaction.voided()} ? 'false' : 'true'"/>
+                    <button class="a2k-btn" type="submit"
+                            th:text="${r.transaction.voided()} ? 'Y' : 'N'">N</button>
+                  </form>
+                </td>
+                <td class="num" th:text="${r.balance}">0.00</td>
+                <td>
+                  <a th:href="@{/accounting/banking/register/transactions/{id}/stub(id=${r.transaction.transId})}">Stub</a>
+                  ·
+                  <a th:href="@{/accounting/banking/print/check/{id}(id=${r.transaction.transId})}">Print</a>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(rows)}">
+                <td colspan="13"><span class="a2k-hint">No register
+                  rows yet — add a check or deposit above.</span></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <hr/>
+          <p><b>Check writer preferences</b>
+            <span class="a2k-hint">(tblCWPreferences letterhead)</span></p>
+          <form method="post" th:action="@{/accounting/banking/prefs}"
+                class="a2k-fieldrow" id="cw-prefs" style="flex-wrap:wrap;">
+            <label class="a2k-label" for="cw-p-company">Company</label>
+            <input class="a2k-input" id="cw-p-company" name="companyName"
+                   maxlength="50" th:value="${prefs.get('companyName')}"/>
+            <label class="a2k-label" for="cw-p-street">Street</label>
+            <input class="a2k-input" id="cw-p-street" name="street"
+                   maxlength="50" th:value="${prefs.get('street')}"/>
+            <label class="a2k-label" for="cw-p-suite">Suite</label>
+            <input class="a2k-input" id="cw-p-suite" name="suite"
+                   maxlength="50" th:value="${prefs.get('suite')}"/>
+            <label class="a2k-label" for="cw-p-cszy">City/state/zip</label>
+            <input class="a2k-input" id="cw-p-cszy" name="cityStateZip"
+                   maxlength="50" th:value="${prefs.get('cityStateZip')}"/>
+            <label class="a2k-label" for="cw-p-phone">Phone</label>
+            <input class="a2k-input" id="cw-p-phone" name="phoneNumber"
+                   maxlength="50" th:value="${prefs.get('phoneNumber')}"/>
+            <label class="a2k-label" for="cw-p-default">Default bank account</label>
+            <select class="a2k-input" id="cw-p-default"
+                    name="defaultBankAccountNumber">
+              <option value="">(none)</option>
+              <option th:each="a : ${accounts}" th:value="${a.accountNumber}"
+                      th:selected="${a.accountNumber == prefs.get('defaultBankAccountNumber')}"></option>
+            </select>
+            <button class="a2k-btn" type="submit">Save prefs</button>
+          </form>
+        </th:block>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

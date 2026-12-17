@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title th:text="${title}">Bank Accounts</title>
+  <link rel="stylesheet" th:href="@{/css/errs-paper.css}"/>
+</head>
+<body>
+<nav class="doc-actions"><strong>ERRS / Bank Accounts</strong>
+<button type="button" onclick="window.print()">Print / Save PDF</button>
+<button type="button" onclick="history.back()">Back</button></nav>
+<main class="paper">
+<header class="doc-head">
+<div><h1 th:if="${title1 != null and !#strings.isEmpty(title1)}"
+        th:text="${title1}">Bank Accounts</h1>
+<h1 th:if="${title1 == null or #strings.isEmpty(title1)}">Bank Accounts</h1>
+<p th:if="${title2 != null and !#strings.isEmpty(title2)}"
+   th:text="${title2}"></p>
+<p th:text="${mode == 'current'} ? 'Print current record'
+     : (${mode == 'range'} ? 'Range (all maintained accounts)'
+     : 'All maintained accounts')">All maintained accounts</p></div>
+<div class="doc-shop-identity"><p>Shop <span th:text="${shop}">363</span></p></div>
+</header>
+<table class="doc-table">
+<thead><tr><th>Account Number</th><th>Type</th><th>Bank Name</th>
+<th>ABA</th><th>Address</th><th>Contact</th><th>Phone</th>
+<th>Starting Check #</th></tr></thead>
+<tbody>
+<tr th:each="a : ${rows}">
+<td th:text="${a.accountNumber}">100</td>
+<td th:text="${a.accountType}">Checking</td>
+<td th:text="${a.bankName}">First Bank</td>
+<td th:text="${a.abaNumber}">021000021</td>
+<td th:text="${(a.street != null ? a.street : '') + (a.city != null ? ' ' + a.city : '') + (a.stateProvince != null ? ' ' + a.stateProvince : '')}">1 Bank St Springfield IL</td>
+<td th:text="${a.contactName}">Jane</td>
+<td th:text="${a.phoneNumber}">555</td>
+<td class="num" th:text="${a.startingCheckNumber}">1</td>
+</tr>
+<tr th:if="${#lists.isEmpty(rows)}"><td colspan="8">No bank
+accounts.</td></tr>
+</tbody>
+</table>
+</main>
+</body>
+</html>
