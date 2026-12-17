@@ -1,6 +1,6 @@
 # PARITY-BANKING — Autos2000 banking / cash drawer / check writer lane
 
-Branch `worker/parity-banking` — 4 local commits on the wave A/B/D
+Branch `worker/parity-banking` — local commits on the wave A/B/D
 merge base (`550ee38`), never pushed. Scope per the round-8 wave-C
 blueprint (Priority C: cash drawer / check writer / banking parity)
 and CONVENTIONS.md: money/journal only through the engine, shop
@@ -24,10 +24,12 @@ CheckNum 11653, frmCashDrawEditSub 10948-11002, rptCashDraw
 
 | Commit | Surface | Evidence |
 |---|---|---|
+| `579cc6e` | Test unblock: StartingNumbersTest called the old 2-arg WorkOrderViewService constructor (pre-existing breakage on the base) | Suite gate unblocked; test-only change |
 | `a788d08` | Migration 0022 banking lane tables (9 tables) | MySQL errs_db_2 + H2 convergence, effect probe |
 | `ccc19f7` | BankingService + BankingPageController + 15 templates + BankingServiceTest (10) + BankingPageTest (2) + H2GridSqlCompatTest.bankingSqlExecutesOnH2 | 683/683 suite, PBR browser run 36/36 |
 | `184c0bd` | Multi-select checkbox binding fix (frmDeposit receipt picker, frmCheckPrintDialog Print Marked: Map binding collapsed repeated names; MultiValueMap binds every value) + BankingPageTest#multiSelectCheckboxFormsBindEveryValue (red-green) | parallel-lane contribution; live-verified 2 links / 14.00 |
 | `7673953` | Report-family data sources under `internal/reports/banking/**` (4 families + filters) + BankingReportsTest (1) + ReportRegistryTest 107→111 + BankingPageTest empty-state hardening | 685/685 suite |
+| `a09e352` | This report: PARITY-BANKING.md + both locked-suite logs | — |
 
 Suite logs committed alongside: `logs-banking-suite-final.log`
 (SUITE_EXIT=0) and `logs-banking-suite-r8.log` — both
@@ -122,7 +124,7 @@ ReportRegistryTest 107 → 111. Print infrastructure itself
 | frmCheckReconciliation / frmCheckRecRegister / uncleared views | IMPLEMENTED | control expressions verbatim (corpus 11311-11380); probe: checkbook 6.50, Balance Difference −93.50, Unresolved −100.00 |
 | frmCashBegin / frmCashDate / frmCashDrawToday | IMPLEMENTED | beginning-balance prompt ("Please enter the beginning balance of the Cash Drawer."), day maintenance, date-range views; probe: opening balance + range |
 | frmCashDrawEdit / frmCashDrawEditSub | IMPLEMENTED | date-range picker + per-day Opening Date/Opening Amount entry = cash_drawer_days (corpus 10948-11002); probe: day maintained + totals formula |
-| frmCDSubLimit / frmCDSub | UNRESOLVED-LIVE-QUESTION | name-only corpus evidence (object list 80583-80595; $Form 74411) — no field-level decode anywhere in corpus/kb; module UNUSED in this data (tblCashDraw 0 rows, kb/08 §8.1 [V]). No surface invented; logged for a live-VM pass. |
+| frmCDSub / frmCDSubLimit | RECLASSIFIED — customer-lane handoff (correction to kb/15) | frmCDSub is a CUSTOMER-DETAIL subform, not cash drawer: `=frmCDSub.Form!WorkorderID` / `Form.frmCDSub` / `=frmCDSub.Form!Inprogress` (corpus 13287-13289, 13332, 13649-13651, 13693) sit in the frmCustomerDetail string region — same region carries `Forms!frmCustomerDetail!CustomerID` (13346/13369) beside WorkPhone/CustomerID/Spouse fields and the "Work Orders / Estimates" label. kb/15:108-109 ("cash drawer family subform; CD = cash draw") and kb/11:529-530 ("no corpus reference; purpose unverified") are name-adjacency misclassifications. Customer lane owns the decode (forbidden domain here); no banking surface invented. frmCDSubLimit stays name-only (object list 239/1915 `~sq_ffrmCDSubLimit`/35498/74411/80583) — unresolved, attributed to the same customer-detail family pending a live decode. |
 | Physical drawer hardware | EXTERNAL-BLOCKED | no parallel-port/serial device on a server app; browser cash-session accounting (begin/tender/totals/print) fully implemented and verified |
 | frmPRPayType (NotInList) + frmPRTypeQuickList | IMPLEMENTED | full pay-type maintenance (OT fields, W2 box, exp-acct validation) + quick list; probe: save/list/quick-list |
 
@@ -150,7 +152,8 @@ ReportRegistryTest 107 → 111. Print infrastructure itself
 ## Browser inventory (Playwright/Chromium headless, 127.0.0.1:8098)
 
 - `banking-probe-results.json` — **56/56 PASS** (form-driven probe,
-  post-fix build): owner sign-in + nav merge under Accounting Detail;
+  post-fix build; re-run clean after `a09e352` — final state cited
+  here): owner sign-in + nav merge under Accounting Detail;
   empty states with legacy prompts + statusbar on all seven pages;
   account create/edit; register write + auto check number 501; stub
   persistence; check face print (payee + "Twelve Dollars And
@@ -162,9 +165,10 @@ ReportRegistryTest 107 → 111. Print infrastructure itself
   health (zero pageerror/console errors) + network health (only the
   baseline favicon 404 and the intentional authz 403). Screenshots:
   10 `banking-*.png` files.
-- `banking-reports-results.json` — **14/14 PASS**: registry lists all
-  four banking families; every /reports/view renders 200 with a
-  header; zero JS errors. Screenshots: `banking-reports-*.png`.
+- `banking-reports-results.json` — **14/14 PASS** (independently
+  reproduced after `a09e352`): registry lists all four banking
+  families; every /reports/view renders 200 with a header; zero JS
+  errors. Screenshots: `banking-reports-*.png`.
 - `parity-banking-results.json` — 36/36 PASS (earlier PBR-seeded run
   against the pre-fix build; superseded by the probe for the deposit
   binding, retained as regression evidence).
@@ -178,12 +182,17 @@ ReportRegistryTest 107 → 111. Print infrastructure itself
   every shop-363 banking fixture row first (deterministic empty
   states, never ambient-dependent — parallel-lane residue had broken
   them twice in one suite run before the hardening).
-- Dev instance on 8098 stopped before this report; 8090/8091 main and
-  8092-8097 lane instances untouched.
+- Dev instance on 8098: stopped for the report; restarted once for
+  the post-`a09e352` probe re-verification, then stopped again
+  (port verified free). 8090/8091 main and 8092-8097 lane instances
+  untouched.
 
 ## Unresolved live questions (for a coordinator VM pass)
 
 1. `CheckNum()` body (corpus 11653 name-only) — ERRS documents
    max(starting, used) + 1; live confirmation pending.
-2. `frmCDSubLimit` / `frmCDSub` field-level layout — no decode in
-   corpus/kb; drawer module unused in historical data (0 rows).
+2. `frmCDSubLimit` field-level layout — name-only even after the
+   frmCDSub reclassification above; attributed to the
+   customer-detail family (saved query `~sq_ffrmCDSubLimit`,
+   corpus 1915), NOT the cash drawer; live decode belongs to the
+   customer lane.
