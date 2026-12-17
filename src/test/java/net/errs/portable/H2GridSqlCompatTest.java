@@ -10,6 +10,7 @@ import java.util.UUID;
 import net.errs.common.web.ListGrid;
 import net.errs.internal.accounting.AccountingService;
 import net.errs.internal.customer.CustomerService;
+import net.errs.internal.reminders.ReminderService;
 import org.junit.jupiter.api.Test;
 
 /** QA-OFFICE F2/F3 (2026-15): portable is the DEFAULT profile and runs
@@ -119,6 +120,49 @@ class H2GridSqlCompatTest {
                             "phone fragment matches on H2");
                     assertFalse(rs.next(),
                             "non-matching customer stays out");
+                }
+            }
+        }
+    }
+
+    /** Parity D: the labor-reminder generation SQL (frmCRCreateLabor:
+     *  plan-name lookup by the labor-bound name; last-odometer scalar
+     *  excluding void/deleted work orders) is shared SQL and must
+     *  execute on the portable H2 MODE=MySQL dialect. */
+    @Test
+    void laborReminderSqlExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            c.createStatement().execute(
+                    "CREATE TABLE maintenance_plans"
+                    + " (maintenance_plan_id BIGINT, name VARCHAR(200))");
+            c.createStatement().execute(
+                    "CREATE TABLE work_orders (asset_id BIGINT,"
+                    + " odometer_out BIGINT, status VARCHAR(20),"
+                    + " deleted_at TIMESTAMP)");
+            c.createStatement().execute(
+                    "INSERT INTO maintenance_plans VALUES (7, 'Z1 Alpha')");
+            c.createStatement().execute(
+                    "INSERT INTO work_orders VALUES (3, 500, 'open', NULL),"
+                    + " (3, NULL, 'void', NULL),"
+                    + " (3, 900, 'open', CURRENT_TIMESTAMP)");
+            try (var ps = c.prepareStatement(
+                    ReminderService.planNameLookupSql())) {
+                ps.setString(1, "Z1 Alpha");
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(7L, rs.getLong(1),
+                            "plan name lookup matches on H2");
+                    assertFalse(rs.next());
+                }
+            }
+            try (var ps = c.prepareStatement(
+                    ReminderService.lastOdometerSql())) {
+                ps.setLong(1, 3L);
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals(500L, rs.getLong(1),
+                            "void and deleted work orders do not raise"
+                            + " the last odometer on H2");
                 }
             }
         }
