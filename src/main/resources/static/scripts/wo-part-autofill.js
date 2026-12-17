@@ -4,15 +4,20 @@
 // parts master). Used by the WO detail parts-search pane and the
 // expanded parts window; both post to /workorders/{id}/parts.
 //
-// The lookup reuses the existing capped parts search
-// (GET /api/v1/parts?q=, PartService.list) — no parallel surface. The
-// unit price input is never filled: the engine prices WO lines per
-// customer (contract price / markup matrix via PricingService), and a
-// typed price would bypass that, the vendor-cost resolution and the
-// pricing snapshot; any catalog list price the shop maintains shows as
-// a placeholder hint instead. Unit is not carried: work_order_parts —
-// like legacy tblWOParts — has no unit column, and every imported part
-// is 'each'.
+// Two lookups ride the same keystrokes:
+//  1. the datalist suggestions (GET /api/v1/workorders/part-search,
+//     WorkOrderViewService.partSearch — number/description/alias with
+//     exact-match precedence; round-8 PARITY-PARTS handoff) so typing
+//     an ALIAS offers the part's own number before submit;
+//  2. the auto-fill (GET /api/v1/parts?q=, PartService.list) — no
+//     parallel surface. The unit price input is never filled: the
+//     engine prices WO lines per customer (contract price / markup
+//     matrix via PricingService), and a typed price would bypass that,
+//     the vendor-cost resolution and the pricing snapshot; any catalog
+//     list price the shop maintains shows as a placeholder hint
+//     instead. Unit is not carried: work_order_parts — like legacy
+//     tblWOParts — has no unit column, and every imported part is
+//     'each'.
 (function () {
   'use strict';
   var num = document.querySelector('input[name="partNumber"]');
@@ -21,10 +26,31 @@
   var price = num.form.elements.unitPrice;
   if (!desc || !price) return;
   var baseHint = price.placeholder;
-  var seq = 0, timer = null;
+  var list = num.getAttribute('list');
+  var datalist = list ? document.getElementById(list) : null;
+  var seq = 0, sseq = 0, timer = null;
   function restoreHint() {
     price.placeholder = baseHint;
     price.title = '';
+  }
+  function suggest() {
+    if (!datalist) return;
+    var q = num.value.trim(), my = ++sseq;
+    fetch('/api/v1/workorders/part-search?q=' + encodeURIComponent(q))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (page) {
+        if (my !== sseq || !page) return;
+        datalist.textContent = '';
+        (page.rows || []).forEach(function (row) {
+          var opt = document.createElement('option');
+          opt.value = row.number;
+          opt.label = row.desc;
+          datalist.appendChild(opt);
+        });
+      })
+      // suggestions are advisory: a failed lookup keeps the
+      // server-rendered baseline options
+      .catch(function () {});
   }
   function lookup() {
     var q = num.value.trim(), my = ++seq;
@@ -55,10 +81,11 @@
   }
   num.addEventListener('input', function () {
     clearTimeout(timer);
-    timer = setTimeout(lookup, 250);
+    timer = setTimeout(function () { suggest(); lookup(); }, 250);
   });
   num.addEventListener('change', function () {
     clearTimeout(timer);
+    suggest();
     lookup();
   });
 })();

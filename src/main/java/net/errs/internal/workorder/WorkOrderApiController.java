@@ -43,6 +43,18 @@ public class WorkOrderApiController {
         return view.detail(id);
     }
 
+    /** Live suggestions for the WO part picker datalist
+     *  (WorkOrderViewService.partSearch: part number / description /
+     *  alias with exact-match precedence — the round-8 PARITY-PARTS
+     *  handoff fix). The server-rendered datalist only carries the
+     *  baseline rows; typing queries this endpoint so an alias
+     *  resolves to its part before submit. */
+    @GetMapping("/part-search")
+    public Map<String, Object> partSearch(
+            @RequestParam(required = false) String q) {
+        return Map.of("rows", view.partSearch(q, 50));
+    }
+
     @PostMapping
     public Map<String, Object> create(@RequestBody Map<String, String> b) {
         long id = engines.engine().workOrders().createWo(

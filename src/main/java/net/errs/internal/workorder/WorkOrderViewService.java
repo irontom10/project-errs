@@ -1119,15 +1119,85 @@ public class WorkOrderViewService {
         return t.isEmpty() ? "" : "%" + t + "%";
     }
 
+    /** Alias cross-reference predicate for the WO part picker — the
+     *  proven PartService.list pattern (PARITY-PARTS HANDOFF,
+     *  FIXES-WONEW SUSPECTED): a part matches when its number, its
+     *  description, or ANY of its part_aliases alternate_numbers
+     *  (symmetric tblPartsAlt cross-reference, kb/06
+     *  resolve-ANY-known-number rule) matches the query. EXISTS keeps
+     *  ONE row per part: no duplicate part rows when several aliases
+     *  of the same part match. MySQL and the portable H2 dialect agree
+     *  on every construct used here (WorkOrderPartSearchCompatTest). */
+    static String partSearchWhere() {
+        return " WHERE (? = '' OR p.part_number = ?"
+                + " OR p.part_number LIKE CONCAT(?, '%')"
+                + " OR p.part_number LIKE CONCAT('%', ?, '%')"
+                + " OR p.description LIKE CONCAT('%', ?, '%')"
+                + " OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND (al.alternate_number = ?"
+                + " OR al.alternate_number LIKE CONCAT(?, '%')"
+                + " OR al.alternate_number LIKE CONCAT('%', ?, '%'))))";
+    }
+
+    /** Exact-match precedence (PartService.listRank): exact
+     *  number/alias hits rank 0, prefix hits rank 1, contains/
+     *  description hits rank 2; the part number is the deterministic
+     *  tie breaker inside a rank. */
+    static String partSearchRank() {
+        return " CASE WHEN p.part_number = ?"
+                + " OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alternate_number = ?) THEN 0"
+                + " WHEN p.part_number LIKE CONCAT(?, '%')"
+                + " OR EXISTS (SELECT 1 FROM part_aliases al"
+                + " WHERE al.part_id = p.part_id"
+                + " AND al.alternate_number LIKE CONCAT(?, '%')) THEN 1"
+                + " ELSE 2 END";
+    }
+
+    private static String escapeLikePart(String t) {
+        return t.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+
+    /** WO-side part picker search (Part # box on the WO detail and the
+     *  estimate wizard). Resolves part_number / description / alias
+     *  with exact-match precedence, one row per part, capped by
+     *  {@code limit} (clamped 1..500). */
     public List<Map<String, Object>> partSearch(String q, int limit) {
-        String like = "%" + (q == null ? "" : q.trim()) + "%";
+        String query = q == null ? "" : q.trim();
+        String esc = escapeLikePart(query);
+        int cap = Math.min(500, Math.max(1, limit));
+        String where = partSearchWhere();
+        String rank = partSearchRank();
+        List<Object> args = new ArrayList<>();
+        // WHERE placeholder order: guard, number exact, number prefix,
+        // number contains, description contains, alias exact, alias
+        // prefix, alias contains.
+        args.add(query);
+        args.add(query);
+        args.add(esc + "%");
+        args.add("%" + esc + "%");
+        args.add("%" + esc + "%");
+        args.add(query);
+        args.add(esc + "%");
+        args.add("%" + esc + "%");
+        // RANK placeholder order: exact tier, prefix tier.
+        args.add(query);
+        args.add(query);
+        args.add(esc + "%");
+        args.add(esc + "%");
+        args.add(cap);
         try (Connection conn = ds.getConnection()) {
             return EngineDb.queryList(conn,
-                    "SELECT part_id, part_number,"
-                    + " COALESCE(description, ''), stock_item,"
-                    + " COALESCE(minimum_quantity, 0) FROM parts"
-                    + " WHERE (part_number LIKE ? OR description LIKE ?)"
-                    + " ORDER BY part_number LIMIT ?",
+                    "SELECT p.part_id, p.part_number,"
+                    + " COALESCE(p.description, ''), p.stock_item,"
+                    + " COALESCE(p.minimum_quantity, 0) FROM parts p"
+                    + where
+                    + " ORDER BY " + rank + ", p.part_number"
+                    + " LIMIT ?",
                     rs -> {
                         Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong(1));
@@ -1136,7 +1206,7 @@ public class WorkOrderViewService {
                         m.put("stock", rs.getBoolean(4));
                         m.put("min", rs.getInt(5));
                         return m;
-                    }, like, like, limit);
+                    }, args.toArray());
         } catch (SQLException e) {
             throw new ErrsException.Invariant("part search failed", e);
         }
