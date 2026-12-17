@@ -158,6 +158,7 @@ final class AutosImport {
         laborTracks(db);
         cannedLines(db);
         woSublets(db);
+        altVendors(db);
         // The accounting carry-over (GL journal, AR, AP) runs on the
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
@@ -166,7 +167,7 @@ final class AutosImport {
                 "tblGLChartofAccounts", "tblGLTransactions",
                 "tblTypeofPayment", "tblARPaymentHeader",
                 "tblARPaymentDetail", "tblAPHeader", "tblAPDetail",
-                "tblAPPayments", "tblWOSublet",
+                "tblAPPayments", "tblWOSublet", "tblPartsAltVendors",
                 // Consumed as the customer type/source lookup maps,
                 // not imported as tables (the Python reference rule).
                 "tblCustomerTypes", "tblSourceofCustomer");
@@ -748,6 +749,50 @@ final class AutosImport {
         }
         System.out.printf("tblWOSublet: %d mapped, %d retained only in source%n",
                 mapped, count - mapped);
+    }
+
+    /** tblPartsAltVendors -> vendor_parts: the alternate-vendor
+     *  cost history (the Python reference importer's vendor_parts
+     *  lane). PartNumber/VendorID resolve through the parts/vendors
+     *  maps; an orphan on either side (or a blank VendorID) stays
+     *  in source — vendor_parts.vendor_id/part_id are NOT NULL. The
+     *  legacy PartNumber lands as vendor_part_number; duplicate
+     *  (vendor, part, part number) price-history rows collapse to
+     *  the highest LineNo — F10: last cost wins (the reference's
+     *  uq_vendor_part rule; the schema carries the key as a plain
+     *  index, so the collapse keeps one row per pair by
+     *  construction). Null costs coalesce to 0 (the reference's
+     *  money4 default). No external_record_links entries (the
+     *  part_groups/part_aliases precedent). */
+    private void altVendors(Database db) throws SQLException, IOException {
+        Table t = db.getTable("tblPartsAltVendors");
+        if (t == null) return;
+        Map<String,Object[]> byKey = new LinkedHashMap<>();
+        int count = 0;
+        for (Row row : t) {
+            count++;
+            String pid = Objects.toString(row.get("PartNumber"), "").trim();
+            String vid = Objects.toString(row.get("VendorID"), "").trim();
+            Long part = pid.isEmpty() ? null : ref("parts", pid);
+            Long vendor = vid.isEmpty() ? null : ref("vendors", vid);
+            if (part == null || vendor == null) continue;
+            long ln = row.get("LineNo") instanceof Number n
+                    ? n.longValue() : 0;
+            String key = vendor + "\u0000" + part + "\u0000" + pid;
+            Object[] prev = byKey.get(key);
+            if (prev == null || ln >= (Long) prev[0])
+                byKey.put(key, new Object[] {ln, vendor, part, pid,
+                        zero(row.get("Cost"))});
+        }
+        int mapped = 0;
+        for (Object[] v : byKey.values()) {
+            exec(c, "INSERT INTO vendor_parts (vendor_id, part_id,"
+                    + " vendor_part_number, last_unit_cost)"
+                    + " VALUES (?, ?, ?, ?)", v[1], v[2], v[3], v[4]);
+            mapped++;
+        }
+        System.out.printf("tblPartsAltVendors: %d mapped, %d retained"
+                + " only in source%n", mapped, count - mapped);
     }
 
     /** A legacy year cell (tblCanedHeader EarlyYear/LateYear): a
