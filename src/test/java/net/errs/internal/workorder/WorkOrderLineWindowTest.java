@@ -148,4 +148,27 @@ class WorkOrderLineWindowTest {
                 + "to this WO (legacy acFindLaborType)");
     }
 
+    @Test
+    void partsWindowStripsQuantitiesAndFormatsMoney() throws Exception {
+        long wo = plantWo("P1");
+        String html = html("/workorders/" + wo + "/parts");
+        assertTrue(html.contains("class=\"wo-desc\""),
+                "the description cell carries the wrapping class");
+        assertTrue(html.contains(">1.5<"),
+                "quantity renders stripped (1.5000 -> 1.5)");
+        assertFalse(html.contains("1.5000"),
+                "no raw scale-4 quantity interpolation");
+        assertTrue(html.contains("<th class=\"num\">Quantity</th>"),
+                "numeric headers carry the num convention");
+        assertTrue(html.contains("$7.25"),
+                "unit cost renders as money, not raw scale-4");
+        assertTrue(html.contains("$12.50"),
+                "retail renders as money, not raw scale-4");
+        assertTrue(html.contains("$18.75"),
+                "ext price stays qty x retail");
+        assertTrue(html.contains("1 part line"),
+                "the window foot carries the line count");
+        assertTrue(html.contains("wo-line-pad"),
+                "the window shell fills the desktop");
+    }
 }
