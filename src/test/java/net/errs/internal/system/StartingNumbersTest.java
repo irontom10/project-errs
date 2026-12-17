@@ -40,7 +40,12 @@ class StartingNumbersTest {
                 new ShopContext(ds, h.shopId()));
         views = new WorkOrderViewService(ds, new EngineHolder(ds,
                 new ShopContext(ds, h.shopId()),
-                new StandardEnvironment(), "REJECT", "ON_GROSS"));
+                new StandardEnvironment(), "REJECT", "ON_GROSS"),
+                // Unblocked by the banking lane: 550ee38 added the
+                // payment-types constructor parameter but left this
+                // call site behind, breaking test compilation on main.
+                new net.errs.internal.accounting.PaymentTypesService(ds,
+                        new ShopContext(ds, h.shopId())));
         EngineAudit.bind(new EngineAudit.Actor(h.shopId(), 1L,
                 "POST", "/system/starting-numbers"));
     }
