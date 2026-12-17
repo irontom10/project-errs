@@ -2,6 +2,7 @@ package net.errs.portable;
 
 import com.healthmarketscience.jackcess.*;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.sql.*;
 import java.util.*;
 import static net.errs.engine.EngineDb.*;
@@ -41,6 +42,12 @@ final class AutosImport {
     private final long shopId;
     private final Map<String,Map<String,Long>> ids = new HashMap<>();
     private final Map<Long,Integer> lines = new HashMap<>();
+    /** Shop A–D price level ids, seeded at import start. */
+    private final Map<String, Long> priceLevelIds = new LinkedHashMap<>();
+    /** Lazy shop stock locations: code (upper) -> id, plus the
+     *  MAIN/first fallback for legacy Location codes ERRS lacks. */
+    private Map<String, Long> locations;
+    private Long defaultLocation;
 
     /** Default: legacy CompanyName is the company name (current
      *  behavior); 'person' treats a name without a contact as a
@@ -73,6 +80,10 @@ final class AutosImport {
         }
         exec(c,"INSERT INTO external_systems(external_system_id,system_code,display_name,system_kind)"
                 +" VALUES(1,'autos2000','Autos2000','access')");
+        // The import is the explicit setup moment that carries the
+        // legacy RetailPrice A–D data: seed the shop's price levels
+        // first so part_prices rows have somewhere to land.
+        seedPriceLevels();
         for (Mapping m : TABLES) {
             lines.clear();
             var map = new HashMap<String,Long>();
@@ -97,6 +108,7 @@ final class AutosImport {
                 if (m.target().equals("assets") && ref("customers",row.get("CustomerID"))!=null)
                     exec(c,"INSERT INTO asset_customer_links(asset_id,customer_id) VALUES(?,?)",id,ref("customers",row.get("CustomerID")));
                 if (m.target().equals("customers")) contact(id,row);
+                if (m.target().equals("parts")) partSupply(id,row);
                 if (m.target().equals("work_orders"))
                     exec(c,"INSERT INTO mdb_work_totals VALUES(?,?,?,?,?,?,?,?,?,?)",id,
                             row.get("WOLaborTotal"),row.get("WOPartsTotal"),row.get("WOSubletTotal"),
@@ -105,8 +117,12 @@ final class AutosImport {
             }
             System.out.printf("%s: %d mapped, %d retained only in source%n",m.source(),map.size(),count-map.size());
         }
+        groups(db);
+        partAlts(db);
+        Set<String> dedicated = Set.of("tblPartGroup", "tblPartsAlt");
         for (String name : db.getTableNames())
-            if (TABLES.stream().noneMatch(m -> m.source().equalsIgnoreCase(name)))
+            if (TABLES.stream().noneMatch(m -> m.source().equalsIgnoreCase(name))
+                    && dedicated.stream().noneMatch(name::equalsIgnoreCase))
                 System.out.printf("%s: %d retained only in source%n",name,db.getTable(name).getRowCount());
     }
 
@@ -161,6 +177,20 @@ final class AutosImport {
                 f.put("is_tire",yes(r,"IsTire"));
                 f.put("taxable",yes(r,"PartTaxable"));
                 f.put("group_id",r.get("GroupID"));
+                // Direct carries (kb/13): stocking quantities and
+                // charges land on the parts columns they exist for.
+                // Vendor link, retail prices and the opening on-hand
+                // quantity need the new part id: partSupply.
+                if (r.get("MinQuan") instanceof Number n && n.longValue() >= 0)
+                    f.put("minimum_quantity",BigDecimal.valueOf(n.longValue()));
+                if (r.get("ReorderQuan") instanceof Number n && n.longValue() >= 0)
+                    f.put("reorder_quantity",BigDecimal.valueOf(n.longValue()));
+                if (r.get("HazWaste") instanceof Number n)
+                    f.put("hazardous_charge",n);
+                if (r.get("FET") instanceof Number n)
+                    f.put("federal_excise_tax",n);
+                if (r.get("CoreDep") instanceof Number n)
+                    f.put("core_charge",n);
             }
             case "work_orders" -> {
                 Long customer = ref("customers",r.get("CustomerID"));
@@ -256,5 +286,155 @@ final class AutosImport {
             default -> throw new IllegalStateException(table);
         }
         return true;
+    }
+
+    /** The shop's A–D price levels, same shape as
+     *  PartService.setupPriceLevels (idempotent on code). */
+    private void seedPriceLevels() throws SQLException {
+        for (String code : List.of("A", "B", "C", "D")) {
+            Long existing = querySingle(c,
+                    "SELECT price_level_id FROM price_levels"
+                    + " WHERE shop_id = ? AND code = ?",
+                    rs -> rs.getLong(1), shopId, code);
+            priceLevelIds.put(code, existing != null ? existing
+                    : insertReturnKey(c, "INSERT INTO price_levels"
+                            + " (shop_id, code, description) VALUES (?, ?, ?)",
+                            shopId, code, "Price " + code));
+        }
+    }
+
+    /** Vendor link, retail prices and the opening on-hand quantity
+     *  for one imported part. Legacy tblParts carries ONE vendor
+     *  (VedorID) and cost (UnitPrice); ERRS carries them in
+     *  vendor_parts, the RetailPrice A–D columns against the shop's
+     *  price levels in part_prices, and OnHand as an opening
+     *  inventory movement (the derived on-hand is a movement sum). */
+    private void partSupply(long partId, Row r) throws SQLException {
+        Long vendor = ref("vendors", r.get("VedorID"));
+        if (vendor != null) {
+            exec(c, "INSERT INTO vendor_parts (vendor_id, part_id, last_unit_cost)"
+                    + " VALUES (?, ?, ?)", vendor, partId, r.get("UnitPrice"));
+        }
+        String[][] retail = {{"RetailPrice", "A"}, {"RetailPriceB", "B"},
+                {"RetailPriceC", "C"}, {"RetailPriceD", "D"}};
+        for (String[] pair : retail) {
+            if (r.get(pair[0]) != null) {
+                exec(c, "INSERT INTO part_prices (part_id, price_level_id, unit_price)"
+                        + " VALUES (?, ?, ?)", partId, priceLevelIds.get(pair[1]),
+                        r.get(pair[0]));
+            }
+        }
+        if (r.get("OnHand") instanceof Number onHand
+                && onHand.doubleValue() != 0) {
+            Long location = locationFor(Objects.toString(r.get("Location"), ""));
+            if (location != null) {
+                exec(c, "INSERT INTO inventory_movements (part_id,"
+                        + " stock_location_id, quantity_change, movement_kind,"
+                        + " unit_cost, reference, notes)"
+                        + " VALUES (?, ?, ?, 'adjustment', ?, 'mdb-import',"
+                        + " 'opening balance from Autos2000 tblParts.OnHand')",
+                        partId, location,
+                        BigDecimal.valueOf(onHand.doubleValue()),
+                        r.get("UnitPrice"));
+            }
+        }
+    }
+
+    /** Shop stock locations by code (upper). The legacy Location
+     *  codes mostly predate ERRS (fitting shelves, INT, …) and the
+     *  shop usually has a single MAIN location, so an unmatched
+     *  code falls back to the shop's MAIN (or first) location
+     *  rather than dropping the quantity. */
+    private Long locationFor(String code) throws SQLException {
+        if (locations == null) {
+            locations = new LinkedHashMap<>();
+            for (Object[] row : queryList(c,
+                    "SELECT stock_location_id, code FROM stock_locations"
+                    + " WHERE shop_id = ? ORDER BY stock_location_id",
+                    rs -> new Object[] {rs.getLong(1), rs.getString(2)}, shopId)) {
+                locations.put(((String) row[1]).trim().toUpperCase(Locale.ROOT),
+                        (Long) row[0]);
+            }
+            defaultLocation = locations.isEmpty() ? null
+                    : locations.getOrDefault("MAIN",
+                            locations.values().iterator().next());
+        }
+        Long hit = locations.get(code.trim().toUpperCase(Locale.ROOT));
+        return hit != null ? hit : defaultLocation;
+    }
+
+    /** tblPartGroup -> part_groups: the legacy group master (the
+     *  schema's typo'd 'Upadate' column per kb/03). part_groups has
+     *  a composite PK, so rows land through exec() — no generated
+     *  key and no external_record_links entry. NOT NULL numeric
+     *  columns coalesce nulls to 0. */
+    private void groups(Database db) throws SQLException, IOException {
+        Table t = db.getTable("tblPartGroup");
+        if (t == null) return;
+        int count = 0;
+        int mapped = 0;
+        for (Row row : t) {
+            count++;
+            String gid = Objects.toString(row.get("GroupID"), "").trim();
+            if (gid.isEmpty()) continue;
+            exec(c, "INSERT INTO part_groups (group_id, shop_id, description,"
+                    + " update_flag, use_markup, min1, max1, percent1, min2,"
+                    + " max2, percent2, min3, max3, percent3, min4, max4,"
+                    + " percent4, b_price, c_price, d_price)"
+                    + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    gid, shopId,
+                    Objects.toString(row.get("Description"), ""),
+                    yes(row, "Upadate"), yes(row, "UseMarkup"),
+                    zero(row.get("Min1")), zero(row.get("Max1")),
+                    zero(row.get("Percent1")), zero(row.get("Min2")),
+                    zero(row.get("Max2")), zero(row.get("Percent2")),
+                    zero(row.get("Min3")), zero(row.get("Max3")),
+                    zero(row.get("Percent3")), zero(row.get("Min4")),
+                    zero(row.get("Max4")), zero(row.get("Percent4")),
+                    zero(row.get("BPrice")), zero(row.get("CPrice")),
+                    zero(row.get("DPrice")));
+            mapped++;
+        }
+        System.out.printf("tblPartGroup: %d mapped, %d retained only in source%n",
+                mapped, count - mapped);
+    }
+
+    /** tblPartsAlt -> part_aliases: the symmetric cross-reference
+     *  (kb/06). AltNumber lands as kind 'alternate' (the catalog
+     *  list search and the legacy Part Search alternate-number
+     *  field), SKUNumber as kind 'sku' (the Alternate SKU field)
+     *  when present and distinct. Rows without a mapped part stay
+     *  in source. */
+    private void partAlts(Database db) throws SQLException, IOException {
+        Table t = db.getTable("tblPartsAlt");
+        if (t == null) return;
+        int count = 0;
+        int mapped = 0;
+        for (Row row : t) {
+            count++;
+            Long part = ref("parts", row.get("PartID"));
+            String alt = Objects.toString(row.get("AltNumber"), "").trim();
+            String sku = Objects.toString(row.get("SKUNumber"), "").trim();
+            if (part == null) continue;
+            boolean any = false;
+            if (!alt.isEmpty()) {
+                exec(c, "INSERT INTO part_aliases (part_id, alternate_number,"
+                        + " alias_kind) VALUES (?, ?, 'alternate')", part, alt);
+                any = true;
+            }
+            if (!sku.isEmpty() && !sku.equals(alt)) {
+                exec(c, "INSERT INTO part_aliases (part_id, alternate_number,"
+                        + " alias_kind) VALUES (?, ?, 'sku')", part, sku);
+                any = true;
+            }
+            if (any) mapped++;
+        }
+        System.out.printf("tblPartsAlt: %d mapped, %d retained only in source%n",
+                mapped, count - mapped);
+    }
+
+    private static BigDecimal zero(Object v) {
+        return v instanceof Number ? new BigDecimal(v.toString())
+                : BigDecimal.ZERO;
     }
 }
