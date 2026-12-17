@@ -159,6 +159,61 @@ class MigrationRunnerTest {
         }
     }
 
+    /** 0020: the system/interchange lane (QB+Peachtree export marks,
+     *  attachments, security groups, screen sorts, starting numbers).
+     *  Fresh H2 shops gain every table; a rerun is a no-op. */
+    @Test
+    void systemInterchangeTablesConverge() throws Exception {
+        try (Connection c = freshShop()) {
+            for (String t : List.of("export_marks", "attachments",
+                    "user_groups", "user_group_members",
+                    "user_group_permissions", "screen_sorts",
+                    "starting_numbers")) {
+                assertFalse(table(c, t), t + " must not pre-exist");
+            }
+            MigrationRunner.run(c, 1);
+            for (String t : List.of("export_marks", "attachments",
+                    "user_groups", "user_group_members",
+                    "user_group_permissions", "screen_sorts",
+                    "starting_numbers")) {
+                assertTrue(table(c, t), t + " must exist after 0020");
+            }
+            assertTrue(versions(c).contains("0020_system_interchange"));
+            // Effect probes parse and succeed on the empty tables.
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT mark_id FROM export_marks LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT attachment_id FROM attachments LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT group_id FROM user_groups LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT sort_id FROM screen_sorts LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT shop_id FROM starting_numbers LIMIT 1", rs -> 1));
+        }
+    }
+
+    /** 0020 hand-applied convergence: a database where the tables were
+     *  created by hand (no ledger row) records the version without
+     *  re-running the DDL. */
+    @Test
+    void systemInterchangeHandAppliedIsRecordedWithoutRerun()
+            throws Exception {
+        try (Connection c = freshShop()) {
+            try (var s = c.createStatement()) {
+                s.execute("CREATE TABLE export_marks (mark_id BIGINT"
+                        + " NOT NULL, shop_id BIGINT NOT NULL,"
+                        + " work_order_id BIGINT NOT NULL,"
+                        + " system_code VARCHAR(10) NOT NULL,"
+                        + " exported_at DATETIME(6) NOT NULL,"
+                        + " exported_by BIGINT, undone_at DATETIME(6),"
+                        + " undone_by BIGINT)");
+            }
+            MigrationRunner.run(c, 1);
+            assertTrue(versions(c).contains("0020_system_interchange"));
+        }
+    }
+
     @Test
     void zipSeedLoadsTheUsDatasetOnce() throws Exception {
         try (Connection c = freshShop()) {
