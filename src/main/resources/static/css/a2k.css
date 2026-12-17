@@ -463,6 +463,14 @@ html, body {
   justify-content: center;
   z-index: 100;
 }
+/* The hidden ATTRIBUTE must close a dialog backdrop: author styles
+   outrank the UA [hidden] rule, so the display:flex above kept a
+   "closed" backdrop rendered — and intercepting every click on the
+   page (real-browser finding on the purchasing PO Quick Add dialogs,
+   round-8 item 5; purchasing/form.html had to scope a local
+   workaround). The attribute-qualified selector outranks the class
+   rule (0,2,0 > 0,1,0), so no !important is needed. */
+.a2k-dialog-backdrop[hidden] { display: none; }
 .a2k-dialog { min-width: 480px; max-width: 900px; }
 .a2k-dialog-head {
   background: var(--a2k-maroon);
