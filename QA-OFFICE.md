@@ -691,3 +691,40 @@ Full suite **464/464**.
 
 Service read + schema-width audit (both profiles); 12-check live
 battery; 8-assertion edge test; suite 464/464.
+
+## Round FX-1 — display-total tolerance (VEGA session, Dec 17)
+
+Green-light: Jesse Dec 17 ("find and fix all day non stop" toward the
+New Year swap). Fixed the known defect: sorting closed WOs by Total
+400ed on legacy rows with negative part quantity — displayTotals now
+takes WoCalculator.computeTolerant (legacy return/credit rows,
+negative tax rates and null money fields sum as stored; per-line
+HALF-UP rounding matches SQL woTotal). EstimateViewService.estimateTotals
+takes the same path. Strict compute stays on close-out/posting
+(negativeHoursRejected contract unchanged).
+
+Red->green: WoDisplayToleranceTest (engine fixture rows + pure
+calculator contract). Affected battery 51/51 green. Commit b851db0.
+
+Full suite 793: 6F+2E, all attributed away from this change —
+WorkOrderClosedGridTest.searchScopesTotalsAndSortsApply = uncommitted
+numericSort WIP in the shared tree (green at clean HEAD with the WIP
+stashed); VehicleWritePathTest.oversizedVehicleFieldsAreRejectedAtTheEdge
++ ZipCodesGridTest.customerAddressFormWiresZipAutocomplete = red at
+clean HEAD — ambient state: the Dec 17 10:55 wipe-import died
+pre-fix (uq_part_alias; importer fixed in 89a3f73) and the shop was
+never re-imported (mdb_source/part_aliases/external_record_links all 0);
+remaining 5 = transient full-suite collisions (green alone).
+
+## OPEN (FX-1)
+
+- Shop 363 is empty pending the owner's Wipe & Import re-run (the
+  importer fix landed; the two red-at-HEAD tests above should clear
+  after re-import). Owner-gated — VEGA did not run it.
+- numericSort WIP (ListGrid sortSql + three grids + H2GridSqlCompatTest)
+  sits uncommitted in the shared tree and breaks
+  WorkOrderClosedGridTest.searchScopesTotalsAndSortsApply — owner to
+  finish or revert.
+- Standing find-and-fix driver live: cron c2ee681fedd9, queue
+  ~/.hermes/cache/errs-fx-queue.json, runbook
+  ~/.hermes/cache/errs-fx-driver-prompt.txt.
