@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Export To QuickBooks')}"></head>
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead(${title})}"></head>
 <body class="errs-adaptive">
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
@@ -85,7 +85,7 @@
           <h2>Export Files</h2>
           <ul>
             <li th:each="name : ${recent}">
-              <a th:href="@{/system/{s}-export/file(name=${name})(s=${system})}" th:text="${name}">QBExport.iif</a>
+              <a th:href="@{'/system/' + ${system} + '-export/file?name=' + ${name}}" th:text="${name}">QBExport.iif</a>
             </li>
           </ul>
         </th:block>
