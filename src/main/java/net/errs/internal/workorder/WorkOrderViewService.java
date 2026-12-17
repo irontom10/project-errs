@@ -190,7 +190,7 @@ public class WorkOrderViewService {
                 new ListGrid.Column("model", "Model", "text",
                         "COALESCE(a.model, '')"),
                 new ListGrid.Column("status", "Status", "text",
-                        "w.status"),
+                        WoStatusLabels.sqlExpr("w.status")),
                 new ListGrid.Column("vehicle", "Vehicle", "text",
                         "COALESCE(a.unit_number, a.vin, '')"),
                 new ListGrid.Column("total", "Total", "number", total),

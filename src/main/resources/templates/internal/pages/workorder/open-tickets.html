@@ -56,7 +56,7 @@
               <td th:text="${r.received}"></td><td th:text="${r.model}"></td>
             </th:block>
             <th:block th:if="${tab == 'workorders'}">
-              <td th:text="${r.status}"></td><td th:text="${r.vehicle}"></td>
+              <td th:text="${T(net.errs.internal.workorder.WoStatusLabels).label(r.status)}"></td><td th:text="${r.vehicle}"></td>
             </th:block>
             <th:block th:if="${tab == 'counter'}">
               <td th:text="${r.phone}"></td><td th:text="${r.completed}" title="Work-order completion date"></td>
