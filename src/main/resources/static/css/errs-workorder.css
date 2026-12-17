@@ -15,7 +15,8 @@
 .wo-page .a2k-fieldrow .a2k-input, .wo-page .a2k-fieldrow .a2k-select, .wo-page .a2k-fieldrow .a2k-textarea { width:100%; min-width:0; max-width:100%; }
 .wo-page .a2k-fieldrow .wide { grid-column:2 / -1; }
 .wo-page .a2k-fieldrow .a2k-btn { min-width:0; white-space:normal; justify-self:stretch; }
-.wo-page .wo-vehicle-form > button { grid-column:2 / -1; }
+.wo-page .wo-vehicle-link { color:inherit; text-decoration:none; }
+.wo-page .wo-vehicle-link:hover { text-decoration:underline; }
 .wo-page .wo-edit-fields > .a2k-tbbtn { grid-column:1 / -1; }
 .wo-page .wo-inline-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:center; min-width:0; margin-top:4px; }
 .wo-page .wo-inline-form .a2k-input { width:100%; min-width:0; max-width:100%; }

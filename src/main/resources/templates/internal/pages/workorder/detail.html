@@ -251,7 +251,13 @@
                  th:text="${required_at} ?: ''">r</div>
           </div>
           <div class="a2k-panelbox wo-vehicle">
-            <span class="t">Vehicle Information</span>
+            <!-- legacy frmVehicleEdit parity: the panel header opens
+                 the vehicle record on its own page (no in-page
+                 vehicle switcher anymore) -->
+            <a class="t wo-vehicle-link" th:if="${assetId != null}"
+               th:href="@{/vehicles/{id}(id=${assetId})}"
+               title="Open vehicle record">Vehicle Information</a>
+            <span class="t" th:unless="${assetId != null}">Vehicle Information</span>
             <div class="row"><span class="k">Vehicle</span>
               <span th:text="${vehicle}">v</span></div>
             <div class="row4"><span class="k">Trans</span>
@@ -268,20 +274,6 @@
               <span th:text="${color}">c</span></div>
             <div class="row4"><span class="k">Dry Axle</span><span></span>
               <span class="k">Air Cond</span><span></span></div>
-            <!-- legacy frmWOChangeVehicle: re-point the WO vehicle -->
-            <form method="post" th:if="${linesEditable}"
-                  th:action="@{/workorders/{id}/vehicle(id=${id})}"
-                  class="a2k-fieldrow wo-vehicle-form">
-              <label class="a2k-label">Vehicle</label>
-              <select class="a2k-select" name="assetId">
-                <option value="">(none)</option>
-                <option th:each="v : ${vehicles}" th:value="${v.id}"
-                        th:text="${v.unit + ' ' + v.make + ' ' + v.model}"
-                        th:selected="${assetId != null
-                            and assetId == v.id}">v</option>
-              </select>
-              <button class="a2k-btn" type="submit">Change Vehicle</button>
-            </form>
           </div>
       </section>
       <div class="wo-workspace">
