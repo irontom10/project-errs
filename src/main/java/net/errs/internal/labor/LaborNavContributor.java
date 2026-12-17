@@ -16,6 +16,8 @@ public class LaborNavContributor implements NavMenuContributor {
                 new NavItem("Labor Types", "/labor"),
                 new NavItem("Labor Track Types", "/labor/tracks"),
                 new NavItem("Labor Prices", "/labor/prices"),
-                new NavItem("Employee Rates", "/labor/employees")));
+                new NavItem("Employee Rates", "/labor/employees"),
+                new NavItem("Employee Commissions",
+                        "/labor/commissions")));
     }
 }

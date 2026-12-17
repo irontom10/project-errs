@@ -617,6 +617,140 @@ public class LaborService {
                 shopId));
     }
 
+    // ---- commission summary (frmCOMPartsLabor, 0023) ----
+
+    /** One employee's commissioned-lines summary. employeeId is null
+     *  for the (unattributed) row: commissioned lines whose legacy
+     *  line-level EmployeeID was empty (snap20's only PComp row
+     *  carries none). Amounts are engine-computed: labor totals
+     *  round HALF-UP per line (kb/08 §2.2 LaborTotal), parts totals
+     *  are quantity x price (qryEmpComParts currencytozero). */
+    public record CommissionRow(Long employeeId, String employeeCode,
+                                String name, long laborLines,
+                                BigDecimal laborCommission,
+                                long partLines, BigDecimal partCommission) {
+        public BigDecimal total() {
+            return laborCommission.add(partCommission);
+        }
+    }
+
+    /** The summary plus its report-footer grand totals (rptCOMLabor /
+     *  rptCOMPart footers, corpus 40179-40350). */
+    public record CommissionSummary(java.util.List<CommissionRow> rows,
+                                    BigDecimal laborCommission,
+                                    BigDecimal partCommission) {
+        public BigDecimal total() {
+            return laborCommission.add(partCommission);
+        }
+    }
+
+    /** The summary query as (sql, args) — exposed so the portable
+     *  H2GridSqlCompatTest can execute the REAL fragment against the
+     *  H2 MODE=MySQL dialect, not a mirror. */
+    public record CommissionSql(String sql, java.util.List<Object> args) {}
+
+    /**
+     * Build the commission summary query. Legacy semantics (kb corpus):
+     * qryEmpComLabor filters "LComp=-1 AND LCompDate Between
+     * txtEmpSumFrom And txtEmpSumTo" (kb/05-query-sql.sql:433);
+     * qryEmpComParts filters "PComp=-1" ONLY — no date predicate
+     * (:434) — so parts commissions span all periods. Attribution is
+     * the line-level EmployeeID on both tables. The Between window is
+     * day-inclusive (from 00:00 up to excluding to+1day 00:00) and a
+     * null bound widens that side. Shop isolation: work_order_labor /
+     * work_order_parts are unscoped, so every line must hang off a
+     * work order of THIS shop (the EMPLOYEE_STATS pattern). Typed
+     * binds only — no string literals inside the SQL functions.
+     */
+    public static CommissionSql commissionSummarySql(
+            java.time.LocalDate from, java.time.LocalDate to,
+            Long employeeId, long shopId) {
+        StringBuilder sql = new StringBuilder()
+                .append(" SELECT e.employee_id,"
+                + " COALESCE(e.employee_code, '') AS employee_code,"
+                + " CASE WHEN e.employee_id IS NULL"
+                + " THEN '(unattributed)' ELSE TRIM(CONCAT(e.first_name,"
+                + " ' ', e.last_name)) END AS name,"
+                + " x.labor_lines, x.labor_commission, x.part_lines,"
+                + " x.part_commission"
+                + " FROM (SELECT agg.eid, SUM(agg.labor_lines)"
+                + " AS labor_lines, SUM(agg.labor_commission)"
+                + " AS labor_commission, SUM(agg.part_lines)"
+                + " AS part_lines, SUM(agg.part_commission)"
+                + " AS part_commission FROM (")
+                .append(" SELECT COALESCE(wl.employee_id, 0) AS eid,"
+                + " COUNT(*) AS labor_lines,"
+                + " COALESCE(SUM(ROUND(COALESCE(wl.estimated_hours, 0)"
+                + " * COALESCE(wl.hourly_rate, 0), 2)), 0)"
+                + " AS labor_commission, 0 AS part_lines,"
+                + " 0 AS part_commission FROM work_order_labor wl"
+                + " WHERE wl.lcomp = TRUE AND EXISTS (SELECT 1 FROM"
+                + " work_orders wo WHERE wo.work_order_id ="
+                + " wl.work_order_id AND wo.shop_id = ?)");
+        java.util.List<Object> args = new ArrayList<>();
+        args.add(shopId);
+        if (from != null) {
+            sql.append(" AND wl.lcomp_date >= ?");
+            args.add(java.sql.Timestamp.valueOf(from.atStartOfDay()));
+        }
+        if (to != null) {
+            sql.append(" AND wl.lcomp_date < ?");
+            args.add(java.sql.Timestamp
+                    .valueOf(to.plusDays(1).atStartOfDay()));
+        }
+        sql.append(" GROUP BY COALESCE(wl.employee_id, 0)")
+                .append(" UNION ALL")
+                .append(" SELECT COALESCE(wp.employee_id, 0), 0, 0,"
+                + " COUNT(*),"
+                + " COALESCE(SUM(ROUND(COALESCE(wp.quantity, 0)"
+                + " * COALESCE(wp.unit_price, 0), 2)), 0)"
+                + " FROM work_order_parts wp"
+                + " WHERE wp.pcomp = TRUE AND EXISTS (SELECT 1 FROM"
+                + " work_orders wo WHERE wo.work_order_id ="
+                + " wp.work_order_id AND wo.shop_id = ?)");
+        args.add(shopId);
+        sql.append(" GROUP BY COALESCE(wp.employee_id, 0)")
+                .append(" ) agg GROUP BY agg.eid")
+                .append(" ) x LEFT JOIN employees e"
+                + " ON e.employee_id = x.eid");
+        if (employeeId != null) {
+            // cboEmpSum narrows to one employee; the (unattributed)
+            // eid=0 sentinel never matches a real employee id.
+            sql.append(" WHERE e.employee_id = ?");
+            args.add(employeeId);
+        }
+        sql.append(" ORDER BY CASE WHEN e.employee_id IS NULL"
+                + " THEN 1 ELSE 0 END, 3, e.employee_id");
+        return new CommissionSql(sql.toString(), args);
+    }
+
+    /** Employee commission summary for the frmCOMPartsLabor surface
+     *  (read-only; migration 0023 columns). */
+    public CommissionSummary commissionSummary(java.time.LocalDate from,
+                                               java.time.LocalDate to,
+                                               Long employeeId) {
+        CommissionSql q = commissionSummarySql(from, to, employeeId,
+                shopId);
+        return db.inTx(conn -> {
+            java.util.List<CommissionRow> rows =
+                    net.errs.engine.EngineDb.queryList(conn, q.sql(),
+                            rs -> new CommissionRow(
+                                    rs.getObject(1) == null
+                                            ? null : rs.getLong(1),
+                                    rs.getString(2), rs.getString(3),
+                                    rs.getLong(4), rs.getBigDecimal(5),
+                                    rs.getLong(6), rs.getBigDecimal(7)),
+                            q.args().toArray());
+            BigDecimal labor = BigDecimal.ZERO;
+            BigDecimal parts = BigDecimal.ZERO;
+            for (CommissionRow r : rows) {
+                labor = labor.add(r.laborCommission());
+                parts = parts.add(r.partCommission());
+            }
+            return new CommissionSummary(rows, labor, parts);
+        });
+    }
+
     /** Shop price levels, for form selects. */
     public java.util.List<PartService.LevelRow> levels() {
         return db.inTx(conn -> net.errs.engine.EngineDb.queryList(conn,
