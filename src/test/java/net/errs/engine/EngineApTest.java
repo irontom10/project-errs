@@ -159,9 +159,12 @@ class EngineApTest {
         assertEquals("paid", detail.get("status"));
         assertEquals(0, BigDecimal.ZERO.compareTo(vendorBalance(vendor)),
                 "balance must net to zero");
-        assertTrue(ap.bills("", "paid", 0, 100).stream()
+        // Query by this test's unique invoice number: the shared dev
+        // shop now holds more than the 100-row list window, so an
+        // empty-query assertion would rot as shop data grows.
+        assertTrue(ap.bills(invoice, "paid", 0, 100).stream()
                 .anyMatch(b -> b.id() == billId));
-        assertTrue(ap.bills("", "open", 0, 100).stream()
+        assertTrue(ap.bills(invoice, "open", 0, 100).stream()
                 .noneMatch(b -> b.id() == billId));
     }
 
