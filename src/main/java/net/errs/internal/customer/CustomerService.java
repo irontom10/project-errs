@@ -313,6 +313,33 @@ public class CustomerService {
 
     // ---- contacts / addresses --------------------------------------
 
+    /** Alternate customer contacts (legacy tblCustomersAlt;
+     *  qryCustomersAltCustomer / ~sq_cfrmCustomerAltSub datasheet —
+     *  alt CompanyName, ContactFirstName & " " & ContactLastName as
+     *  Name, PhoneNumber; migration 0023, imported from the MDB). */
+    public List<Map<String, Object>> alts(long customerId) {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.queryList(c,
+                    "SELECT alt_id, COALESCE(company_name, ''),"
+                    + " TRIM(CONCAT(COALESCE(contact_first_name, ''), '',"
+                    + " ' ', COALESCE(contact_last_name, ''))),"
+                    + " COALESCE(phone_number, ''), vehicle_id"
+                    + " FROM customer_alts WHERE customer_id = ?"
+                    + " ORDER BY alt_id",
+                    rs -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong(1));
+                        m.put("company", rs.getString(2));
+                        m.put("name", rs.getString(3));
+                        m.put("phone", rs.getString(4));
+                        m.put("vehicleId", rs.getObject(5));
+                        return m;
+                    }, customerId);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("customer alts failed", e);
+        }
+    }
+
     public List<Map<String, Object>> contacts(long customerId) {
         try (Connection c = ds.getConnection()) {
             return EngineDb.queryList(c,

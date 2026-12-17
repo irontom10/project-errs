@@ -30,7 +30,10 @@ final class AutosImport {
         new Mapping("tblWorkorders","WorkorderID","work_orders","work_order_id",
                 "complaint","Problem","recommendations","Recomandation","purchase_order_reference","PurchaseOrderNumber"),
         new Mapping("tblWOLabor","LaborID","work_order_labor","work_order_labor_id"),
-        new Mapping("tblWOParts","WorkOrderPartID","work_order_parts","work_order_part_id")
+        new Mapping("tblWOParts","WorkOrderPartID","work_order_parts","work_order_part_id"),
+        new Mapping("tblCustomersAlt","AltCustomerID","customer_alts","customer_alt_id",
+                "company_name","CompanyName","contact_first_name","ContactFirstName",
+                "contact_last_name","ContactLastName","phone_number","PhoneNumber")
     );
 
     private final Connection c;
@@ -209,6 +212,13 @@ final class AutosImport {
                     f.put("taxable",yes(r,"LaborTaxable"));
                     f.put("warranty",yes(r,"LWarranty"));
                     f.put("completed_at",r.get("LCompDate"));
+                    // 0023: the commission flag/date the legacy
+                    // qryEmpComLabor filters by (LComp=-1 AND LCompDate
+                    // Between; kb/05-query-sql.sql:433). completed_at
+                    // keeps its historical mapping (LCompDate was the
+                    // only date on the line).
+                    f.put("lcomp",yes(r,"LComp"));
+                    f.put("lcomp_date",r.get("LCompDate"));
                     for (String k : List.of("ActualTime","EstTime"))
                         if (r.get(k) instanceof Number n && n.doubleValue()>=0)
                             f.put(k.equals("ActualTime")?"actual_hours":"estimated_hours",n);
@@ -223,7 +233,25 @@ final class AutosImport {
                     f.put("taxable",yes(r,"PartTaxable"));
                     f.put("warranty",yes(r,"PWarranty"));
                     f.put("completed_at",r.get("PCompDate"));
+                    // 0023: the commission flag/date (legacy
+                    // qryEmpComParts PComp=-1; kb/05-query-sql.sql:434)
+                    // and the line-level EmployeeID the parts
+                    // commission attributes by (tblWOParts.EmployeeID —
+                    // no ERRS column before 0023).
+                    f.put("pcomp",yes(r,"PComp"));
+                    f.put("pcomp_date",r.get("PCompDate"));
+                    f.put("employee_id",ref("employees",r.get("EmployeeID")));
                 }
+            }
+            case "customer_alts" -> {
+                // 0023: alternate customer contacts (tblCustomersAlt;
+                // qryCustomersAltCustomer / ~sq_cfrmCustomerAltSub).
+                // Rows without a mapped customer stay in source (the
+                // legacy join is an INNER JOIN on CustomerID).
+                Long customer = ref("customers",r.get("CustomerID"));
+                if (customer==null) return false;
+                f.put("customer_id",customer);
+                f.put("vehicle_id",ref("assets",r.get("VehicleID")));
             }
             default -> throw new IllegalStateException(table);
         }

@@ -125,6 +125,24 @@
         </form>
       </div>
 
+      <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Alternate contacts table">
+        <table class="a2k-grid">
+          <thead><tr><th>Alternate Company</th><th>Name</th>
+            <th>Phone</th></tr></thead>
+          <tbody>
+            <tr th:if="${#lists.isEmpty(alts)}"><td colspan="3">No alternate contacts.</td></tr>
+            <tr th:each="a : ${alts}">
+              <td th:text="${a.company}">c</td>
+              <td th:text="${a.name}">n</td>
+              <td th:text="${a.phone}">p</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-note">Alternate contacts (legacy tblCustomersAlt /
+        frmCustomerAltSub datasheet): migration 0023, populated by the
+        history import.</div>
+
       <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Records table">
         <table class="a2k-grid">
           <thead><tr><th>Address kind</th><th>Line 1</th><th>City</th>

@@ -71,6 +71,23 @@ CREATE TABLE customer_addresses (
   INDEX idx_customer_addresses_customer (customer_id)
 );
 
+-- 0023: alternate customer contacts (legacy tblCustomersAlt;
+-- qryCustomersAltCustomer / ~sq_cfrmCustomerAltSub datasheet).
+CREATE TABLE customer_alts (
+  alt_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  customer_id BIGINT NOT NULL,
+  vehicle_id BIGINT NULL,
+  company_name VARCHAR(50),
+  contact_first_name VARCHAR(30),
+  contact_last_name VARCHAR(50),
+  phone_number VARCHAR(30),
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  CONSTRAINT fk_customer_alts_customer FOREIGN KEY (customer_id)
+    REFERENCES customers(customer_id),
+  INDEX idx_customer_alts_customer (customer_id)
+);
+
 CREATE TABLE vendors (
   vendor_id BIGINT AUTO_INCREMENT PRIMARY KEY,
   vendor_code VARCHAR(100),
@@ -401,6 +418,10 @@ CREATE TABLE work_order_labor (
   hourly_rate DECIMAL(19,4) NOT NULL,
   taxable BOOLEAN NOT NULL DEFAULT FALSE,
   warranty BOOLEAN NOT NULL DEFAULT FALSE,
+  -- 0023: employee commission flag/date (legacy tblWOLabor.LComp /
+  -- LCompDate; qryEmpComLabor kb/05-query-sql.sql:433).
+  lcomp BOOLEAN NOT NULL DEFAULT FALSE,
+  lcomp_date DATETIME(6),
   completed_at DATETIME(6),
   CONSTRAINT ck_wo_labor_hours CHECK (actual_hours IS NULL OR actual_hours >= 0),
   CONSTRAINT fk_wo_labor_order FOREIGN KEY (work_order_id) REFERENCES work_orders(work_order_id),
@@ -425,12 +446,20 @@ CREATE TABLE work_order_parts (
   federal_excise_tax DECIMAL(19,4) NOT NULL DEFAULT 0,
   taxable BOOLEAN NOT NULL DEFAULT TRUE,
   warranty BOOLEAN NOT NULL DEFAULT FALSE,
+  -- 0023: employee commission flag/date (legacy tblWOParts.PComp /
+  -- PCompDate; qryEmpComParts kb/05-query-sql.sql:434) + the line-level
+  -- EmployeeID the legacy parts commission query attributes by
+  -- (tblWOParts.EmployeeID — no ERRS column before 0023).
+  pcomp BOOLEAN NOT NULL DEFAULT FALSE,
+  pcomp_date DATETIME(6),
+  employee_id BIGINT,
   completed_at DATETIME(6),
 
   CONSTRAINT fk_wo_part_order FOREIGN KEY (work_order_id) REFERENCES work_orders(work_order_id),
   CONSTRAINT fk_wo_part_part FOREIGN KEY (part_id) REFERENCES parts(part_id),
   CONSTRAINT fk_wo_part_vendor FOREIGN KEY (vendor_id) REFERENCES vendors(vendor_id),
   CONSTRAINT fk_wo_part_labor FOREIGN KEY (work_order_labor_id) REFERENCES work_order_labor(work_order_labor_id),
+  CONSTRAINT fk_wo_part_employee FOREIGN KEY (employee_id) REFERENCES employees(employee_id),
   UNIQUE KEY uq_wo_part_line (work_order_id, line_number)
 );
 

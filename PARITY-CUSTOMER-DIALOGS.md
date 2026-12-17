@@ -149,6 +149,9 @@ MODE=MySQL by `H2GridSqlCompatTest.laborReminderSqlExecutesOnH2`.
 
 ### frmCOMPartsLabor — HANDOFF (migration-blocked)
 
+> CLOSED by wave G (migration 0023 + /labor/commissions) — see
+> PARITY-MIGRATION-WAVE.md.
+
 Employee commission parts/labor summary: cboEmpSum open-ticket
 combo + txtEmpSumFrom/txtEmpSumTo filtering `tblWOLabor.LComp = -1
 AND LCompDate Between` (corpus ~12130-12260, ~4117). Blocker:
@@ -164,6 +167,9 @@ then the commission summary surface (internal/labor or employees)
 with LComp-date filter and fixture tests.
 
 ### frmCustomerAltSub — HANDOFF (import/migration decision)
+
+> CLOSED by wave G (customer_alts + import mapping + customer-detail
+> Alternate Contacts) — see PARITY-MIGRATION-WAVE.md.
 
 The alternate-customer variant reads `tblCustomersAlt` (2 rows in
 snap20). kb/13:116 explicitly excludes tblCustomersAlt from the

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Employee Commissions')}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Employee Commissions')}"></div>
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" href="/labor">Labor Types</a>
+        <a class="a2k-toolbtn" href="/labor/employees">Employee Rates</a>
+      </div>
+      <form method="get" th:action="@{/labor/commissions}"
+            class="a2k-fieldrow">
+        <label class="a2k-label">Employee</label>
+        <select class="a2k-select" name="employee">
+          <option value="">All</option>
+          <option th:each="e : ${employees}" th:value="${e.employeeId}"
+                  th:text="${e.firstName + ' ' + e.lastName}"
+                  th:selected="${employee != null and employee == e.employeeId}">name</option>
+        </select>
+        <label class="a2k-label">LCompDate Between</label>
+        <input class="a2k-input" type="date" name="from"
+               th:value="${from}"/>
+        <input class="a2k-input" type="date" name="to"
+               th:value="${to}"/>
+        <span></span>
+        <button class="a2k-btn" type="submit">Apply</button>
+      </form>
+      <div class="a2k-gridwrap" tabindex="0" role="region"
+           aria-label="Commission summary">
+        <table class="a2k-grid">
+          <thead><tr><th>Employee</th><th>Code</th><th>Labor Lines</th>
+            <th>Labor Commission</th><th>Parts Lines</th>
+            <th>Parts Commission</th><th>Total</th></tr></thead>
+          <tbody>
+            <tr th:each="r : ${summary.rows}" th:data-id="${r.employeeId}">
+              <td th:text="${r.name}">n</td>
+              <td th:text="${r.employeeCode}">c</td>
+              <td class="num" th:text="${r.laborLines}">0</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(r.laborCommission, 1, 2)}">0</td>
+              <td class="num" th:text="${r.partLines}">0</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(r.partCommission, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(r.total(), 1, 2)}">0</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(summary.rows)}">
+              <td colspan="7" class="a2k-center">No commissioned lines
+                for this window.</td>
+            </tr>
+            <tr th:unless="${#lists.isEmpty(summary.rows)}">
+              <td colspan="3">Totals</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(summary.laborCommission, 1, 2)}">0</td>
+              <td></td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(summary.partCommission, 1, 2)}">0</td>
+              <td class="num"
+                  th:text="${#numbers.formatDecimal(summary.total(), 1, 2)}">0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="a2k-note">Legacy frmCOMPartsLabor (kb corpus): labor
+        commissions filter LComp AND LCompDate Between
+        (qryEmpComLabor, kb/05-query-sql.sql:433); parts commissions
+        span all periods — qryEmpComParts (:434) filters PComp only.
+        Amounts are engine-computed: labor totals round HALF-UP per
+        line (kb/08 §2.2), parts totals are quantity x price.
+        (unattributed) = commissioned lines with no line-level
+        EmployeeID. Migration 0023.</div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

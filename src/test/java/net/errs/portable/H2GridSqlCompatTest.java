@@ -2,6 +2,8 @@ package net.errs.portable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.DriverManager;
 import java.util.List;
@@ -273,6 +275,219 @@ class H2GridSqlCompatTest {
                             "line 2 (text) second on H2");
                     assertFalse(rs.next());
                 }
+            }
+        }
+    }
+
+    /** Round-8 wave G (0023): the REAL commission-summary fragment
+     *  (LaborService.commissionSummarySql — not a mirror) must execute
+     *  on the portable H2 MODE=MySQL dialect over the full baseline:
+     *  the UNION ALL aggregation, the COALESCE eid sentinel join, the
+     *  day-inclusive Between binds and the (unattributed) row all
+     *  survive the dialect. */
+    @Test
+    void commissionSummarySqlExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            PortableStore.initialize(c);
+            try (var s = c.createStatement()) {
+                s.executeUpdate("INSERT INTO shops (name, currency_code)"
+                        + " VALUES ('COMM-COMPAT', 'USD')");
+            }
+            long shopId;
+            long custId;
+            long empId;
+            try (var rs = c.createStatement().executeQuery(
+                    "SELECT shop_id FROM shops"
+                    + " WHERE name = 'COMM-COMPAT'")) {
+                rs.next();
+                shopId = rs.getLong(1);
+            }
+            try (var s = c.createStatement()) {
+                s.executeUpdate("INSERT INTO employees"
+                        + " (employee_code, first_name, last_name)"
+                        + " VALUES ('COMM-C', 'Chief', 'Sullivan')");
+                s.executeUpdate("INSERT INTO customers"
+                        + " (customer_kind, company_name)"
+                        + " VALUES ('business', 'COMM-C')");
+            }
+            try (var rs = c.createStatement().executeQuery(
+                    "SELECT customer_id FROM customers"
+                    + " WHERE company_name = 'COMM-C'")) {
+                rs.next();
+                custId = rs.getLong(1);
+            }
+            try (var rs = c.createStatement().executeQuery(
+                    "SELECT employee_id FROM employees"
+                    + " WHERE employee_code = 'COMM-C'")) {
+                rs.next();
+                empId = rs.getLong(1);
+            }
+            try (var s = c.createStatement()) {
+                s.executeUpdate("INSERT INTO work_orders"
+                        + " (work_order_number, shop_id, customer_id)"
+                        + " VALUES ('COMM-C', " + shopId + ", " + custId
+                        + ")");
+                s.executeUpdate("INSERT INTO work_order_labor"
+                        + " (work_order_id, line_number, description,"
+                        + " estimated_hours, hourly_rate, employee_id,"
+                        + " lcomp, lcomp_date) VALUES (1, 1, 'comm',"
+                        + " 2.0, 80.00, " + empId + ", TRUE, TIMESTAMP"
+                        + " '2026-03-02 09:30:00')");
+                s.executeUpdate("INSERT INTO work_order_labor"
+                        + " (work_order_id, line_number, description,"
+                        + " estimated_hours, hourly_rate, employee_id,"
+                        + " lcomp, lcomp_date) VALUES (1, 2, 'out',"
+                        + " 1.0, 80.00, " + empId + ", TRUE, TIMESTAMP"
+                        + " '2025-01-01 09:30:00')");
+                s.executeUpdate("INSERT INTO work_order_parts"
+                        + " (work_order_id, line_number, description,"
+                        + " quantity, unit_price, pcomp, pcomp_date)"
+                        + " VALUES (1, 1, 'part', 2, 9.50, TRUE,"
+                        + " TIMESTAMP '2007-05-07 00:00:00')");
+            }
+            var q = net.errs.internal.labor.LaborService
+                    .commissionSummarySql(
+                            java.time.LocalDate.of(2026, 3, 1),
+                            java.time.LocalDate.of(2026, 3, 31),
+                            null, shopId);
+            try (var ps = c.prepareStatement(q.sql())) {
+                var args = q.args();
+                for (int i = 0; i < args.size(); i++) {
+                    ps.setObject(i + 1, args.get(i));
+                }
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    assertEquals("Chief Sullivan", rs.getString(3),
+                            "the employee name concatenates on H2");
+                    assertEquals(1L, rs.getLong(4),
+                            "only the in-window LComp line counts");
+                    assertEquals(0, new java.math.BigDecimal("160.00")
+                            .compareTo(rs.getBigDecimal(5)),
+                            "labor commission on H2");
+                    assertEquals(0L, rs.getLong(6),
+                            "Chief has no attributed parts line");
+                    assertTrue(rs.next(),
+                            "the unattributed line surfaces on H2");
+                    assertEquals("(unattributed)", rs.getString(3));
+                    assertEquals(1L, rs.getLong(6),
+                            "the parts line spans all periods");
+                    assertEquals(0, new java.math.BigDecimal("19.00")
+                            .compareTo(rs.getBigDecimal(7)),
+                            "parts commission on H2");
+                }
+            }
+        }
+    }
+
+    /** Parity wave G (0023): the real migration file must execute on
+     *  the portable H2 MODE=MySQL dialect against a pre-0023 shape —
+     *  the errs_db_2 convergence path (one ALTER per column, the
+     *  parts employee FK and the customer_alts create). The H2
+     *  baseline bakes the same effects (MigrationRunnerTest.
+     *  commissionAltConverges proves the record-without-rerun path). */
+    @Test
+    void commissionAltMigrationSqlExecutesOnH2() throws Exception {
+        try (var c = h2()) {
+            // Pre-0023 shape: baseline tables WITHOUT the commission
+            // columns and no customer_alts (errs_db_2-like).
+            c.createStatement().execute(
+                    "CREATE TABLE employees (employee_id BIGINT"
+                    + " AUTO_INCREMENT PRIMARY KEY)");
+            c.createStatement().execute(
+                    "CREATE TABLE customers (customer_id BIGINT"
+                    + " AUTO_INCREMENT PRIMARY KEY)");
+            c.createStatement().execute(
+                    "CREATE TABLE work_orders (work_order_id BIGINT"
+                    + " PRIMARY KEY, shop_id BIGINT NOT NULL)");
+            c.createStatement().execute(
+                    "CREATE TABLE work_order_labor (work_order_labor_id"
+                    + " BIGINT AUTO_INCREMENT PRIMARY KEY, work_order_id"
+                    + " BIGINT NOT NULL, line_number INT NOT NULL,"
+                    + " description TEXT NOT NULL, hourly_rate"
+                    + " DECIMAL(19,4) NOT NULL)");
+            c.createStatement().execute(
+                    "CREATE TABLE work_order_parts (work_order_part_id"
+                    + " BIGINT AUTO_INCREMENT PRIMARY KEY, work_order_id"
+                    + " BIGINT NOT NULL, line_number INT NOT NULL,"
+                    + " description VARCHAR(500) NOT NULL, quantity"
+                    + " DECIMAL(18,4) NOT NULL, unit_price"
+                    + " DECIMAL(19,4) NOT NULL)");
+            String ddl;
+            try (var in = getClass().getResourceAsStream(
+                    "/db/commission-alt-migration-0023.sql")) {
+                ddl = new String(in.readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+            }
+            StringBuilder stripped = new StringBuilder();
+            for (String line : ddl.split("\n")) {
+                String trimmed = line.trim();
+                if (!trimmed.startsWith("--")) {
+                    stripped.append(line).append('\n');
+                }
+            }
+            for (String statement : stripped.toString().split(";")) {
+                String trimmed = statement.trim();
+                if (!trimmed.isEmpty()) {
+                    c.createStatement().execute(trimmed);
+                }
+            }
+            // The ALTERs landed: columns parse, defaults hold.
+            c.createStatement().execute(
+                    "INSERT INTO employees (employee_id) VALUES (5)");
+            c.createStatement().execute(
+                    "INSERT INTO customers (customer_id) VALUES (9)");
+            c.createStatement().execute(
+                    "INSERT INTO work_orders VALUES (1, 7)");
+            c.createStatement().execute(
+                    "INSERT INTO work_order_labor (work_order_id,"
+                    + " line_number, description, hourly_rate)"
+                    + " VALUES (1, 1, 'R and R', 80)");
+            c.createStatement().execute(
+                    "INSERT INTO work_order_parts (work_order_id,"
+                    + " line_number, description, quantity, unit_price)"
+                    + " VALUES (1, 1, 'HOSE', 1, 72.77)");
+            try (var rs = c.createStatement().executeQuery(
+                    "SELECT lcomp, lcomp_date FROM work_order_labor")) {
+                rs.next();
+                assertFalse(rs.getBoolean(1),
+                        "lcomp defaults FALSE on the ALTER path");
+                assertEquals(null, rs.getTimestamp(2),
+                        "lcomp_date defaults NULL");
+            }
+            try (var rs = c.createStatement().executeQuery(
+                    "SELECT pcomp, pcomp_date, employee_id"
+                    + " FROM work_order_parts")) {
+                rs.next();
+                assertFalse(rs.getBoolean(1),
+                        "pcomp defaults FALSE on the ALTER path");
+                assertEquals(null, rs.getTimestamp(2),
+                        "pcomp_date defaults NULL");
+                assertEquals(null, rs.getObject(3),
+                        "employee_id defaults NULL");
+            }
+            // The parts employee FK holds (0023 effect).
+            c.createStatement().execute(
+                    "UPDATE work_order_parts SET employee_id = 5");
+            try (var ps = c.prepareStatement(
+                    "UPDATE work_order_parts SET employee_id = ?"
+                    + " WHERE work_order_part_id = 1")) {
+                ps.setLong(1, 99L);
+                assertThrows(java.sql.SQLException.class,
+                        ps::executeUpdate,
+                        "unknown employee violates fk_wo_part_employee");
+            }
+            // customer_alts exists with the customer contact shape.
+            c.createStatement().execute(
+                    "INSERT INTO customer_alts (customer_id, company_name,"
+                    + " contact_first_name, contact_last_name,"
+                    + " phone_number) VALUES (9, 'Alt Co', 'Chief',"
+                    + " 'Sullivan', '2293193454')");
+            try (var rs = c.createStatement().executeQuery(
+                    "SELECT company_name, phone_number FROM customer_alts"
+                    + " WHERE customer_id = 9")) {
+                rs.next();
+                assertEquals("Alt Co", rs.getString(1));
+                assertEquals("2293193454", rs.getString(2));
             }
         }
     }

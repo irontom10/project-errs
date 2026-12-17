@@ -246,6 +246,54 @@ class MigrationRunnerTest {
         }
     }
 
+    /** 0023 (round-8 wave G): commission flags on the WO line tables
+     *  (frmCOMPartsLabor — lcomp/lcomp_date, pcomp/pcomp_date,
+     *  parts employee_id) + customer_alts (frmCustomerAltSub). The H2
+     *  baseline bakes the columns and the table (portable-v1 mirror),
+     *  so the runner records the version without re-running; the
+     *  errs_db_2 ALTER path is proven by
+     *  H2GridSqlCompatTest.commissionAltMigrationSqlExecutesOnH2
+     *  against a pre-0023 shape. Effect probes parse and succeed on
+     *  the empty tables (never a row-count over an empty table). */
+    @Test
+    void commissionAltConverges() throws Exception {
+        try (Connection c = freshShop()) {
+            // Baseline-baked effects parse before the runner (0017
+            // shape): the fresh shop already carries the columns.
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT lcomp, lcomp_date FROM work_order_labor"
+                    + " LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT pcomp, pcomp_date, employee_id"
+                    + " FROM work_order_parts LIMIT 1", rs -> 1));
+            MigrationRunner.run(c, 1);
+            assertTrue(table(c, "customer_alts"));
+            assertTrue(versions(c).contains("0023_commission_alt"));
+            // Effect probes parse and succeed on the empty tables.
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT lcomp FROM work_order_labor LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT alt_id FROM customer_alts LIMIT 1", rs -> 1));
+            // customer_alts carries the customer contact shape: a row
+            // lands with the legacy column widths and the FK holds.
+            EngineDb.exec(c, "INSERT INTO customers (customer_id)"
+                    + " VALUES (902301)");
+            EngineDb.exec(c, "INSERT INTO customer_alts (customer_id,"
+                    + " company_name, contact_first_name,"
+                    + " contact_last_name, phone_number) VALUES"
+                    + " (902301, 'Alt Co', 'Alt', 'Person',"
+                    + " '555-019-2837')");
+            assertEquals("Alt Co", EngineDb.querySingle(c,
+                    "SELECT company_name FROM customer_alts"
+                    + " WHERE customer_id = 902301",
+                    rs -> rs.getString(1)));
+            EngineDb.exec(c, "DELETE FROM customer_alts"
+                    + " WHERE customer_id = 902301");
+            EngineDb.exec(c, "DELETE FROM customers"
+                    + " WHERE customer_id = 902301");
+        }
+    }
+
     /** 0020 hand-applied convergence: a database where the tables were
      *  created by hand (no ledger row) records the version without
      *  re-running the DDL. */

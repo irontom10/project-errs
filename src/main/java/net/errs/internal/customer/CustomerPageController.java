@@ -94,6 +94,7 @@ public class CustomerPageController implements NavMenuContributor {
         var customer = customers.get(id);
         model.addAttribute("customer", customer);
         model.addAttribute("contacts", customers.contacts(id));
+        model.addAttribute("alts", customers.alts(id));
         model.addAttribute("addresses", customers.addresses(id));
         model.addAttribute("vehicles",
                 vehicles.byCustomer(id, 0, 100));

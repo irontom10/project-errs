@@ -176,6 +176,48 @@ public class LaborPageController {
         return "internal/pages/labor/employees";
     }
 
+    /** frmCOMPartsLabor parity (round-8 wave G): the employee
+     *  commission summary over the 0023 columns. Legacy filter row:
+     *  cboEmpSum (employee, null = all) + txtEmpSumFrom/txtEmpSumTo
+     *  (LCompDate Between; the parts side spans all periods —
+     *  qryEmpComParts has no date predicate). Money is engine-computed
+     *  in LaborService, never in the template. */
+    @GetMapping("/labor/commissions")
+    public String commissions(
+            @RequestParam(required = false) Long employee,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            Model model) {
+        shell(model);
+        java.time.LocalDate f = parseDate("from", from);
+        java.time.LocalDate t = parseDate("to", to);
+        if (f != null && t != null && f.isAfter(t)) {
+            throw new ErrsException.Validation(
+                    "Between: the from date is after the to date");
+        }
+        model.addAttribute("summary",
+                labor.commissionSummary(f, t, employee));
+        model.addAttribute("employees", labor.employees());
+        model.addAttribute("employee", employee);
+        model.addAttribute("from", from == null ? "" : from.trim());
+        model.addAttribute("to", to == null ? "" : to.trim());
+        model.addAttribute("title", "Employee Commissions");
+        return "internal/pages/labor/commissions";
+    }
+
+    private static java.time.LocalDate parseDate(String name,
+                                                 String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(value.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ErrsException.Validation(
+                    name + " must be a YYYY-MM-DD date");
+        }
+    }
+
     private static java.math.BigDecimal dec(String v) {
         if (v == null || v.isBlank()) {
             return null;
