@@ -70,12 +70,15 @@ public class AccountingPageController implements NavMenuContributor {
                      @RequestParam Map<String, String> form,
                      Model model) {
         var columns = accounting.customerColumns();
-        var result = accounting.customerGridPage(q, page, size, form);
+        // Jesse Dec 17: the AR list opens sorted by price highest
+        // first — the shop floor works the biggest receivables first.
+        var result = accounting.customerGridPage(q, page, size, form,
+                "balance:desc");
         model.addAttribute("rows", result.items());
         model.addAttribute("pagination", result);
         model.addAttribute("columns", columns);
         model.addAttribute("sort",
-                ListGrid.sort(form, columns, "name"));
+                ListGrid.sort(form, columns, "balance:desc"));
         model.addAttribute("form", form);
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("title", "AR Detail");

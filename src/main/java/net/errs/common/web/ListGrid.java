@@ -31,7 +31,11 @@ public final class ListGrid {
     }
 
     public static Sort sort(Map<String,String> form, List<Column> columns, String fallback) {
-        String value = form.getOrDefault("order", form.getOrDefault("sort", fallback + ":asc"));
+        // The fallback is either a column key (ascending) or a full
+        // "key:dir" — grids with a meaningful opening sort (AR opens
+        // balance:desc, biggest receivable first) pass the direction.
+        String def = fallback.contains(":") ? fallback : fallback + ":asc";
+        String value = form.getOrDefault("order", form.getOrDefault("sort", def));
         String[] pieces = value.split(":", -1);
         if (pieces.length != 2 || !List.of("asc","desc").contains(pieces[1])
                 || columns.stream().noneMatch(c -> c.key().equals(pieces[0])))

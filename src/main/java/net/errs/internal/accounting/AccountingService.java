@@ -498,9 +498,19 @@ public class AccountingService {
      *  1-based. */
     public ListGrid.Page<Map<String, Object>> customerGridPage(
             String q, int page, int size, Map<String, String> form) {
+        return customerGridPage(q, page, size, form, "name");
+    }
+
+    /** defaultSort: the grid's opening sort as a "key:dir" fallback
+     *  (AR opens balance:desc — biggest receivable first, Jesse Dec
+     *  17); the four-arg overload keeps the historical name default
+     *  for the statements list. */
+    public ListGrid.Page<Map<String, Object>> customerGridPage(
+            String q, int page, int size, Map<String, String> form,
+            String defaultSort) {
         int limit = ListGrid.size(size);
         List<ListGrid.Column> columns = customerColumns();
-        var sort = ListGrid.sort(form, columns, "name");
+        var sort = ListGrid.sort(form, columns, defaultSort);
         var filters = ListGrid.filters(form, columns);
         String order = ListGrid.orderBy(columns, sort, "c.customer_id");
         String like = "%" + (q == null ? "" : q.trim()) + "%";

@@ -86,6 +86,23 @@ class ArGridTest {
     }
 
     @Test
+    void arListDefaultsToHighestBalanceFirst() {
+        // Jesse Dec 17: opening the AR list sorts by price highest
+        // first — the shop floor works the biggest receivables first.
+        var page = accounting.customerGridPage(null, 1, 500,
+                Map.of(), "balance:desc");
+        assertTrue(page.total() > 0, "dev data has customers");
+        var balances = page.items().stream()
+                .map(r -> (java.math.BigDecimal) r.get("balance"))
+                .toList();
+        for (int i = 1; i < balances.size(); i++) {
+            assertTrue(balances.get(i - 1)
+                            .compareTo(balances.get(i)) >= 0,
+                    "AR default sort is balance DESC (highest first)");
+        }
+    }
+
+    @Test
     void balanceColumnAgreesWithTheEngineBalance() {
         var page = accounting.customerGridPage(null, 1, 500, Map.of());
         assertTrue(page.total() > 0, "dev data has customers");
