@@ -13,6 +13,7 @@ import net.errs.engine.ErrsException;
 import net.errs.internal.util.Boundary;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -248,18 +249,20 @@ public class BankingPageController implements NavMenuContributor {
                 + n(form.get("bankAccountId"));
     }
 
-    /** Print Marked Checks (frmCheckPrintDialog checkbox path). */
+    /** Print Marked Checks (frmCheckPrintDialog checkbox path). The
+     *  checkboxes share one name: bind EVERY value (MultiValueMap),
+     *  never the collapsed single value of Map binding. */
     @PostMapping("/accounting/banking/register/print-marked")
-    public String printMarked(@RequestParam Map<String, String> form) {
+    public String printMarked(
+            @RequestParam MultiValueMap<String, String> form) {
         List<Long> ids = new ArrayList<>();
-        for (String key : form.keySet()) {
-            if (key.startsWith("trans")) {
-                ids.add(Boundary.id(form.get(key), key));
-            }
+        for (String value : form.getOrDefault("trans", List.of())) {
+            ids.add(Boundary.id(value, "trans"));
         }
         banking.markPrinted(ids);
         return "redirect:/accounting/banking/register/print?account="
-                + n(form.get("bankAccountId")) + "&mode=marked";
+                + n(firstValues(form).get("bankAccountId"))
+                + "&mode=marked";
     }
 
     /** frmCheckPrintDialog output: current check / check range /
@@ -440,15 +443,28 @@ public class BankingPageController implements NavMenuContributor {
     }
 
     @PostMapping("/accounting/banking/deposit")
-    public String saveDeposit(@RequestParam Map<String, String> form) {
+    public String saveDeposit(
+            @RequestParam MultiValueMap<String, String> form) {
+        // The receipt picker checkboxes share one name: bind EVERY
+        // value (MultiValueMap); the service reads scalars only.
         List<Long> payments = new ArrayList<>();
-        for (String key : form.keySet()) {
-            if (key.startsWith("payment")) {
-                payments.add(Boundary.id(form.get(key), key));
-            }
+        for (String value : form.getOrDefault("payment", List.of())) {
+            payments.add(Boundary.id(value, "payment"));
         }
-        long id = banking.saveDeposit(form, payments);
+        long id = banking.saveDeposit(firstValues(form), payments);
         return "redirect:/accounting/banking/deposit/" + id;
+    }
+
+    /** Single-value view of a multi-value form binding: repeated
+     *  checkbox names collapse to their first value; callers that
+     *  need every value read the MultiValueMap directly. */
+    private static Map<String, String> firstValues(
+            MultiValueMap<String, String> form) {
+        Map<String, String> out = new LinkedHashMap<>();
+        form.forEach((key, values) -> {
+            if (!values.isEmpty()) out.put(key, values.get(0));
+        });
+        return out;
     }
 
     /** Deposit detail (rptDeposit "Deposit Detail Information") +

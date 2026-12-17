@@ -1,10 +1,12 @@
 package net.errs.internal.banking;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import javax.sql.DataSource;
 import net.errs.engine.EngineDb;
@@ -254,6 +256,91 @@ class BankingPageTest {
         assertTrue(payTypeId("PBT-Regular") > 0);
         mvc.perform(get("/accounting/banking/pay-types/quick-list"))
                 .andExpect(status().isOk());
+    }
+
+    /** Repeated same-name checkboxes (frmDeposit receipt picker,
+     *  frmCheckPrintDialog Print Marked) must bind EVERY submitted
+     *  value, not the collapsed single value of a Map<String,String>
+     *  parameter binding. */
+    @Test
+    void multiSelectCheckboxFormsBindEveryValue() throws Exception {
+        mvc.perform(post("/accounting/banking/accounts")
+                .param("accountNumber", "PBT-MS")
+                .param("bankName", "Multi Select Bank"))
+                .andExpect(status().isFound());
+        long account = accountId("PBT-MS");
+        long r1 = receiptNamed("PBT-MS-R1");
+        long r2 = receiptNamed("PBT-MS-R2");
+        mvc.perform(post("/accounting/banking/deposit")
+                .param("bankAccountId", String.valueOf(account))
+                .param("payment", String.valueOf(r1))
+                .param("payment", String.valueOf(r2))
+                .param("memo", "PBT multi deposit"))
+                .andExpect(status().isFound());
+        long deposit = depositIdByMemo("PBT multi deposit");
+        assertEquals(2L, countOf("SELECT COUNT(*) FROM deposit_links"
+                + " WHERE shop_id = 363 AND trans_id = " + deposit));
+        assertEquals(0, new BigDecimal("14.00").compareTo(moneyOf(
+                "SELECT deposit_amount FROM check_transactions"
+                + " WHERE shop_id = 363 AND trans_id = " + deposit)));
+
+        // Print Marked Checks: both marked checks print.
+        mvc.perform(post("/accounting/banking/register/transactions")
+                .param("bankAccountId", String.valueOf(account))
+                .param("transType", "Check")
+                .param("payee", "PBT MS A")
+                .param("paymentAmount", "1.00"))
+                .andExpect(status().isFound());
+        mvc.perform(post("/accounting/banking/register/transactions")
+                .param("bankAccountId", String.valueOf(account))
+                .param("transType", "Check")
+                .param("payee", "PBT MS B")
+                .param("paymentAmount", "2.00"))
+                .andExpect(status().isFound());
+        long ta = transId("PBT MS A");
+        long tb = transId("PBT MS B");
+        mvc.perform(post("/accounting/banking/register/print-marked")
+                .param("trans", String.valueOf(ta))
+                .param("trans", String.valueOf(tb))
+                .param("bankAccountId", String.valueOf(account)))
+                .andExpect(status().isFound());
+        assertEquals(2L, countOf("SELECT COUNT(*) FROM check_transactions"
+                + " WHERE shop_id = 363 AND trans_id IN (" + ta + ","
+                + tb + ") AND printed = TRUE"));
+    }
+
+    private long receiptNamed(String ref) throws Exception {
+        try (Connection c = ds.getConnection()) {
+            Long customer = EngineDb.querySingle(c,
+                    "SELECT MIN(customer_id) FROM customers",
+                    rs -> rs.getLong(1));
+            return EngineDb.insertReturnKey(c,
+                    "INSERT INTO customer_payments (shop_id, customer_id,"
+                    + " payment_kind, payment_method, amount, received_at,"
+                    + " reference) VALUES (363, ?, 'receipt', 'Cash', 7.00,"
+                    + " NOW(6), ?)", customer, ref);
+        }
+    }
+
+    private long depositIdByMemo(String memo) throws Exception {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.querySingle(c,
+                    "SELECT trans_id FROM check_transactions WHERE"
+                    + " shop_id = 363 AND memo = ? ORDER BY trans_id"
+                    + " DESC", rs -> rs.getLong(1), memo);
+        }
+    }
+
+    private long countOf(String sql) throws Exception {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.querySingle(c, sql, rs -> rs.getLong(1));
+        }
+    }
+
+    private BigDecimal moneyOf(String sql) throws Exception {
+        try (Connection c = ds.getConnection()) {
+            return EngineDb.querySingle(c, sql, rs -> rs.getBigDecimal(1));
+        }
     }
 
     private long depositIdForReceipt(long receipt) throws Exception {
