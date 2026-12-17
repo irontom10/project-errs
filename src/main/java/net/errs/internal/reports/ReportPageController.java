@@ -229,10 +229,21 @@ public class ReportPageController implements NavMenuContributor {
         model.addAttribute("params", params);
         // legacy frmCopysToPrint: number of print copies (1..5)
         model.addAttribute("copies", ReportService.clampCopies(copies));
-        model.addAttribute("printMode", true);
+        model.addAttribute("printLayout", printLayoutOf(reportId));
         model.addAttribute("printedOn", printedOn());
         model.addAttribute("title", family.reportName() + " - Print");
         return "internal/pages/reports/print";
+    }
+
+    /** Per-family print layout metadata (kb/16): null = plain list
+     *  table; "stock-sheet" = the legacy inventory worksheet
+     *  write-in grid. The label sheet stays driven by the parsed
+     *  frmSelectLabel pCols/pStart selection, and the vehicle header
+     *  by the family's own result metadata — so the template holds
+     *  no reportId comparisons beyond the form action. */
+    private static String printLayoutOf(String reportId) {
+        return "inventory-worksheet".equals(reportId)
+                ? "stock-sheet" : null;
     }
 
     /** Legacy footer date: shared with the PDF route so browser
