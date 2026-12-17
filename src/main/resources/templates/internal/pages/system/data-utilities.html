@@ -17,6 +17,7 @@
       </nav>
       <div class="a2k-plain system-content">
         <p th:if="${param.imported != null}" role="status">Import complete. Historical projections are in the shop; balances, inventory and accounting were not reconciled.</p>
+        <p th:if="${param.qbimport != null}" role="status">QuickBooks import complete: <b th:text="${param.transactions}"></b> transaction(s) imported into the journal (duplicate protection: <b th:text="${param.dedup}"></b>).</p>
         <p th:if="${param.wiped != null}" role="status">Database wiped. Backup taken first: <b th:text="${param.backup}"></b></p>
         <p th:if="${param.restored != null}" role="status">Database restored from snapshot. Pre-restore backup kept at: <b th:text="${param.backup}"></b></p>
         <p th:if="${param.counters != null}" role="alert">Warning: some identity counters could not be reset after the wipe. Rows are gone; new records may not start at 1. Check the server log.</p>
@@ -27,6 +28,7 @@
             <li><a class="a2k-link" th:href="@{/system/info}">Database Information</a></li>
             <li><a class="a2k-link" th:href="@{/reports/view/interface-exports}">Interface Export History</a></li>
             <li><a class="a2k-link" th:href="@{/system/qb-export}">Export To QuickBooks</a></li>
+            <li><a class="a2k-link" th:href="@{/system/data-utilities(tab='qb-import')}">Import From QuickBooks</a></li>
             <li><a class="a2k-link" th:href="@{/system/peach-export}">Export to Peachtree</a></li>
             <li><a class="a2k-link" th:href="@{/system/qb-uncheck}">Un-Check Quick Books Export</a></li>
             <li><a class="a2k-link" th:href="@{/system/attachments}">Attachment Manager</a></li>
@@ -94,6 +96,30 @@
               <label for="wipe-import-token">Type <b>WIPE</b> to confirm</label>
               <input class="a2k-input" id="wipe-import-token" name="confirmToken" type="text" required autocomplete="off" style="display:block;margin:4px 0 8px"/>
               <button class="a2k-btn" type="submit">Wipe &amp; Import</button>
+            </form>
+          </th:block>
+        </th:block>
+
+        <th:block th:if="${tab == 'qb-import'}">
+          <div th:unless="${owner}">
+            <p role="alert">The QuickBooks import is owner-only. Sign in with an owner account to import a QuickBooks .iif file.</p>
+          </div>
+          <th:block th:if="${owner}">
+            <p>Select a QuickBooks interchange file (<b>.iif</b>) — the mirror
+              of <a class="a2k-link" th:href="@{/system/qb-export}">Export To
+              QuickBooks</a>. Every balanced transaction lands in the shop
+              journal as a double-entry posting; the import is all-or-nothing
+              and audited.</p>
+            <p>Re-importing the same transactions is refused: files whose
+              transactions carry document numbers are protected by document
+              number, files without are protected by file content. Tampered
+              (imbalanced), malformed or unresolvable-account files are
+              rejected before anything is written.</p>
+            <form method="post" enctype="multipart/form-data"
+                  th:action="@{/system/data-utilities/qb-import}">
+              <label for="qb-iif-file">QuickBooks interchange file</label>
+              <input class="a2k-input" id="qb-iif-file" name="iifFile" type="file" accept=".iif" required style="display:block;margin:8px 0"/>
+              <button class="a2k-btn" type="submit">Import from QuickBooks</button>
             </form>
           </th:block>
         </th:block>

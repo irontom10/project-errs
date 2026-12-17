@@ -74,6 +74,7 @@ public class SystemPageController implements NavMenuContributor {
         var tabs = new LinkedHashMap<String, String>();
         tabs.put("utilities", "Utilities");
         tabs.put("import", "Database Import");
+        tabs.put("qb-import", "QB Import");
         tabs.put("wipe", "Database Wipe");
         tabs.put("restore", "Database Restore");
         model.addAttribute("tabs", tabs);

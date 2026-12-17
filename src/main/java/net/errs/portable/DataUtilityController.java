@@ -15,6 +15,7 @@ import net.errs.common.security.UserPermissions;
 import net.errs.engine.EngineAudit;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import net.errs.internal.system.QbImportService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -239,6 +240,57 @@ public class DataUtilityController {
             EngineAudit.detail(c, "DB_IMPORT", "shop/" + shop.shopId(),
                     "endpoint=" + action, "import committed");
         }
+    }
+
+    // ---- QuickBooks IIF import (frmImportFromQB parity) --------------
+
+    /** Owner-only QuickBooks .iif import (kb/15 frmImportFromQB): the
+     *  mirror of the frmQBExport surface. Every parsed transaction
+     *  lands in the engine journal through {@link QbImportService}
+     *  (double-entry, shop-scoped, atomic, audited). A malformed,
+     *  imbalanced, label-unresolvable or duplicate file is refused
+     *  with nothing written — the whole run is one transaction. */
+    @PostMapping("/qb-import")
+    public synchronized String importQbIif(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam("iifFile") MultipartFile file) throws Exception {
+        long userId = requireOwner(user);
+        byte[] bytes = readQbUpload(file);
+        String fileName = baseName(file.getOriginalFilename());
+        EngineAudit.bind(new EngineAudit.Actor(shop.shopId(), userId,
+                "POST", "/system/data-utilities/qb-import"));
+        QbImportService.ImportOutcome out =
+                new QbImportService(ds, shop).importIif(bytes, fileName,
+                        userId);
+        return "redirect:/system/data-utilities?tab=qb-import&qbimport=1"
+                + "&transactions=" + out.transactions()
+                + "&dedup=" + out.dedupMode();
+    }
+
+    /** Upload validation mirroring {@link #storeUpload}: nonempty
+     *  file with an .iif suffix. The bytes stay in memory — the
+     *  parser consumes the whole file and nothing touches disk. */
+    private static byte[] readQbUpload(MultipartFile file) {
+        if (file == null || file.isEmpty()
+                || file.getOriginalFilename() == null
+                || !file.getOriginalFilename()
+                        .toLowerCase(Locale.ROOT).endsWith(".iif"))
+            throw new ErrsException.Validation(
+                    "Choose a nonempty QuickBooks .iif file.");
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new ErrsException.Invariant(
+                    "could not read the .iif upload", e);
+        }
+    }
+
+    /** Basename for the audit row: no path component ever reaches
+     *  the audit trail or the redirect. */
+    private static String baseName(String name) {
+        String n = name == null ? "" : name;
+        int slash = Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\'));
+        return slash >= 0 ? n.substring(slash + 1) : n;
     }
 
     // ---- wipe -------------------------------------------------------
