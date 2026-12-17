@@ -18,7 +18,7 @@
         <div class="a2k-fieldrow">
           <span class="a2k-label">Part Number</span>
           <input class="a2k-input" name="partNumber" required
-                 th:value="${part == null ? '' : part.partNumber}"/>
+                 th:value="${part == null ? (prefillNumber ?: '') : part.partNumber}"/>
           <span class="a2k-label">Description</span>
           <input class="a2k-input" name="description" required
                  th:value="${part == null ? '' : part.description}"/>

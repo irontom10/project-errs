@@ -40,11 +40,15 @@
             <div style="margin-bottom:3px;">
               <label class="a2k-label">Vendor</label>
               <select class="a2k-select" style="width:150px" name="vendorId"
-                      required>
+                      id="po-vendor" required>
                 <option value="">(select vendor)</option>
                 <option th:each="v : ${vendors}" th:value="${v.id}"
                         th:text="${v.name}">v</option>
               </select>
+              <button class="a2k-btn" type="button" id="vqa-open"
+                      title="add a vendor that is not listed yet
+                      (legacy This Vendor Could Not Be Found, kb/07)">
+                +</button>
               <a class="a2k-link" href="/vendors"
                  title="open the vendors window">=</a>
             </div>
@@ -168,6 +172,53 @@
   </div>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
+
+<!-- legacy QA prompts (kb/07 corpus): unknown part / vendor on the
+     PO datasheet offer &Quick Add / &Setup / &Cancel. Quick Add
+     creates the master record inline and returns to the form with
+     the row intact; &Setup opens the full form in a new tab so the
+     PO lines are not lost. -->
+<div class="a2k-dialog-backdrop" id="qa-part" hidden>
+  <div class="a2k-window a2k-dialog">
+    <div class="a2k-dialog-head"><span>Add Parts</span></div>
+    <div class="a2k-dialog-body">
+      <b>This Part Could Not Be Found</b>
+      <div style="margin-top:6px;">Part: <b id="qa-part-number"></b></div>
+      <div style="margin-top:6px;">
+        <label class="a2k-label" for="qa-part-desc">Description</label><br>
+        <input class="a2k-input" id="qa-part-desc" style="width:100%;"
+               maxlength="500">
+      </div>
+      <div class="a2k-note" id="qa-part-error" hidden></div>
+    </div>
+    <div class="a2k-dialog-actions">
+      <button class="a2k-btn" type="button" id="qa-part-quick">&amp;Quick Add</button>
+      <a class="a2k-btn" id="qa-part-setup" href="/parts/new"
+         target="_blank"
+         title="open the full part form in a new tab">&amp;Setup</a>
+      <button class="a2k-btn" type="button" id="qa-part-cancel">&amp;Cancel</button>
+    </div>
+  </div>
+</div>
+<div class="a2k-dialog-backdrop" id="qa-vendor" hidden>
+  <div class="a2k-window a2k-dialog">
+    <div class="a2k-dialog-head"><span>Add Vendor</span></div>
+    <div class="a2k-dialog-body">
+      <b>This Vendor Could Not Be Found</b>
+      <div style="margin-top:6px;">
+        <label class="a2k-label" for="qa-vendor-name">Vendor Name</label><br>
+        <input class="a2k-input" id="qa-vendor-name" style="width:100%;"
+               maxlength="200">
+      </div>
+      <div class="a2k-note" id="qa-vendor-error" hidden></div>
+    </div>
+    <div class="a2k-dialog-actions">
+      <button class="a2k-btn" type="button" id="qa-vendor-quick">&amp;Quick Add</button>
+      <a class="a2k-btn" href="/vendors/new" target="_blank">&amp;Setup</a>
+      <button class="a2k-btn" type="button" id="qa-vendor-cancel">&amp;Cancel</button>
+    </div>
+  </div>
+</div>
 <script>
 (function () {
   // live Ext Price / Total from Qty Ord x Price (legacy datasheet)
@@ -200,7 +251,23 @@
       if (!part.value.trim() && !desc.value.trim()) return reject(part, 'Enter a part number or description.');
       if (!qty.value) return reject(qty, 'Enter the quantity ordered.');
     }
-    if (!used) reject(rows[0].querySelector('[name=linePartNumber]'), 'Enter at least one purchase order line.');
+    if (!used) {
+      reject(rows[0].querySelector('[name=linePartNumber]'),
+             'Enter at least one purchase order line.');
+      return;
+    }
+    // kb/07: a typed part number that is neither in the catalog
+    // datalist nor resolved this session raises the QA prompt
+    // instead of failing the server-side resolve.
+    for (var r of rows) {
+      var p = r.querySelector('[name=linePartNumber]');
+      var v = p.value.trim();
+      if (v && !knownPart(v)) {
+        event.preventDefault();
+        openPartQA(r);
+        return;
+      }
+    }
   });
   function recalc() {
     var total = 0;
@@ -220,6 +287,136 @@
     });
   });
   window.addEventListener('pageshow', recalc);
+
+  // ---- Quick Add (kb/07): unknown part/vendor on the PO datasheet ----
+  var partList = document.getElementById('polist');
+  var vendorSelect = document.getElementById('po-vendor');
+  var resolved = {};          // numbers accepted this session
+  var pendingRow = null;
+  var qaPart = document.getElementById('qa-part');
+  var qaVendor = document.getElementById('qa-vendor');
+
+  function knownPart(value) {
+    if (resolved[value]) return true;
+    for (var opt of partList.options) {
+      if (opt.value === value) return true;
+    }
+    return false;
+  }
+
+  function openPartQA(row) {
+    pendingRow = row;
+    var part = row.querySelector('[name=linePartNumber]');
+    var desc = row.querySelector('[name=lineDescription]');
+    var number = part.value.trim();
+    document.getElementById('qa-part-number').textContent = number;
+    document.getElementById('qa-part-desc').value =
+      desc.value.trim() || number;
+    document.getElementById('qa-part-error').hidden = true;
+    document.getElementById('qa-part-setup').href =
+      '/parts/new?number=' + encodeURIComponent(number);
+    qaPart.hidden = false;
+    document.getElementById('qa-part-desc').focus();
+  }
+
+  function closePartQA() {
+    qaPart.hidden = true;
+    pendingRow = null;
+  }
+
+  function apiError(res, fallback) {
+    return res.text().then(function (t) {
+      try {
+        return JSON.parse(t).message || fallback;
+      } catch (e) {
+        return fallback;
+      }
+    });
+  }
+
+  document.getElementById('qa-part-cancel')
+    .addEventListener('click', closePartQA);
+  document.getElementById('qa-part-quick')
+    .addEventListener('click', function () {
+      if (!pendingRow) return;
+      var number = pendingRow
+        .querySelector('[name=linePartNumber]').value.trim();
+      var desc = document.getElementById('qa-part-desc').value.trim()
+        || number;
+      var err = document.getElementById('qa-part-error');
+      err.hidden = true;
+      fetch('/api/v1/parts', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({partNumber: number, description: desc,
+          stockItem: true, minimumQuantity: 0, reorderQuantity: 0,
+          prices: {}})
+      }).then(function (res) {
+        if (res.ok || res.status === 409) {
+          // 409: the number exists already (created in another
+          // window) — the PO create resolves it by number anyway.
+          resolved[number] = true;
+          closePartQA();
+          form.requestSubmit();   // back to origin, row intact
+        } else {
+          apiError(res, 'Part could not be added (HTTP '
+            + res.status + ')').then(function (msg) {
+            err.textContent = msg;
+            err.hidden = false;
+          });
+        }
+      }).catch(function () {
+        err.textContent = 'Part could not be added (network error)';
+        err.hidden = false;
+      });
+    });
+
+  document.getElementById('vqa-open')
+    .addEventListener('click', function () {
+      document.getElementById('qa-vendor-name').value = '';
+      document.getElementById('qa-vendor-error').hidden = true;
+      qaVendor.hidden = false;
+      document.getElementById('qa-vendor-name').focus();
+    });
+  document.getElementById('qa-vendor-cancel')
+    .addEventListener('click', function () {
+      qaVendor.hidden = true;
+    });
+  document.getElementById('qa-vendor-quick')
+    .addEventListener('click', function () {
+      var name = document.getElementById('qa-vendor-name').value.trim();
+      var err = document.getElementById('qa-vendor-error');
+      err.hidden = true;
+      if (!name) {
+        err.textContent = 'vendor name required';
+        err.hidden = false;
+        return;
+      }
+      var body = new URLSearchParams();
+      body.append('name', name);
+      fetch('/vendors', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: body.toString()
+      }).then(function (res) {
+        var m = /\/vendors\/(\d+)/.exec(res.url || '');
+        if (res.ok && m) {
+          var opt = document.createElement('option');
+          opt.value = m[1];
+          opt.textContent = name;
+          vendorSelect.appendChild(opt);
+          vendorSelect.value = m[1];
+          qaVendor.hidden = true;
+        } else {
+          err.textContent = 'Vendor could not be added (HTTP '
+            + res.status + ')';
+          err.hidden = false;
+        }
+      }).catch(function () {
+        err.textContent = 'Vendor could not be added (network error)';
+        err.hidden = false;
+      });
+    });
 })();
 </script>
 </body>

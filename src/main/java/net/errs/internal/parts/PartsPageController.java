@@ -77,9 +77,14 @@ public class PartsPageController {
     }
 
     @GetMapping("/parts/new")
-    public String newForm(Model model) {
+    public String newForm(
+            @RequestParam(required = false) String number, Model model) {
         shell(model);
         model.addAttribute("part", null);
+        // Quick Add &Setup (kb/07): the PO datasheet hands the
+        // not-found part number over so the full form opens prefilled.
+        model.addAttribute("prefillNumber",
+                number == null ? "" : number.trim());
         model.addAttribute("priceValues", Map.of());
         model.addAttribute("levels", parts.priceLevels());
         model.addAttribute("categories", parts.categories());
