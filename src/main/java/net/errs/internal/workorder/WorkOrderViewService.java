@@ -34,11 +34,11 @@ public class WorkOrderViewService {
                         String complaint, BigDecimal total,
                         long customerId, String company, String model) {}
 
+    /** Effective customer name (OpenTickets.CUSTOMER) — company-preferred,
+     *  consistent with customerSearch (FIXES-WONEW handoff). */
     private static final String BASE =
             "SELECT w.work_order_id, w.work_order_number, w.status,"
-            + " TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
-            + " COALESCE(c.first_name, ''), ' ',"
-            + " COALESCE(c.last_name, ''))),"
+            + " " + OpenTickets.CUSTOMER + ","
             + " COALESCE(a.unit_number, a.vin, ''),"
             + " COALESCE(DATE_FORMAT(w.received_at, '%c/%e/%Y'), ''),"
             + " COALESCE(w.complaint, ''), COALESCE(w.recommendations, ''),"
@@ -177,9 +177,7 @@ public class WorkOrderViewService {
                 new ListGrid.Column("number", "WO #", "text",
                         "w.work_order_number"),
                 new ListGrid.Column("customer", "Customer", "text",
-                        "TRIM(CONCAT(COALESCE(c.company_name, ''), ' ',"
-                        + " COALESCE(c.first_name, ''), ' ',"
-                        + " COALESCE(c.last_name, '')))"),
+                        OpenTickets.CUSTOMER),
                 new ListGrid.Column("company", "Company", "text",
                         "COALESCE(c.company_name, '')"),
                 new ListGrid.Column("received", "Received", "date",

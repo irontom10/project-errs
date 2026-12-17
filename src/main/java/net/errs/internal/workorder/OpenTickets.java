@@ -10,7 +10,12 @@ public final class OpenTickets {
     public record Row(long id, long customerId, String number, String customer,
                       String company, String received, String model, String status,
                       String vehicle, String phone, String completed) {}
-    public static final String CUSTOMER = "TRIM(CONCAT(COALESCE(c.company_name,''),' ',COALESCE(c.first_name,''),' ',COALESCE(c.last_name,'')))";
+    /** Effective customer name (FIXES-WONEW handoff; same company-preferred
+     *  expression as customerSearch, round-7 item 1): company name when
+     *  present, else TRIM(first + ' ' + last). Aliased to `c`. */
+    public static final String CUSTOMER = "COALESCE(NULLIF(c.company_name, ''),"
+            + " TRIM(CONCAT(COALESCE(c.first_name, ''), ' ',"
+            + " COALESCE(c.last_name, ''))))";
     public static final String COMPANY = "COALESCE(c.company_name,'')";
     public static final String PHONE = "COALESCE((SELECT cc.phone FROM customer_contacts cc WHERE cc.customer_id=c.customer_id ORDER BY cc.is_primary DESC,cc.contact_id LIMIT 1),'')";
     public static final String VEHICLE = "COALESCE(NULLIF(a.unit_number,''),a.vin,'')";
