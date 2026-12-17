@@ -16,8 +16,18 @@
            the counter-sales context -->
       <a th:if="${tab == 'counter'}" class="a2k-toolbtn"
          th:href="@{/workorders/oc/customers/new}">Add OC Customer</a>
-      <form th:if="${tab == 'estimates'}" method="post" th:action="@{/estimates/0/delete}" id="ticket-delete-form">
-        <button type="submit" class="a2k-toolbtn" id="ticket-delete" disabled>Delete Estimate</button>
+      <!-- legacy "Delete Open Workorders" window (kb/07 WO delete):
+           select row -> confirm -> Reason for Deletion -> delete.
+           Counter rows are completed sales; the engine gates delete
+           on open statuses, so the counter tab carries no delete. -->
+      <form th:if="${tab != 'counter'}" method="post"
+            th:action="${tab == 'estimates'} ? @{/estimates/0/delete} : @{/workorders/0/delete}"
+            id="ticket-delete-form"
+            th:data-confirm="${tab == 'estimates'} ? 'Delete the selected estimate?' : 'Are you sure you want to delete this Work Order?'"
+            th:data-reason="${tab == 'workorders'} ? 'true' : null">
+        <input type="hidden" name="reason" value=""/>
+        <button type="submit" class="a2k-toolbtn" id="ticket-delete" disabled
+                th:text="${tab == 'estimates'} ? 'Delete Estimate' : 'Delete Work Order'">Delete Work Order</button>
       </form>
       <button th:unless="${tab == 'estimates'}" type="button" class="a2k-toolbtn" id="ticket-find">Find Customer</button>
       <button th:unless="${tab == 'estimates'}" type="button" class="a2k-toolbtn" id="ticket-customer" disabled>Customer Detail</button>
@@ -39,7 +49,7 @@
         <tbody id="errs-list-body">
           <tr tabindex="-1" th:each="r : ${rows}" th:data-href="${tab == 'estimates'} ? @{/estimates/{id}(id=${r.id})} : @{/workorders/{id}(id=${r.id})}"
               th:data-customer="@{/customers/{id}(id=${r.customerId})}"
-              th:data-delete="${tab == 'estimates'} ? @{/estimates/{id}/delete(id=${r.id})} : null">
+              th:data-delete="${tab == 'estimates'} ? @{/estimates/{id}/delete(id=${r.id})} : (${tab == 'workorders'} ? @{/workorders/{id}/delete(id=${r.id})} : null)">
             <td><a class="a2k-link" th:href="${tab == 'estimates'} ? @{/estimates/{id}(id=${r.id})} : @{/workorders/{id}(id=${r.id})}" th:text="${r.number}"></a></td>
             <td th:text="${r.customer}"></td><td th:text="${r.company}"></td>
             <th:block th:if="${tab != 'counter'}">
@@ -60,5 +70,5 @@
   </div></main>
   <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
 </div>
-<script th:src="@{/scripts/errs-open-tickets.js(v='2')}"></script>
+<script th:src="@{/scripts/errs-open-tickets.js(v='3')}"></script>
 </body></html>

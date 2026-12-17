@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.Map;
+import net.errs.engine.EngineHolder;
+import net.errs.internal.customer.CustomerService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,6 +33,10 @@ class WorkOrderRoutingTest {
 
     @Autowired
     MockMvc mvc;
+    @Autowired
+    CustomerService customers;
+    @Autowired
+    EngineHolder engines;
 
     @Test
     void workOrdersRouteIsTheOpenWoWindowWithoutTabs() throws Exception {
@@ -108,5 +115,47 @@ class WorkOrderRoutingTest {
         assertTrue(res.getResponse().getContentAsString()
                         .contains("Open Estimates"),
                 "the shared template must keep the tabs for /estimates");
+    }
+
+    /** kb/07 WO delete: the open-WO window must carry the delete
+     *  row affordance + toolbar button (was estimates-only, leaving
+     *  the "Delete Open Work Orders" menu item a dead link). The
+     *  counter tab lists completed sales and offers no delete. */
+    @Test
+    void openWoWindowCarriesTheLegacyDeleteAffordance() throws Exception {
+        String number = "WO-DEL-" + System.nanoTime();
+        long customerId = customers.create(Map.of(
+                "customerKind", "business",
+                "companyName", "DEL TEST " + System.nanoTime()));
+        long id = engines.engine().workOrders().createWo(
+                number, customerId, null, null, null, false,
+                "delete affordance", null);
+        try {
+            String html = mvc.perform(get("/workorders").param("q", number))
+                    .andExpect(status().isOk()).andReturn()
+                    .getResponse().getContentAsString();
+            assertTrue(html.contains("Delete Work Order"),
+                    "the open-WO window must carry the delete toolbar button");
+            assertTrue(html.contains(
+                            "data-delete=\"/workorders/" + id + "/delete\""),
+                    "WO rows must carry the delete affordance");
+            assertTrue(html.contains(
+                            "Are you sure you want to delete this Work Order?"),
+                    "the legacy confirm caption must be wired");
+            String counterHtml = mvc.perform(
+                            get("/workorders/tickets").param("tab", "counter"))
+                    .andExpect(status().isOk()).andReturn()
+                    .getResponse().getContentAsString();
+            assertFalse(counterHtml.contains("ticket-delete-form"),
+                    "the counter tab must not offer delete");
+        } finally {
+            engines.engine().workOrders().deleteOpen(id, "test cleanup");
+        }
+        String after = mvc.perform(get("/workorders").param("q", number))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertFalse(after.contains("data-delete=\"/workorders/" + id
+                        + "/delete\""),
+                "a deleted WO must leave the open list");
     }
 }

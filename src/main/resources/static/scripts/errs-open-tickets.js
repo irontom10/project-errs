@@ -17,8 +17,17 @@
   if(find)find.addEventListener('click',function(){var input=document.querySelector('input[name=f_customer]');if(input)input.focus();});
   if(form)form.addEventListener('submit',function(e){
     var r=selected();
-    if(!r||!r.dataset.delete||!window.confirm('Delete the selected estimate?'))e.preventDefault();
-    else form.action=r.dataset.delete;
+    if(!r||!r.dataset.delete){e.preventDefault();return;}
+    if(!window.confirm(form.dataset.confirm||'Delete the selected ticket?')){e.preventDefault();return;}
+    form.action=r.dataset.delete;
+    // legacy "Reason for Deletion" free-text step (kb/07 WO delete);
+    // cancel aborts, empty reason is allowed (the field is optional).
+    if(form.dataset.reason!=null){
+      var typed=window.prompt('Reason for Deletion:','');
+      if(typed===null){e.preventDefault();return;}
+      var reason=form.querySelector('input[name=reason]');
+      if(reason)reason.value=typed;
+    }
   });
   document.addEventListener('errs:list-updated',refresh);
   refresh();
