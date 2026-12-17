@@ -3,6 +3,7 @@ package net.errs.portable;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.List;
+import net.errs.engine.EngineDb;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -156,6 +157,89 @@ class MigrationRunnerTest {
             MigrationRunner.run(b, 1);
             assertTrue(table(a, "pricing_levels"));
             assertTrue(table(b, "pricing_levels"));
+        }
+    }
+
+    /** 0020: the system/interchange lane (QB+Peachtree export marks,
+     *  attachments, security groups, screen sorts, starting numbers).
+     *  Fresh H2 shops gain every table; a rerun is a no-op. */
+    @Test
+    void systemInterchangeTablesConverge() throws Exception {
+        try (Connection c = freshShop()) {
+            for (String t : List.of("export_marks", "attachments",
+                    "user_groups", "user_group_members",
+                    "user_group_permissions", "screen_sorts",
+                    "starting_numbers")) {
+                assertFalse(table(c, t), t + " must not pre-exist");
+            }
+            MigrationRunner.run(c, 1);
+            for (String t : List.of("export_marks", "attachments",
+                    "user_groups", "user_group_members",
+                    "user_group_permissions", "screen_sorts",
+                    "starting_numbers")) {
+                assertTrue(table(c, t), t + " must exist after 0020");
+            }
+            assertTrue(versions(c).contains("0020_system_interchange"));
+            // Effect probes parse and succeed on the empty tables.
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT mark_id FROM export_marks LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT attachment_id FROM attachments LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT group_id FROM user_groups LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT sort_id FROM screen_sorts LIMIT 1", rs -> 1));
+            assertDoesNotThrow(() -> net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT shop_id FROM starting_numbers LIMIT 1", rs -> 1));
+        }
+    }
+
+    /** 0020 hand-applied convergence: a database where the tables were
+     *  created by hand (no ledger row) records the version without
+     *  re-running the DDL. */
+    @Test
+    void systemInterchangeHandAppliedIsRecordedWithoutRerun()
+            throws Exception {
+        try (Connection c = freshShop()) {
+            try (var s = c.createStatement()) {
+                s.execute("CREATE TABLE export_marks (mark_id BIGINT"
+                        + " NOT NULL, shop_id BIGINT NOT NULL,"
+                        + " work_order_id BIGINT NOT NULL,"
+                        + " system_code VARCHAR(10) NOT NULL,"
+                        + " exported_at DATETIME(6) NOT NULL,"
+                        + " exported_by BIGINT, undone_at DATETIME(6),"
+                        + " undone_by BIGINT)");
+            }
+            MigrationRunner.run(c, 1);
+            assertTrue(versions(c).contains("0020_system_interchange"));
+        }
+    }
+
+    /** 0021: errs_audit_events.action widened VARCHAR(16) -> VARCHAR(32)
+      *  so the group vocabulary fits (GROUP_PERMISSIONS = 17,
+      *  GROUP_MEMBER_REMOVE = 19). The empty marker table is the effect
+      *  probe (same pattern as 0018); the insert below is the effect
+      *  itself — a 19-char action fails on the old width. */
+    @Test
+    void auditActionWidenConverges() throws Exception {
+        try (Connection c = freshShop()) {
+            MigrationRunner.run(c, 1);
+            assertTrue(versions(c).contains("0021_audit_action_widen"),
+                    "0021 must be recorded");
+            try (var s = c.createStatement();
+                 var r = s.executeQuery(
+                         "SELECT COUNT(*) FROM _mig_0021_audit_wide")) {
+                assertTrue(r.next());
+                assertEquals(0, r.getInt(1),
+                        "the marker stays empty (emptyShop contract)");
+            }
+            EngineDb.exec(c, "INSERT INTO errs_audit_events"
+                    + " (shop_id, actor_user_id, action, target)"
+                    + " VALUES (1, 1, 'GROUP_MEMBER_REMOVE', 'group/1')");
+            assertEquals("GROUP_MEMBER_REMOVE", EngineDb.querySingle(c,
+                    "SELECT action FROM errs_audit_events"
+                    + " WHERE action = 'GROUP_MEMBER_REMOVE'",
+                    rs -> rs.getString(1)));
         }
     }
 

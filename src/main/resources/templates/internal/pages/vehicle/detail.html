@@ -7,6 +7,7 @@
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Vehicle')}"></div>
+      <div th:replace="~{internal/fragments/a2k/recnav :: links(${recBase}, ${recPrev}, ${recNext})}"></div>
       <div class="a2k-toolbar">
         <a class="a2k-toolbtn" th:href="@{/vehicles}">Vehicle Search</a>
         <a class="a2k-toolbtn" th:href="@{/reports/view/vehicle-history(asset=${vehicle.id})}">Service History</a>

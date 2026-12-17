@@ -19,11 +19,15 @@ public class VehiclePageController {
     private final VehicleService vehicles;
     private final net.errs.internal.customer.CustomerService customers;
 
+    private final net.errs.internal.system.RecordNavService recordNav;
+
     public VehiclePageController(VehicleService vehicles,
                                  net.errs.internal.customer.CustomerService
-                                         customers) {
+                                         customers,
+                                 net.errs.internal.system.RecordNavService recordNav) {
         this.vehicles = vehicles;
         this.customers = customers;
+        this.recordNav = recordNav;
     }
 
     @GetMapping("/vehicles")
@@ -83,6 +87,12 @@ public class VehiclePageController {
     @GetMapping("/vehicles/{id}")
     public String detail(@PathVariable long id, Model model) {
         var vehicle = vehicles.get(id);
+        // frmPrevRec parity: Previous/Next record navigation.
+        var recNav = recordNav.nav("vehicles", id);
+        model.addAttribute("recPrev", recNav.prevId());
+        model.addAttribute("recNext", recNav.nextId());
+        model.addAttribute("recBase", "/vehicles");
+
         model.addAttribute("vehicle", vehicle);
         model.addAttribute("links", vehicles.links(id));
         model.addAttribute("history", vehicles.serviceHistory(id));

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Attachment Manager')}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main class="system-wrap">
+    <div class="a2k-window">
+      <header class="a2k-titlebar system-settings-heading">
+        <h1>Attachment Manager</h1>
+        <a class="a2k-toolbtn a2k-titlebar-exit" th:href="${exitHref != null ? exitHref : '/'}">Exit</a>
+      </header>
+      <div class="a2k-plain system-content">
+        <p th:if="${param.uploaded != null}" role="status">
+          Attachment <b th:text="${param.uploaded}">0</b> attached
+          successfully.</p>
+        <p th:if="${param.deleted != null}" role="status">
+          Attachment <b th:text="${param.deleted}">0</b> deleted.</p>
+
+        <form method="get" th:action="@{/system/attachments}">
+          <fieldset>
+            <legend><b>Select the record to attach to</b></legend>
+            <label for="entityType">Record type</label>
+            <select class="a2k-input" id="entityType" name="entityType">
+              <option th:each="e : ${entities}" th:value="${e.key}"
+                      th:text="${e.label}"
+                      th:selected="${entityType != null and entityType == e.key}">Work Order</option>
+            </select>
+            <label for="entityId">Record number</label>
+            <input class="a2k-input" id="entityId" name="entityId"
+                   type="number" min="1" th:value="${entityId}"/>
+            <button class="a2k-btn" type="submit">Show</button>
+            <a class="a2k-btn" th:href="@{/system/attachments}">All Attachments</a>
+          </fieldset>
+        </form>
+
+        <form th:if="${scoped}" method="post" enctype="multipart/form-data"
+              th:action="@{/system/attachments}">
+          <input type="hidden" name="entityType" th:value="${entityType}"/>
+          <input type="hidden" name="entityId" th:value="${entityId}"/>
+          <fieldset>
+            <legend>Attach File(s) to Record</legend>
+            <input class="a2k-input" type="file" name="file" required
+                   accept=".pdf,.png,.jpg,.jpeg,.gif,.txt,.csv,.doc,.docx,.xls,.xlsx"/>
+            <button class="a2k-btn" type="submit">Attach</button>
+            <p class="a2k-help">Allowed: pdf, png, jpg, jpeg, gif, txt,
+              csv, doc, docx, xls, xlsx — up to 10 MB each. Files are
+              stored on the server for this shop only.</p>
+          </fieldset>
+        </form>
+
+        <hr/>
+        <h2 th:text="${scoped ? 'Current Attachments' : 'All Attachments'}">Current Attachments</h2>
+        <table class="a2k-grid" th:if="${not #lists.isEmpty(rows)}">
+          <thead>
+            <tr>
+              <th>Attachment</th><th>Record</th><th>Type</th>
+              <th>Size</th><th>SHA-256</th><th>Attached</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="a : ${rows}">
+              <td th:text="${a.fileName}">file.pdf</td>
+              <td th:text="${a.entityLabel} + ' #' + ${a.entityId}">WO #1</td>
+              <td th:text="${a.contentType}">application/pdf</td>
+              <td th:text="${#numbers.formatDecimal(a.sizeBytes / 1024.0, 1, 1)} + ' KB'">1.0 KB</td>
+              <td class="a2k-mono" th:text="${#strings.substring(a.sha256, 0, 12)} + '…'">abc123…</td>
+              <td th:text="${a.createdAt}">2026-12-16</td>
+              <td>
+                <a class="a2k-link" th:href="@{/system/attachments/{id}/file(id=${a.attachmentId})}">Download</a>
+                <form method="post" style="display:inline"
+                      th:action="@{/system/attachments/{id}/delete(id=${a.attachmentId})}"
+                      onsubmit="return confirm('Delete this attachment?');">
+                  <button class="a2k-btn" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p th:if="${#lists.isEmpty(rows)}">No attachments
+          <span th:if="${scoped}">for this record</span>.</p>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -91,7 +91,13 @@ public class MigrationRunner implements InitializingBean {
             new Migration("0019_standard_recommendations",
                     "/db/standard-recommendations-migration-019.sql",
                     "SELECT rec_title FROM standard_recommendations"
-                    + " LIMIT 1"));
+                    + " LIMIT 1"),
+            new Migration("0020_system_interchange",
+                    "/db/system-interchange-migration-0020.sql",
+                    "SELECT mark_id FROM export_marks LIMIT 1"),
+            new Migration("0021_audit_action_widen",
+                    "/db/audit-action-widen-migration-0021.sql",
+                    "SELECT id FROM _mig_0021_audit_wide LIMIT 1"));
 
     private final javax.sql.DataSource dataSource;
     private final long shopId;

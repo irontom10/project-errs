@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Screen Sorts')}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main class="system-wrap">
+    <div class="a2k-window">
+      <header class="a2k-titlebar system-settings-heading">
+        <h1>Screen Sorts</h1>
+        <a class="a2k-toolbtn a2k-titlebar-exit" th:href="@{/system}">Exit</a>
+      </header>
+      <div class="a2k-plain system-content">
+        <p th:if="${param.saved != null}" role="status">
+          Default sort saved for <b th:text="${param.saved}">grid</b>.</p>
+        <p th:if="${param.reset != null}" role="status">
+          Saved sort reset for <b th:text="${param.reset}">grid</b>.</p>
+        <p class="a2k-help">Choose the column a list opens sorted by.
+          Clicking a column header still wins for that visit, and the
+          click becomes your new saved preference.</p>
+
+        <div th:if="${#lists.isEmpty(saved)}">
+          <p>No saved sort preferences yet.</p>
+        </div>
+        <div th:unless="${#lists.isEmpty(saved)}">
+          <h2>Saved preferences</h2>
+          <table class="a2k-grid">
+            <thead><tr><th>Grid</th><th>Field</th><th>Direction</th>
+              <th></th></tr></thead>
+            <tbody>
+              <tr th:each="p : ${saved}">
+                <td th:text="${p.gridKey}">users</td>
+                <td th:text="${p.fieldKey}">username</td>
+                <td th:text="${p.direction}">asc</td>
+                <td>
+                  <form method="post" style="display:inline"
+                        th:action="@{/system/screen-sorts/reset}">
+                    <input type="hidden" name="gridKey" th:value="${p.gridKey}"/>
+                    <button class="a2k-toolbtn" type="submit">Reset</button>
+                  </form>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <hr/>
+        <h2>Save a preference</h2>
+        <form th:each="g : ${grids}" method="post"
+              th:action="@{/system/screen-sorts}" class="a2k-fieldrow">
+          <input type="hidden" name="gridKey" th:value="${g.key}"/>
+          <label class="a2k-label" th:for="'field-' + ${g.key}"
+                 th:text="${g.label}">Grid</label>
+          <select class="a2k-select" th:id="'field-' + ${g.key}"
+                  name="fieldKey">
+            <option th:each="f : ${g.fields}" th:value="${f}"
+                    th:text="${f}">field</option>
+          </select>
+          <label class="a2k-label" th:for="'dir-' + ${g.key}">Direction</label>
+          <select class="a2k-select" th:id="'dir-' + ${g.key}"
+                  name="direction">
+            <option value="asc">Ascending</option>
+            <option value="desc">Descending</option>
+          </select>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save</button>
+        </form>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

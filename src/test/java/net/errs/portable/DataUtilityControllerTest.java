@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
@@ -442,5 +443,52 @@ class DataUtilityControllerTest {
                     + " WHERE shop_id = 2 AND pref_key ="
                     + " 'importCustomerNames'", rs -> rs.getString(1)));
         }
+    }
+
+    // ---- backup download (frmBackUp parity) -------------------------
+
+    /** The portable H2 snapshot streams to the owner with the same
+      *  fail-closed producer the wipe guard uses, and is audited. */
+    @Test
+    void backupDownloadStreamsTheH2Snapshot() throws Exception {
+        var res = controller().downloadBackup(owner());
+        assertEquals(org.springframework.http.HttpStatus.OK,
+                res.getStatusCode());
+        assertEquals(org.springframework.http.MediaType
+                .APPLICATION_OCTET_STREAM,
+                res.getHeaders().getContentType());
+        String cd = res.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
+        assertNotNull(cd);
+        assertTrue(cd.startsWith("attachment;"), cd);
+        assertTrue(cd.contains(".sql"), cd);
+        assertTrue(res.getHeaders().getContentLength() > 0);
+        String body = new String(res.getBody().getInputStream()
+                .readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(body.contains("shop_users"),
+                "the snapshot must carry the schema");
+        try (Connection c = open()) {
+            assertEquals(1L, net.errs.engine.EngineDb.querySingle(c,
+                    "SELECT COUNT(*) FROM errs_audit_events WHERE"
+                    + " shop_id = 1 AND action = 'BACKUP_DOWNLOAD'",
+                    rs -> rs.getLong(1)).longValue(),
+                    "the download is audited");
+        }
+    }
+
+    /** Clerk and anonymous callers are refused before any file is
+      *  produced (the shared-server refusal itself is exercised live
+      *  on the dev instance — an H2 fixture cannot fake a second
+      *  database product). */
+    @Test
+    void backupDownloadIsOwnerOnly() throws Exception {
+        Path refused = dir.resolve("backups-refused");
+        var controller = controller(refused);
+        var ex = assertThrows(ResponseStatusException.class,
+                () -> controller.downloadBackup(clerk()));
+        assertEquals(403, ex.getStatusCode().value());
+        assertThrows(ResponseStatusException.class,
+                () -> controller.downloadBackup(null));
+        assertFalse(Files.exists(refused),
+                "a refused download produces no backup directory");
     }
 }

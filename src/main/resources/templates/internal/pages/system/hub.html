@@ -11,6 +11,7 @@
         <section th:replace="~{internal/fragments/a2k/menu-brand :: brand}"></section>
         <nav class="system-links" aria-label="System utilities">
           <a class="a2k-mainmenu-item" th:href="@{/system/settings}">Company Information</a>
+          <a class="a2k-mainmenu-item" th:href="@{/system/settings(tab='estimate')}">Company Policy &amp; Disclaimers</a>
           <a class="a2k-mainmenu-item" th:href="@{/system/pricing}">Pricing &amp; Labor Rates</a>
           <a class="a2k-mainmenu-item" th:href="@{/system/info}">System Information</a>
           <form method="post" th:action="@{/logout}"><button class="a2k-mainmenu-item" type="submit">Login as new user</button></form>

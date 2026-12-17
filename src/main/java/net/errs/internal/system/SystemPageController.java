@@ -21,11 +21,17 @@ public class SystemPageController implements NavMenuContributor {
 
     private final SystemService system;
     private final UserPermissions permissions;
+    private final GroupsService groups;
+    private final ScreenSortService screenSorts;
 
     public SystemPageController(SystemService system,
-                                UserPermissions permissions) {
+                                UserPermissions permissions,
+                                GroupsService groups,
+                                ScreenSortService screenSorts) {
         this.system = system;
         this.permissions = permissions;
+        this.groups = groups;
+        this.screenSorts = screenSorts;
     }
 
     @Override
@@ -35,10 +41,14 @@ public class SystemPageController implements NavMenuContributor {
         // (out-of-scope class)
         return new NavMenu("System", List.of(
                 new NavItem("System Utilities", "/system"),
+                new NavItem("Attachment Manager", "/system/attachments"),
                 new NavItem("Company Information", "/system/settings"),
                 new NavItem("Pricing & Labor Rates", "/system/pricing"),
                 new NavItem("System Information", "/system/info"),
                 new NavItem("User Management", "/system/users"),
+                new NavItem("Groups", "/system/groups"),
+                new NavItem("Starting Numbers", "/system/starting-numbers"),
+                new NavItem("Screen Sorts", "/system/screen-sorts"),
                 new NavItem("Zip Codes", "/system/zip-codes"),
                 new NavItem("Vehicle Catalog", "/system/vehicle-catalog"),
                 new NavItem("Internal Reminders", "/reminders/internal"),
@@ -65,6 +75,7 @@ public class SystemPageController implements NavMenuContributor {
         tabs.put("utilities", "Utilities");
         tabs.put("import", "Database Import");
         tabs.put("wipe", "Database Wipe");
+        tabs.put("restore", "Database Restore");
         model.addAttribute("tabs", tabs);
         model.addAttribute("tab", tabs.containsKey(tab) ? tab : "utilities");
         model.addAttribute("owner",
@@ -79,7 +90,8 @@ public class SystemPageController implements NavMenuContributor {
         return submenu(model, "Utilities Programs", List.of(
                 new NavItem("User Management", "/system/users"),
                 new NavItem("Internal Reminders", "/reminders/internal"),
-                new NavItem("Preferences Report", "/reports/view/preferences")));
+                new NavItem("Preferences Report", "/reports/view/preferences"),
+                new NavItem("Un-Check Quick Books Export", "/system/qb-uncheck")));
     }
 
     @GetMapping("/system/dropdown-lists")
@@ -154,24 +166,58 @@ public class SystemPageController implements NavMenuContributor {
     public String users(@RequestParam(defaultValue = "1") int page,
                         @RequestParam(defaultValue = "50") int size,
                         @RequestParam Map<String, String> form,
+                        @org.springframework.security.core.annotation
+                                .AuthenticationPrincipal
+                                net.errs.common.security
+                                .DbUserDetailsService.AuthUser user,
                         Model model) {
         var columns = SystemService.userColumns();
-        var result = system.usersGridPage(page, size, form);
+        // frmScreenSorts parity: an explicit column click wins and is
+        // persisted per user; otherwise the user's saved preference
+        // (if any) is the grid's default sort. Anonymous visitors
+        // keep the fixed default.
+        Long userId = user == null ? null : user.userId();
+        Map<String, String> gridForm = new LinkedHashMap<>(form);
+        String explicit = form.getOrDefault("order",
+                form.getOrDefault("sort", ""));
+        if (!explicit.isBlank()) {
+            var sort = net.errs.common.web.ListGrid.sort(form, columns,
+                    "username");
+            if (userId != null) {
+                screenSorts.save(userId, "users", sort.key(),
+                        sort.direction());
+            }
+            gridForm.put("order", sort.value());
+        } else if (userId != null) {
+            var saved = screenSorts.saved(userId, "users");
+            if (saved.isPresent() && columns.stream().anyMatch(
+                    c -> c.key().equals(saved.get().fieldKey()))) {
+                gridForm.put("order", saved.get().fieldKey() + ":"
+                        + saved.get().direction());
+            }
+        }
+        var result = system.usersGridPage(page, size, gridForm);
         List<Map<String, Object>> users = result.items();
+        // Per-user editor shows DIRECT rows only: group grants stay in
+        // the group so a per-user save cannot silently materialize them.
         Map<Long, java.util.Set<String>> perms = new LinkedHashMap<>();
+        Map<Long, java.util.Set<String>> viaGroups = new LinkedHashMap<>();
         for (Map<String, Object> u : users) {
-            perms.put(((Number) u.get("id")).longValue(),
-                    permissions.allowedModules(((Number) u.get("id")).longValue()));
+            long id = ((Number) u.get("id")).longValue();
+            perms.put(id, permissions.directModules(id));
+            viaGroups.put(id, groups.groupKeys(id));
         }
         model.addAttribute("users", users);
         model.addAttribute("pagination", result);
         model.addAttribute("columns", columns);
         model.addAttribute("sort",
-                net.errs.common.web.ListGrid.sort(form, columns, "username"));
+                net.errs.common.web.ListGrid.sort(gridForm, columns,
+                        "username"));
         model.addAttribute("form", form);
         model.addAttribute("employees", system.employees());
         model.addAttribute("modules", permissions.modules());
         model.addAttribute("perms", perms);
+        model.addAttribute("viaGroups", viaGroups);
         model.addAttribute("title", "User Management");
         return "internal/pages/system/users";
     }

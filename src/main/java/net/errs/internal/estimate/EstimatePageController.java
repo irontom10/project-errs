@@ -28,13 +28,17 @@ public class EstimatePageController implements NavMenuContributor {
     private final EngineHolder engines;
     private final net.errs.internal.canned.CannedJobsService canned;
 
+    private final net.errs.internal.system.RecordNavService recordNav;
+
     public EstimatePageController(EstimateViewService view,
                                   CustomerService customers,
                                   net.errs.internal.workorder
                                           .WorkOrderViewService wos,
                                   net.errs.internal.labor.LaborService labor,
                                   EngineHolder engines,
-                                  net.errs.internal.canned.CannedJobsService canned) {
+                                  net.errs.internal.canned.CannedJobsService canned,
+                                  net.errs.internal.system.RecordNavService recordNav) {
+        this.recordNav = recordNav;
         this.view = view;
         this.customers = customers;
         this.wos = wos;
@@ -105,6 +109,11 @@ public class EstimatePageController implements NavMenuContributor {
                          @RequestParam(required = false) String pq,
                          Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        // frmPrevRec parity: Previous/Next record navigation.
+        var recNav = recordNav.nav("estimates", id);
+        model.addAttribute("recPrev", recNav.prevId());
+        model.addAttribute("recNext", recNav.nextId());
+        model.addAttribute("recBase", "/estimates");
         model.addAttribute("defaultTaxRate", net.errs.internal.system.ShopPreferences
                 .taxFraction(wos.companyPreferences()));
         model.addAttribute("employees", wos.employees());

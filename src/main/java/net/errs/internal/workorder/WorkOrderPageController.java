@@ -31,13 +31,17 @@ public class WorkOrderPageController implements NavMenuContributor {
     private final net.errs.internal.employees.EmployeesService employees;
     private final net.errs.internal.reminders.ReminderService reminders;
 
+    private final net.errs.internal.system.RecordNavService recordNav;
+
     public WorkOrderPageController(WorkOrderViewService view,
                                    CustomerService customers,
                                    EngineHolder engines,
                                    net.errs.common.web.ShopContext shop,
                                    net.errs.internal.canned.CannedJobsService canned,
                                    net.errs.internal.employees.EmployeesService employees,
-                                   net.errs.internal.reminders.ReminderService reminders) {
+                                   net.errs.internal.reminders.ReminderService reminders,
+                                   net.errs.internal.system.RecordNavService recordNav) {
+        this.recordNav = recordNav;
         this.view = view;
         this.customers = customers;
         this.engines = engines;
@@ -391,6 +395,12 @@ public class WorkOrderPageController implements NavMenuContributor {
     @GetMapping("/workorders/{id}")
     public String detail(@PathVariable long id, Model model) {
         view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        // frmPrevRec parity: Previous/Next record navigation.
+        var recNav = recordNav.nav("workorders", id);
+        model.addAttribute("recPrev", recNav.prevId());
+        model.addAttribute("recNext", recNav.nextId());
+        model.addAttribute("recBase", "/workorders");
+
         model.addAttribute("linesEditable", linesEditable(model.asMap().get("status")));
         // legacy frmWOLaborPrintOrder / frmWOPartsPrintOrder panes:
         // per-WO print order lines, ordered by line_number.

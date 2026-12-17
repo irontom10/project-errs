@@ -7,6 +7,7 @@
   <div style="padding:8px;">
     <div class="a2k-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Estimate ' + ${number})}"></div>
+      <div th:replace="~{internal/fragments/a2k/recnav :: links(${recBase}, ${recPrev}, ${recNext})}"></div>
       <div class="a2k-toolbar">
         <span class="a2k-label">Status:</span>
         <span class="a2k-note" th:text="${status}">draft</span>

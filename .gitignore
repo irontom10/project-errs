@@ -50,3 +50,6 @@ build/
 *.mdb
 *.mv.db
 *.trace.db
+
+# Interchange export runtime directory (QB/Peachtree files)
+/exports/

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead(${title})}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <main class="system-wrap">
+    <div class="a2k-window">
+      <header class="a2k-titlebar system-settings-heading">
+        <h1 th:text="${system == 'qb' ? 'Export To QuickBooks' : 'Export to Peachtree'}">Export To QuickBooks</h1>
+        <a class="a2k-toolbtn a2k-titlebar-exit" th:href="${exitHref != null ? exitHref : '/'}">Exit</a>
+      </header>
+      <div class="a2k-plain system-content">
+        <p th:if="${param.exported != null}" role="status">
+          The file <b th:text="${param.file}">QBExport.iif</b> was created successfully.
+          <b th:text="${param.exported}">0</b> work order<span th:if="${param.exported != '1'}">s</span> exported.
+          <span th:if="${param.skipped != null and param.skipped != '0'}">
+            <b th:text="${param.skipped}">0</b> finished work order<span th:if="${param.skipped != '1'}">s</span>
+            were skipped — imported history carries no posted journal entry.
+          </span>
+        </p>
+        <p th:if="${param.unchecked != null}" role="status">
+          <b th:text="${param.unchecked}">0</b> work order<span th:if="${param.unchecked != '1'}">s</span> un-checked.
+        </p>
+
+        <form method="post" th:action="@{/system/{s}-export(s=${system})}">
+          <fieldset>
+            <legend><b>Please Enter Date Range</b></legend>
+            <label for="begin">Beginning</label>
+            <input class="a2k-input" id="begin" name="begin" type="date" th:value="${begin}" required/>
+            <label for="end">Ending</label>
+            <input class="a2k-input" id="end" name="end" type="date" th:value="${end}" required/>
+          </fieldset>
+          <fieldset>
+            <legend>Options</legend>
+            <label style="display:block;margin:4px 0">
+              <input type="checkbox" name="chkIncPrev" value="on"/>
+              Include Previously Sent Work Orders?
+            </label>
+            <label style="display:block;margin:4px 0">
+              <input type="checkbox" name="chkUnAr" value="on"/>
+              Include UnPaid AR Work Orders?
+            </label>
+          </fieldset>
+          <p th:if="${system == 'peach'}">
+            The legacy export appended rows into the external Peachtree
+            company file (PAWData.mdb — a different product's data).
+            The live transport stays blocked; this page produces the
+            local interchange file, marks the work orders sent to
+            Peachtree and lists them below. Before you use this option
+            make sure that you have all your accounts set up in
+            Peachtree.
+          </p>
+          <button class="a2k-btn" type="submit">Create File</button>
+          <a class="a2k-btn" th:href="@{/system}">Exit</a>
+        </form>
+
+        <hr/>
+        <h2 th:text="${system == 'qb' ? 'Data Sent to QuickBooks' : 'Data Sent to Peachtree'}">Data Sent to QuickBooks</h2>
+        <p># of WO's: <b th:text="${#lists.size(sent)}">0</b></p>
+        <table class="a2k-grid" th:if="${not #lists.isEmpty(sent)}">
+          <thead>
+            <tr>
+              <th>Work Order</th><th>Finished</th><th>Customer</th>
+              <th>Labor Sell</th><th>Parts Sell</th><th>Sublet Sell</th>
+              <th>SS Sell</th><th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="row : ${sent}">
+              <td th:text="${row.woNumber}"></td>
+              <td th:text="${row.finishedDate}"></td>
+              <td th:text="${row.customer}"></td>
+              <td th:text="${row.laborSell}"></td>
+              <td th:text="${row.partsSell}"></td>
+              <td th:text="${row.subletSell}"></td>
+              <td th:text="${row.ssSell}"></td>
+              <td th:text="${row.total}"></td>
+            </tr>
+          </tbody>
+        </table>
+        <p th:if="${#lists.isEmpty(sent)}">No work orders are marked sent for this system.</p>
+
+        <th:block th:if="${not #lists.isEmpty(recent)}">
+          <h2>Export Files</h2>
+          <ul>
+            <li th:each="name : ${recent}">
+              <a th:href="@{'/system/' + ${system} + '-export/file?name=' + ${name}}" th:text="${name}">QBExport.iif</a>
+            </li>
+          </ul>
+        </th:block>
+      </div>
+    </div>
+  </main>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

@@ -65,8 +65,36 @@ public class UserPermissions {
     }
 
     /** Allowed module keys for the user; null = explicit owner.
-     *  Rows existing with none allowed = deny-all (empty set). */
+     *  Rows existing with none allowed = deny-all (empty set).
+     *  Effective set = direct grants UNION group grants (both
+     *  deny-by-default: only explicit allowed rows count). */
     public Set<String> allowedModules(long userId) {
+        try (Connection conn = ds.getConnection()) {
+            var rows = EngineDb.queryList(conn,
+                    "SELECT u.is_owner, p.module_key, p.allowed FROM shop_users u"
+                    + " LEFT JOIN shop_user_permissions p ON p.user_id = u.user_id"
+                    + " WHERE u.user_id = ? AND u.shop_id = ? AND u.active = TRUE",
+                    rs -> new PermissionRow(rs.getBoolean(1), rs.getString(2), rs.getBoolean(3)),
+                    userId, shop.shopId());
+            if (!rows.isEmpty() && rows.getFirst().owner()) return null;
+            Set<String> keys = new HashSet<>();
+            for (PermissionRow row : rows) {
+                if (row.allowed() && row.module() != null) keys.add(row.module());
+            }
+            // frmAddGroups parity: members inherit their groups' grants
+            // (active users only, same shop — GroupsService enforces).
+            keys.addAll(net.errs.internal.system.GroupsService
+                    .groupKeys(conn, userId));
+            return keys;
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant("permission lookup failed", e);
+        }
+    }
+
+    /** Direct (non-group) module keys; null = explicit owner. The
+     *  per-user permission editor stores/reads only these rows so a
+     *  group grant never silently survives a per-user save. */
+    public Set<String> directModules(long userId) {
         try (Connection conn = ds.getConnection()) {
             var rows = EngineDb.queryList(conn,
                     "SELECT u.is_owner, p.module_key, p.allowed FROM shop_users u"

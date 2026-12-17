@@ -89,6 +89,7 @@
   <div class="wo-window-wrap">
     <div class="a2k-window wo-window">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Work Order ' + ${number})}"></div>
+      <div th:replace="~{internal/fragments/a2k/recnav :: links(${recBase}, ${recPrev}, ${recNext})}"></div>
       <!-- legacy frmWODetail maroon icon toolbar (vm/shots/menubar.png):
            Customer History / Print Veh Hist / Edit Work Order /
            Use Canned Job / Internal Comments / Payment / Print
