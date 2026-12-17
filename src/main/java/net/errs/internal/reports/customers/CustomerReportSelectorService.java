@@ -385,11 +385,14 @@ public class CustomerReportSelectorService {
 
     /** Shop identity for the postcard return-address block (legacy
      *  tblMCI SetupID 1 feed: company name, address, city/state/zip,
-     *  phone). */
+     *  phone). NULL-safe: unset fields coalesce to '' so the template
+     *  never prints a literal "null". */
     public Map<String, String> shopIdentity() {
         return engines.engine().readTx(conn -> EngineDb.querySingle(conn,
-                "SELECT name, address_line1, address_line2, city,"
-                + " region, postal_code, phone FROM shops"
+                "SELECT COALESCE(name, ''), COALESCE(address_line1, ''),"
+                + " COALESCE(address_line2, ''), COALESCE(city, ''),"
+                + " COALESCE(region, ''), COALESCE(postal_code, ''),"
+                + " COALESCE(phone, '') FROM shops"
                 + " WHERE shop_id = ?",
                 rs -> {
                     Map<String, String> shop = new LinkedHashMap<>();

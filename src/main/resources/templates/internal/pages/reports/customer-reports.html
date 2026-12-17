@@ -5,7 +5,7 @@
 <div class="a2k-desktop">
   <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
   <div style="padding:8px;">
-    <div class="a2k-window" style="min-width:680px;">
+    <div class="a2k-window" style="min-width:700px;">
       <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Customer Reports')}"></div>
 
       <!-- legacy frmCustomerReports (kb/16): Continue/Exit banner over
@@ -25,18 +25,18 @@
         <div style="display:flex; gap:14px; align-items:flex-start;
                     flex-wrap:wrap;">
           <fieldset style="border:1px solid var(--a2k-chrome-dark);
-                           padding:8px; flex:1 1 340px;">
+                           padding:8px; flex:1 1 440px;">
             <legend style="font-size:12px;">Please Select a Report Criteria</legend>
-            <div style="display:flex; gap:26px; flex-wrap:wrap;">
+            <div style="display:flex; gap:14px; flex-wrap:wrap;">
               <div style="display:flex; flex-direction:column; gap:6px;
-                          min-width:220px;">
+                          min-width:190px;">
                 <!-- legacy column 1 (vmen3 capture) -->
                 <label><input type="radio" name="criteria" value="complete"
                               checked/> Complete Customer List</label>
                 <label><input type="radio" name="criteria" value="history"/>
                               Customer History</label>
                 <label style="padding-left:18px;">Customer
-                  <input class="a2k-input" style="width:130px"
+                  <input class="a2k-input" style="width:120px"
                          name="customer"
                          title="Customer ID or name (the legacy Customer Search pick)"/>
                 </label>
@@ -46,21 +46,14 @@
                               Customer Seen Between</label>
               </div>
               <div style="display:flex; flex-direction:column; gap:6px;
-                          min-width:220px;">
+                          min-width:190px;">
                 <!-- legacy column 2 (vmen3 capture) -->
                 <label><input type="radio" name="criteria" value="new"/>
                               New Customers Between</label>
-                <div>Between
-                  <input class="a2k-input" style="width:110px" type="date"
-                         name="from"/>
-                  And
-                  <input class="a2k-input" style="width:110px" type="date"
-                         name="to"/>
-                </div>
                 <label><input type="radio" name="criteria" value="source"/>
                               Customer Source of</label>
                 <select class="a2k-select" name="source"
-                        style="width:180px;">
+                        style="width:170px;">
                   <option th:each="s, iter : ${sources}" th:value="${s}"
                           th:text="${s}"
                           th:selected="${iter.first}"></option>
@@ -68,29 +61,41 @@
                 <label><input type="radio" name="criteria" value="type"/>
                               Customer Type Of</label>
                 <select class="a2k-select" name="type"
-                        style="width:180px;">
+                        style="width:170px;">
                   <option th:each="t, iter : ${types}" th:value="${t}"
                           th:text="${t}"
                           th:selected="${iter.first}"></option>
                 </select>
               </div>
             </div>
+            <!-- the single legacy date pair (txtDateBegin/txtDateEnd),
+                 shared by the three Between criteria -->
+            <div style="margin-top:8px;">Between
+              <input class="a2k-input" style="width:110px" type="date"
+                     name="from"/>
+              And
+              <input class="a2k-input" style="width:110px" type="date"
+                     name="to"/>
+              <span style="font-size:11px; color:#555;">(Not Seen /
+                Seen / New Customers)</span>
+            </div>
           </fieldset>
           <fieldset style="border:1px solid var(--a2k-chrome-dark);
-                           padding:8px; flex:0 1 240px;">
+                           padding:8px; flex:0 1 220px;">
             <legend style="font-size:12px;">Please Select a Output</legend>
             <div style="display:flex; flex-direction:column; gap:6px;">
               <label><input type="radio" name="output" value="labels"/>
                         Mailing Labels</label>
-              <label><input type="radio" name="output" value="postcards"/>
-                        Postcards</label>
-              <label style="padding-left:18px;">Type
-                <select class="a2k-select" name="postType">
+              <div><label style="display:inline;"><input type="radio"
+                    name="output" value="postcards"/> Postcards</label>
+                <select class="a2k-select" name="postType"
+                        style="width:110px;"
+                        title="Postcard type (legacy cboPostType)">
                   <!-- legacy cboPostType value list -->
                   <option value="5389" selected>Avery 5389</option>
                   <option value="4167">Avery 4167</option>
                 </select>
-              </label>
+              </div>
               <label><input type="radio" name="output" value="datafile"/>
                         Data File</label>
               <label style="padding-left:18px;">File Type
