@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: adaptiveHead('Groups')}"></head>
+<body class="errs-adaptive">
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Groups')}"></div>
+      <div class="a2k-plain">
+        <p th:if="${param.created != null}" role="status">Group <b th:text="${param.created}">0</b> created.</p>
+        <p th:if="${param.renamed != null}" role="status">Group <b th:text="${param.renamed}">0</b> renamed.</p>
+        <p th:if="${param.deleted != null}" role="status">Group <b th:text="${param.deleted}">0</b> deleted.</p>
+        <p th:if="${param.perms != null}" role="status">Group permissions saved.</p>
+
+        <div class="a2k-maroon-band">Add a group</div>
+        <form method="post" th:action="@{/system/groups}" class="a2k-fieldrow">
+          <label class="a2k-label">Group ID</label>
+          <input class="a2k-input" name="name" maxlength="80" required="required"/>
+          <span></span>
+          <button class="a2k-btn" type="submit">Save</button>
+          <p class="a2k-help">You must first enter a Group ID before you can continue.</p>
+        </form>
+
+        <div th:each="g : ${rows}">
+          <div class="a2k-maroon-band" th:text="'Group: ' + ${g.name}">Group</div>
+          <form method="post" th:action="@{/system/groups/{id}(id=${g.groupId})}" class="a2k-fieldrow">
+            <label class="a2k-label">Rename</label>
+            <input class="a2k-input" name="name" th:value="${g.name}" maxlength="80" required="required"/>
+            <span></span>
+            <button class="a2k-btn" type="submit">Rename</button>
+          </form>
+          <form method="post" th:action="@{/system/groups/{id}/delete(id=${g.groupId})}"
+                onsubmit="return confirm('Are you sure that you want to delete this group?');">
+            <button class="a2k-btn" type="submit">Delete group</button>
+          </form>
+
+          <table class="a2k-grid" th:if="${not #lists.isEmpty(g.members)}">
+            <thead><tr><th>Member</th><th></th></tr></thead>
+            <tbody>
+              <tr th:each="m : ${g.members}">
+                <td th:text="${m.username}">user</td>
+                <td>
+                  <form method="post" style="display:inline"
+                        th:action="@{/system/groups/{id}/members/{uid}/delete(id=${g.groupId},uid=${m.userId})}">
+                    <button class="a2k-toolbtn" type="submit">Remove</button>
+                  </form>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p th:if="${#lists.isEmpty(g.members)}">No members.</p>
+          <form method="post" th:action="@{/system/groups/{id}/members(id=${g.groupId})}" class="a2k-fieldrow">
+            <label class="a2k-label">Add user</label>
+            <select class="a2k-select" name="userId">
+              <option th:each="u : ${users}" th:value="${u.userId}" th:text="${u.username}">user</option>
+            </select>
+            <span></span>
+            <button class="a2k-btn" type="submit">Add member</button>
+          </form>
+
+          <form method="post" th:action="@{/system/groups/{id}/permissions(id=${g.groupId})}">
+            <span th:each="k : ${knownKeys}" style="white-space:nowrap;">
+              <input type="checkbox" name="modules" th:value="${k}"
+                     th:checked="${g.allowed.contains(k)}"/>
+              <span th:text="${k}">key</span>
+            </span>
+            <button class="a2k-btn" type="submit">Save group permissions</button>
+          </form>
+        </div>
+        <p th:if="${#lists.isEmpty(rows)}">No groups yet.</p>
+      </div>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>

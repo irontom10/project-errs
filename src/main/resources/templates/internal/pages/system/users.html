@@ -58,6 +58,13 @@
       <div class="a2k-plain" th:each="u : ${users}">
         <div class="a2k-maroon-band"
              th:text="'Permissions: ' + ${u.username}">Permissions</div>
+        <div class="a2k-hint" th:if="${viaGroups.get(u.id) != null
+                and !viaGroups.get(u.id).isEmpty()}">
+          Inherited from groups:
+          <span th:text="${#strings.listJoin(viaGroups.get(u.id), ', ')}">g</span>
+          — saving here changes only direct rows (Groups page manages
+          inherited grants).
+        </div>
         <form method="post"
               th:action="@{/system/users/{id}/permissions(id=${u.id})}"
               class="a2k-permrow">

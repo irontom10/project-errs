@@ -45,7 +45,8 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
         String path = request.getRequestURI().substring(request.getContextPath().length());
         // User administration is owner-only even when System read access is granted.
-        if ((path.startsWith("/system/users") || path.startsWith("/api/v1/system/users"))
+        if ((path.startsWith("/system/users") || path.startsWith("/api/v1/system/users")
+                || path.startsWith("/system/groups"))
                 && permissions.allowedModules(user.userId()) != null) {
             response.sendError(403, "owner access required");
             return false;

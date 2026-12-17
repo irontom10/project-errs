@@ -21,11 +21,14 @@ public class SystemPageController implements NavMenuContributor {
 
     private final SystemService system;
     private final UserPermissions permissions;
+    private final GroupsService groups;
 
     public SystemPageController(SystemService system,
-                                UserPermissions permissions) {
+                                UserPermissions permissions,
+                                GroupsService groups) {
         this.system = system;
         this.permissions = permissions;
+        this.groups = groups;
     }
 
     @Override
@@ -40,6 +43,7 @@ public class SystemPageController implements NavMenuContributor {
                 new NavItem("Pricing & Labor Rates", "/system/pricing"),
                 new NavItem("System Information", "/system/info"),
                 new NavItem("User Management", "/system/users"),
+                new NavItem("Groups", "/system/groups"),
                 new NavItem("Zip Codes", "/system/zip-codes"),
                 new NavItem("Vehicle Catalog", "/system/vehicle-catalog"),
                 new NavItem("Internal Reminders", "/reminders/internal"),
@@ -160,10 +164,14 @@ public class SystemPageController implements NavMenuContributor {
         var columns = SystemService.userColumns();
         var result = system.usersGridPage(page, size, form);
         List<Map<String, Object>> users = result.items();
+        // Per-user editor shows DIRECT rows only: group grants stay in
+        // the group so a per-user save cannot silently materialize them.
         Map<Long, java.util.Set<String>> perms = new LinkedHashMap<>();
+        Map<Long, java.util.Set<String>> viaGroups = new LinkedHashMap<>();
         for (Map<String, Object> u : users) {
-            perms.put(((Number) u.get("id")).longValue(),
-                    permissions.allowedModules(((Number) u.get("id")).longValue()));
+            long id = ((Number) u.get("id")).longValue();
+            perms.put(id, permissions.directModules(id));
+            viaGroups.put(id, groups.groupKeys(id));
         }
         model.addAttribute("users", users);
         model.addAttribute("pagination", result);
@@ -174,6 +182,7 @@ public class SystemPageController implements NavMenuContributor {
         model.addAttribute("employees", system.employees());
         model.addAttribute("modules", permissions.modules());
         model.addAttribute("perms", perms);
+        model.addAttribute("viaGroups", viaGroups);
         model.addAttribute("title", "User Management");
         return "internal/pages/system/users";
     }
