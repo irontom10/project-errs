@@ -65,7 +65,16 @@ final class AutosImport {
         // datetime cells do not round-trip through the export sync's
         // string comparison (the text-only editable rule).
         new Mapping("tblInternalReminders","ReminderID","internal_reminders",
-                "internal_reminder_id","emp_id","EmpID","notes","IRNotes")
+                "internal_reminder_id","emp_id","EmpID","notes","IRNotes"),
+        // Standard recommendations library (migration 0019: legacy
+        // tblStandardRecommendations backs frmStrdRec, a maintained
+        // WO-detail surface — 0 rows in the shop MDB but the ERRS
+        // counterpart is created empty). RecTitle/RecDetail carry
+        // over; a blank title keeps the row in source (the
+        // labor_codes Title NOT NULL rule).
+        new Mapping("tblStandardRecommendations","RecID",
+                "standard_recommendations","standard_recommendation_id",
+                "rec_title","RecTitle","rec_detail","RecDetail")
     );
 
     private final Connection c;
@@ -456,6 +465,17 @@ final class AutosImport {
                 f.put("shop_id",shopId);
                 f.put("ir_date",timestamp(r.get("IRDate")));
                 f.put("ir_time",timestamp(r.get("IRTime")));
+            }
+            case "standard_recommendations" -> {
+                // Migration 0019: rec_title/rec_detail are NOT NULL —
+                // a blank title keeps the row in source (the
+                // labor_codes Title rule) and a null detail lands as
+                // '' (the legacy Memo cell tolerates null; the ERRS
+                // column does not).
+                f.put("shop_id",shopId);
+                if (Objects.toString(r.get("RecTitle"),"").trim().isEmpty())
+                    return false;
+                if (f.get("rec_detail")==null) f.put("rec_detail","");
             }
             default -> throw new IllegalStateException(table);
         }
