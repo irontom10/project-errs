@@ -168,22 +168,25 @@ public class GroupsService {
      *  confirmation: "Are you sure that you want to ..."). */
     public void deleteGroup(long groupId) {
         try (Connection conn = ds.getConnection()) {
-            var row = EngineDb.queryRow(conn,
-                    "SELECT group_name FROM user_groups WHERE shop_id = ?"
-                    + " AND group_id = ?", shop.shopId(), groupId);
-            if (row == null) {
-                throw new ErrsException.NotFound(
-                        "Group not found: " + groupId);
-            }
-            EngineDb.exec(conn, "DELETE FROM user_group_members"
-                    + " WHERE group_id = ?", groupId);
-            EngineDb.exec(conn, "DELETE FROM user_group_permissions"
-                    + " WHERE group_id = ?", groupId);
-            EngineDb.exec(conn, "DELETE FROM user_groups WHERE shop_id = ?"
-                    + " AND group_id = ?", shop.shopId(), groupId);
-            EngineAudit.detail(conn, "GROUP_DELETE",
-                    "group/" + groupId, "name=" + row.get("group_name"),
-                    "deleted");
+            new EngineDb(ds).inTx(c -> {
+                var row = EngineDb.queryRow(c,
+                        "SELECT group_name FROM user_groups WHERE shop_id"
+                        + " = ? AND group_id = ?", shop.shopId(), groupId);
+                if (row == null) {
+                    throw new ErrsException.NotFound(
+                            "Group not found: " + groupId);
+                }
+                EngineDb.exec(c, "DELETE FROM user_group_members"
+                        + " WHERE group_id = ?", groupId);
+                EngineDb.exec(c, "DELETE FROM user_group_permissions"
+                        + " WHERE group_id = ?", groupId);
+                EngineDb.exec(c, "DELETE FROM user_groups WHERE shop_id = ?"
+                        + " AND group_id = ?", shop.shopId(), groupId);
+                EngineAudit.detail(c, "GROUP_DELETE",
+                        "group/" + groupId, "name=" + row.get("group_name"),
+                        "deleted");
+                return null;
+            });
         } catch (SQLException e) {
             throw new ErrsException.Invariant("group delete failed", e);
         }
