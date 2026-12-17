@@ -14,7 +14,10 @@
            Name / Phone Number datasheet. Tag Number has no ERRS
            schema column — omitted (kb/13 delta). -->
       <div class="a2k-toolbar" style="justify-content:space-between;">
-        <a class="a2k-tbbtn" th:href="@{/customers(add=true)}">
+        <!-- counter (OC) context opens the legacy OC customer dialog
+             (frmOCCustomerAdd); the WO context keeps the generic
+             customer-maintenance add -->
+        <a class="a2k-tbbtn" th:href="${counter} ? @{/workorders/oc/customers/new} : @{/customers(add=true)}">
           <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="9" fill="#4a7ab5"/><circle cx="12" cy="9" r="3" fill="#fff"/><path d="M6 18 q6 -7 12 0 Z" fill="#fff"/></svg>
           <span class="cap">Add<br>Customer</span>
         </a>

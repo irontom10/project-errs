@@ -250,6 +250,61 @@ public class WorkOrderPageController implements NavMenuContributor {
         return "redirect:/workorders/" + id;
     }
 
+    /** Legacy OC customer dropdown value lists (tblCustomerTypes 4
+     *  rows / tblSourceofCustomer 5 rows in the shop MDB). The
+     *  customer-maintenance detail page hardcodes the same lists in
+     *  CustomerPageController (read-only reference — that package is
+     *  outside this lane's ownership); the OC dialog mirrors them
+     *  here with the legacy row values. */
+    private static final List<String> OC_CUSTOMER_TYPES = List.of(
+            "Charge Account", "Commercial", "Retail", "Wholesale");
+    private static final List<String> OC_CUSTOMER_SOURCES = List.of(
+            "Newspaper Flyer", "Catalog", "Magazine", "Referral",
+            "Walk-In");
+
+    /** Legacy frmOCCustomerAdd (corpus 2645-2651 + 115771: ccboTypeID
+     *  and ccboSourceID dropdowns; OCCustomerID/OCWorkOrderID
+     *  context; "You must first select a Customer before
+     *  continuing!"): the OC customer add dialog opened from the
+     *  counter-sales context. Field-level dump is not in the corpus —
+     *  the two dropdowns are the only evidenced OC-specific controls,
+     *  so the dialog reuses the generic customer field set (the same
+     *  fields the WO wizard's "Add Customer" opens) plus the legacy
+     *  type/source selects. */
+    @GetMapping("/workorders/oc/customers/new")
+    public String ocCustomerAdd(Model model) {
+        model.addAttribute("customerTypes", OC_CUSTOMER_TYPES);
+        model.addAttribute("customerSources", OC_CUSTOMER_SOURCES);
+        model.addAttribute("title", "Add OC Customer");
+        return "internal/pages/workorder/oc-customer";
+    }
+
+    @PostMapping("/workorders/oc/customers")
+    public String ocCustomerCreate(@RequestParam Map<String, String> form) {
+        long id = customers.create(form);
+        // legacy returns to the OC context (OCCustomerID selection);
+        // the counter-sales list is the OC context home here.
+        return "redirect:/workorders/tickets?tab=counter";
+    }
+
+    /** Legacy frmOCCustomerEdit (corpus 2645-2648: same ccboTypeID /
+     *  ccboSourceID dropdowns): edit the OC customer. */
+    @GetMapping("/workorders/oc/customers/{id}")
+    public String ocCustomerEdit(@PathVariable long id, Model model) {
+        model.addAttribute("customer", customers.get(id));
+        model.addAttribute("customerTypes", OC_CUSTOMER_TYPES);
+        model.addAttribute("customerSources", OC_CUSTOMER_SOURCES);
+        model.addAttribute("title", "Edit OC Customer");
+        return "internal/pages/workorder/oc-customer";
+    }
+
+    @PostMapping("/workorders/oc/customers/{id}")
+    public String ocCustomerUpdate(@PathVariable long id,
+                                   @RequestParam Map<String, String> form) {
+        customers.update(id, form);
+        return "redirect:/workorders/tickets?tab=counter";
+    }
+
     private static boolean linesEditable(Object status) {
         return "open".equals(status) || "in_progress".equals(status) || "waiting".equals(status);
     }
