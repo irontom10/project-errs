@@ -364,6 +364,10 @@ public class LaborService {
         // database Invariant.
         cap(req.code().trim(), 50, "labor code");
         cap(req.title().trim(), 200, "labor title");
+        // labor_codes.description is TEXT: 65535 BYTES under
+        // utf8mb4 — overflow is MySQL 1406 -> Invariant 500 unless
+        // capped here (fx-probe-labor-writes).
+        capText(req.description(), 65535, "description");
         if (req.defaultHours() != null
                 && req.defaultHours().signum() < 0) {
             throw new net.errs.engine.ErrsException.Validation(
@@ -381,6 +385,19 @@ public class LaborService {
         if (s != null && s.length() > max) {
             throw new net.errs.engine.ErrsException.Validation(
                     field + " too long (max " + max + " characters)");
+        }
+        return s;
+    }
+
+    /** TEXT columns count BYTES (utf8mb4: up to 3 per character),
+     *  never characters — cap the encoded length; null passes
+     *  through (house QA-3/F4 pattern, PurchasingService). */
+    private static String capText(String s, int maxBytes, String field) {
+        if (s != null && s.getBytes(
+                java.nio.charset.StandardCharsets.UTF_8).length
+                > maxBytes) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    field + " too long (max " + maxBytes + " bytes)");
         }
         return s;
     }
