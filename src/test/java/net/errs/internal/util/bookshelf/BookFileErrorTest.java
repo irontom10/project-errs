@@ -13,7 +13,9 @@ import org.springframework.test.web.servlet.MockMvc;
 /** Bad bookshelf file paths map to the error contract: missing file
  *  404, escaping path 400 — not 500 stack traces (resolveFile threw
  *  NoSuchFileException/IllegalArgumentException through a bare
- *  "throws Exception"). */
+ *  "throws Exception"). The BROWSE surface carries the same contract:
+ *  a browsing path that escapes the bookshelf root is bad input
+ *  (400), never an Invariant 500 (QA-probe D1). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
@@ -29,6 +31,16 @@ class BookFileErrorTest {
                 .andExpect(status().isNotFound());
         mvc.perform(get("/internal/util/books/file")
                 .param("path", "../escape.txt"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void browseEscapePathIs400NotInvariant500() throws Exception {
+        mvc.perform(get("/internal/util/books")
+                .param("path", "../escape"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/internal/util/books")
+                .param("path", "sub/../../escape"))
                 .andExpect(status().isBadRequest());
     }
 }
