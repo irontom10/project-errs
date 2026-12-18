@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ShopContext;
+import net.errs.engine.TestEnv;
 import net.errs.internal.customer.CustomerService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -21,16 +23,16 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** Shop scoping of the legacy Check Mileage prompt (bug-hunt-r2).
  *  work_orders is shop-owned, so the previous-odometer regression
- *  prompt must compare only the serving shop's readings. The dev
- *  instance serves shop 363 of the multi-shop population; the fixture
- *  plants a higher odometer reading for shop 365 on the same asset. */
+ *  prompt must compare only the serving shop's readings. The foreign
+ *  shop whose higher reading must NOT fire the prompt is planted by
+ *  the test itself (TestEnv.newEnv — random shop id, TEST-prefixed
+ *  tokens, FK-safe close()), never read from ambient data (fx-fix-
+ *  scoping-tests): the class passes on any DB state, including
+ *  single-shop. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 class MileagePromptShopScopingTest {
-
-    private static final long SHOP = 363L;
-    private static final long OTHER = 365L;
 
     @Autowired
     MockMvc mvc;
@@ -38,15 +40,33 @@ class MileagePromptShopScopingTest {
     DataSource ds;
     @Autowired
     CustomerService customers;
+    @Autowired
+    ShopContext shopContext;
 
     private final List<Long> custIds = new ArrayList<>();
     private final List<Long> assetIds = new ArrayList<>();
+    private final List<TestEnv.Env> foreignEnvs = new ArrayList<>();
+
+    private long shop() {
+        return shopContext.shopId();
+    }
+
+    /** A foreign shop planted for this test; closed by cleanUp. */
+    private TestEnv.Env plantForeignShop() {
+        TestEnv.Env env = TestEnv.newEnv();
+        foreignEnvs.add(env);
+        return env;
+    }
 
     @AfterEach
     void cleanUp() throws Exception {
+        // Foreign-shop closure (planted shop + its unused env
+        // fixtures) first; the customer closures then remove the
+        // fixtures' work orders for EVERY shop plus the customer rows.
+        TestEnv.closeAll(foreignEnvs.toArray(new TestEnv.Env[0]));
+        foreignEnvs.clear();
         for (long c : custIds) {
-            exec("DELETE FROM work_orders WHERE customer_id = ?", c);
-            exec("DELETE FROM customers WHERE customer_id = ?", c);
+            TestEnv.deleteCustomerFixtures(ds, c);
         }
         for (long a : assetIds) {
             exec("DELETE FROM assets WHERE asset_id = ?", a);
@@ -108,10 +128,11 @@ class MileagePromptShopScopingTest {
     @Test
     void mileagePromptComparesServingShopReadingsOnly()
             throws Exception {
+        long other = plantForeignShop().handles().shopId();
         long cust = businessCustomer("CM");
         long asset = asset();
-        wo(SHOP, cust, asset, "2026-07-15 10:00:00", 100);
-        wo(OTHER, cust, asset, "2026-06-15 10:00:00", 50000);
+        wo(shop(), cust, asset, "2026-07-15 10:00:00", 100);
+        wo(other, cust, asset, "2026-06-15 10:00:00", 50000);
 
         // 1000 is below the OTHER shop's 50000 reading but above this
         // shop's 100: the legacy Check Mileage prompt must not fire

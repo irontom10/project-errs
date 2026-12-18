@@ -12,6 +12,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.ArrayList;
 import java.util.List;
+import net.errs.engine.TestEnv;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -66,6 +67,23 @@ class GlChartEditTest {
             }
         }
         created.clear();
+    }
+
+    /** One ledger account of a planted foreign shop: TestEnv.newEnv
+     *  seeds every new shop with a full chart, so the foreign-shop
+     *  guards never read ambient data (fx-fix-scoping-tests). */
+    private long accountOf(long shopId) throws Exception {
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement(
+                     "SELECT ledger_account_id FROM ledger_accounts"
+                     + " WHERE shop_id = ? ORDER BY ledger_account_id"
+                     + " LIMIT 1")) {
+            ps.setLong(1, shopId);
+            try (var rs = ps.executeQuery()) {
+                assertTrue(rs.next(), "the planted foreign shop has accounts");
+                return rs.getLong(1);
+            }
+        }
     }
 
     @Test
@@ -157,6 +175,9 @@ class GlChartEditTest {
     @Test
     void parentGuardsAndShopIsolation() throws Exception {
         String run = String.valueOf(System.nanoTime());
+        // The foreign-shop floor is PLANTED by the test (random shop
+        // id + seeded chart), never read from ambient data.
+        TestEnv.Env foreign = TestEnv.newEnv();
         try {
             long parent = save("CP" + run + "A", "parent fixture " + run,
                     "asset", null, true);
@@ -178,26 +199,19 @@ class GlChartEditTest {
                             .param("type", "asset")
                             .param("parentId", String.valueOf(parent)))
                     .andExpect(status().isBadRequest());
-            // Foreign-shop parent.
-            long foreign;
-            try (Connection c = ds.getConnection();
-                 PreparedStatement ps = c.prepareStatement(
-                         "SELECT ledger_account_id FROM ledger_accounts"
-                         + " WHERE shop_id <> 363 LIMIT 1");
-                 var rs = ps.executeQuery()) {
-                assertTrue(rs.next(), "another shop's account must exist");
-                foreign = rs.getLong(1);
-            }
+            // Foreign-shop parent (planted above): 400.
+            long foreignAccount = accountOf(foreign.handles().shopId());
             mvc.perform(post("/accounting/chart")
                             .param("code", "CF" + run)
                             .param("name", "foreign parent " + run)
                             .param("type", "asset")
-                            .param("parentId", String.valueOf(foreign)))
+                            .param("parentId", String.valueOf(foreignAccount)))
                     .andExpect(status().isBadRequest());
-            // Editing another shop's account: 404 (shop isolation).
-            mvc.perform(get("/accounting/chart/" + foreign + "/edit"))
+            // Editing the foreign shop's account: 404 (shop isolation).
+            mvc.perform(get("/accounting/chart/" + foreignAccount + "/edit"))
                     .andExpect(status().isNotFound());
         } finally {
+            TestEnv.closeAll(foreign);
             cleanup();
         }
     }

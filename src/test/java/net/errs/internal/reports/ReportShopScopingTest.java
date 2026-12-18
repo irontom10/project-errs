@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import net.errs.common.web.ShopContext;
+import net.errs.engine.TestEnv;
 import net.errs.internal.customer.CustomerService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -29,16 +31,15 @@ import tools.jackson.databind.ObjectMapper;
  *  customers is a global table, but work_orders is shop-owned:
  *  woCount/totalSpent (com-family, customer-detail) and lastService
  *  (cust-targeting) must reflect only the serving shop's work orders.
- *  The dev instance serves shop 363 of the multi-shop population;
- *  fixtures plant work orders for shop 365 for the same global
- *  customers. */
+ *  The foreign shop the fixtures plant work orders for is planted by
+ *  the test itself (TestEnv.newEnv — random shop id, TEST-prefixed
+ *  tokens, FK-safe close()), never read from ambient data (fx-fix-
+ *  scoping-tests): the class passes on any DB state, including
+ *  single-shop. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 class ReportShopScopingTest {
-
-    private static final long SHOP = 363L;
-    private static final long OTHER = 365L;
 
     @Autowired
     MockMvc mvc;
@@ -48,17 +49,35 @@ class ReportShopScopingTest {
     CustomerService customers;
     @Autowired
     ObjectMapper mapper;
+    @Autowired
+    ShopContext shopContext;
 
     private final List<Long> custIds = new ArrayList<>();
     private final List<Long> assetIds = new ArrayList<>();
     private final java.util.Map<Long, String> custNames =
             new java.util.HashMap<>();
+    private final List<TestEnv.Env> foreignEnvs = new ArrayList<>();
+
+    private long shop() {
+        return shopContext.shopId();
+    }
+
+    /** A foreign shop planted for this test; closed by cleanUp. */
+    private TestEnv.Env plantForeignShop() {
+        TestEnv.Env env = TestEnv.newEnv();
+        foreignEnvs.add(env);
+        return env;
+    }
 
     @AfterEach
     void cleanUp() throws Exception {
+        // Foreign-shop closure (planted shop + its unused env
+        // fixtures) first; the customer closures then remove the
+        // fixtures' work orders for EVERY shop plus the customer rows.
+        TestEnv.closeAll(foreignEnvs.toArray(new TestEnv.Env[0]));
+        foreignEnvs.clear();
         for (long c : custIds) {
-            exec("DELETE FROM work_orders WHERE customer_id = ?", c);
-            exec("DELETE FROM customers WHERE customer_id = ?", c);
+            TestEnv.deleteCustomerFixtures(ds, c);
         }
         for (long a : assetIds) {
             exec("DELETE FROM assets WHERE asset_id = ?", a);
@@ -156,11 +175,12 @@ class ReportShopScopingTest {
     @Test
     void customerReportsCountOnlyServingShopWorkOrders()
             throws Exception {
+        long other = plantForeignShop().handles().shopId();
         long cust = businessCustomer("CB");
         long asset = asset();
         // one work order per shop for the same global customer
-        wo(SHOP, cust, asset, "2026-07-15 10:00:00", 100);
-        wo(OTHER, cust, asset, "2026-06-15 10:00:00", 50000);
+        wo(shop(), cust, asset, "2026-07-15 10:00:00", 100);
+        wo(other, cust, asset, "2026-06-15 10:00:00", 50000);
 
         var com = findRow("com-family", cust);
         assertNotNull(com, "customer missing from com-family report");
@@ -180,9 +200,10 @@ class ReportShopScopingTest {
     @Test
     void targetingReportUsesServingShopLastServiceOnly()
             throws Exception {
+        long other = plantForeignShop().handles().shopId();
         long cust = businessCustomer("CT");
         long asset = asset();
-        wo(OTHER, cust, asset, "2026-06-15 10:00:00", 0);
+        wo(other, cust, asset, "2026-06-15 10:00:00", 0);
 
         // mode=within on 2026-06-15: the OTHER shop's service must
         // not qualify the customer (no serving-shop work order at all)
@@ -193,7 +214,7 @@ class ReportShopScopingTest {
         // positive control: a serving-shop service inside the range
         // still qualifies
         long cust2 = businessCustomer("CT2");
-        wo(SHOP, cust2, asset(), "2026-07-15 10:00:00", 0);
+        wo(shop(), cust2, asset(), "2026-07-15 10:00:00", 0);
         assertNotNull(findRow("cust-targeting", cust2,
                 "from", "2026-07-15", "to", "2026-07-15"),
                 "serving-shop service inside range must qualify");
