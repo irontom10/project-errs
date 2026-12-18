@@ -35,6 +35,11 @@ public class PurchasingService {
     public static final List<String> OPEN_STATUSES =
             List.of("draft", "ordered", "partial");
 
+    /** Column widths (errs_db_2 / portable-v1.sql parity). */
+    private static final int PO_NUMBER_MAX = 80;    // varchar(80)
+    private static final int DESCRIPTION_MAX = 500; // varchar(500)
+    private static final int NOTES_MAX = 65535;     // TEXT
+
     private final DataSource ds;
     private final EngineHolder engines;
 
@@ -245,6 +250,9 @@ public class PurchasingService {
     public void updateNotes(long poId, String notes, String expectedAt) {
         engines.engine().db().inTx(conn -> {
             java.sql.Date due = date(expectedAt);
+            // QA F4 width contract: notes TEXT (65535 bytes).
+            final String trimmed = notes == null ? "" : notes.trim();
+            cap(trimmed, NOTES_MAX, "notes");
             try (java.sql.PreparedStatement ps = conn.prepareStatement(
                     due == null
                             // Notes-only save (blank date): any caller
@@ -257,7 +265,7 @@ public class PurchasingService {
                             + " expected_at = CASE WHEN CAST(expected_at AS DATE) = ?"
                             + " THEN expected_at ELSE ? END"
                             + " WHERE purchase_order_id = ? AND shop_id = ?")) {
-                ps.setString(1, notes == null ? "" : notes.trim());
+                ps.setString(1, trimmed);
                 if (due == null) {
                     ps.setLong(2, poId);
                     ps.setLong(3, engines.engine().config().shopId());
@@ -410,7 +418,8 @@ public class PurchasingService {
                        List<Map<String, String>> lineForms) {
         long vendorId = parseId(head.get("vendorId"), "vendorId");
         requireVendor(vendorId);
-        String requested = blank(head.get("poNumber"));
+        String requested = cap(blank(head.get("poNumber")),
+                PO_NUMBER_MAX, "poNumber");
         final String number = requested != null ? requested
                 : nextPoNumber();
         if (lineForms == null || lineForms.isEmpty()) {
@@ -430,7 +439,8 @@ public class PurchasingService {
                         + " expected_at, notes) VALUES (?, ?, ?,"
                         + " 'ordered', NOW(6), ?, ?)",
                         Long.parseLong(shopId()), vendorId, number,
-                        date(head.get("expectedAt")), blank(head.get("notes")));
+                        date(head.get("expectedAt")),
+                        cap(blank(head.get("notes")), NOTES_MAX, "notes"));
             } catch (SQLException e) {
                 if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
                     throw new ErrsException.Duplicate(
@@ -721,11 +731,15 @@ public class PurchasingService {
                     "PO line requires a description (or a part number"
                     + " that resolves to one)");
         }
+        description = cap(description, DESCRIPTION_MAX, "description");
         BigDecimal qty = decimal(f.get("quantity"), "quantity");
         if (qty.signum() <= 0) {
             throw new ErrsException.Validation(
                     "PO line quantity must be > 0");
         }
+        // QA F4 width contract: quantity_ordered DECIMAL(18,4);
+        // overflow is a Validation, never a database Invariant.
+        qty = Money.fitWidth(qty, 18, 4, "quantity");
         BigDecimal cost = f.get("unitCost") == null
                 || f.get("unitCost").isBlank()
                 ? BigDecimal.ZERO
@@ -734,6 +748,8 @@ public class PurchasingService {
             throw new ErrsException.Validation(
                     "PO line unit cost must be >= 0");
         }
+        // QA F4 width contract: unit_cost DECIMAL(19,4).
+        cost = Money.fitWidth(cost, 19, 4, "unitCost");
         out.put("partId", partId == null ? null : String.valueOf(partId));
         out.put("description", description);
         out.put("quantity", qty.toPlainString());
@@ -840,5 +856,15 @@ public class PurchasingService {
 
     private static String blank(String s) {
         return s == null || s.trim().isEmpty() ? null : s.trim();
+    }
+
+    /** QA-7/F4: text within the column width (house QA-3 cap); null
+     *  passes through (blank already normalized upstream). */
+    private static String cap(String s, int max, String field) {
+        if (s != null && s.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+        return s;
     }
 }
