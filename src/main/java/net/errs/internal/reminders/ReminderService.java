@@ -256,9 +256,10 @@ public class ReminderService {
             }
             final Long cust = (customerId != null && customerId != 0)
                     ? customerId : null;
+            // F7: existence only — soft-deleted vehicles remain valid
+            // references (stale forms, API callers).
             Long assets = EngineDb.querySingle(conn,
-                    "SELECT COUNT(*) FROM assets WHERE asset_id = ?"
-                    + " AND deleted_at IS NULL",
+                    "SELECT COUNT(*) FROM assets WHERE asset_id = ?",
                     rs -> rs.getLong(1), assetId);
             if (assets == null || assets == 0) {
                 throw new ErrsException.Validation(
@@ -386,10 +387,15 @@ public class ReminderService {
                                        Integer days, Integer miles,
                                        boolean run) {}
 
-    /** Plan lookup by the labor-bound name (shared SQL, H2-proven). */
+    /** Plan lookup by the labor-bound name within this shop (shared
+     *  SQL, H2-proven). The shop filter keeps a same-named plan of
+     *  another shop from being reused or updated across shops — the
+     *  create() plan check enforces shop_id, so an unscoped lookup
+     *  would corrupt the foreign row and fail this shop's generation. */
     public static String planNameLookupSql() {
         return "SELECT maintenance_plan_id FROM maintenance_plans"
-                + " WHERE name = ? ORDER BY maintenance_plan_id LIMIT 1";
+                + " WHERE name = ? AND shop_id = ?"
+                + " ORDER BY maintenance_plan_id LIMIT 1";
     }
 
     /** Last known odometer of a vehicle (shared SQL, H2-proven);
@@ -428,9 +434,11 @@ public class ReminderService {
                 throw new ErrsException.Validation(
                         "unknown labor type " + req.laborCodeId());
             }
+            // F7: existence only — soft-deleted customers remain valid
+            // references (stale forms, API callers).
             Long cust = EngineDb.querySingle(conn,
                     "SELECT COUNT(*) FROM customers"
-                    + " WHERE customer_id = ? AND deleted_at IS NULL",
+                    + " WHERE customer_id = ?",
                     rs -> rs.getLong(1), req.customerId());
             if (cust == null || cust == 0) {
                 throw new ErrsException.Validation(
@@ -438,7 +446,7 @@ public class ReminderService {
             }
             String name = laborPlanName(codeTitle[0], codeTitle[1]);
             Long found = EngineDb.querySingle(conn, planNameLookupSql(),
-                    rs -> rs.getLong(1), name);
+                    rs -> rs.getLong(1), name, shopId);
             if (found == null) {
                 plan = EngineDb.insertReturnKey(conn,
                         "INSERT INTO maintenance_plans (name,"

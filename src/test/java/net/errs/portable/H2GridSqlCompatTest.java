@@ -133,21 +133,26 @@ class H2GridSqlCompatTest {
     }
 
     /** Parity D: the labor-reminder generation SQL (frmCRCreateLabor:
-     *  plan-name lookup by the labor-bound name; last-odometer scalar
-     *  excluding void/deleted work orders) is shared SQL and must
-     *  execute on the portable H2 MODE=MySQL dialect. */
+     *  plan-name lookup by the labor-bound name, shop-scoped;
+     *  last-odometer scalar excluding void/deleted work orders) is
+     *  shared SQL and must execute on the portable H2 MODE=MySQL
+     *  dialect. */
     @Test
     void laborReminderSqlExecutesOnH2() throws Exception {
         try (var c = h2()) {
             c.createStatement().execute(
                     "CREATE TABLE maintenance_plans"
-                    + " (maintenance_plan_id BIGINT, name VARCHAR(200))");
+                    + " (maintenance_plan_id BIGINT, name VARCHAR(200),"
+                    + " shop_id BIGINT)");
             c.createStatement().execute(
                     "CREATE TABLE work_orders (asset_id BIGINT,"
                     + " odometer_out BIGINT, status VARCHAR(20),"
                     + " deleted_at TIMESTAMP)");
+            // same-named plans in two shops: the foreign row carries the
+            // LOWER id, so an unscoped lookup would pick it first
             c.createStatement().execute(
-                    "INSERT INTO maintenance_plans VALUES (7, 'Z1 Alpha')");
+                    "INSERT INTO maintenance_plans VALUES"
+                    + " (6, 'Z1 Alpha', 999), (7, 'Z1 Alpha', 363)");
             c.createStatement().execute(
                     "INSERT INTO work_orders VALUES (3, 500, 'open', NULL),"
                     + " (3, NULL, 'void', NULL),"
@@ -155,10 +160,11 @@ class H2GridSqlCompatTest {
             try (var ps = c.prepareStatement(
                     ReminderService.planNameLookupSql())) {
                 ps.setString(1, "Z1 Alpha");
+                ps.setLong(2, 363L);
                 try (var rs = ps.executeQuery()) {
                     rs.next();
                     assertEquals(7L, rs.getLong(1),
-                            "plan name lookup matches on H2");
+                            "shop-scoped plan name lookup on H2");
                     assertFalse(rs.next());
                 }
             }
