@@ -597,3 +597,10 @@ td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
 .wo-page .wo-items { gap:6px; }
 .wo-page [data-section] > .a2k-plain { padding:4px 6px; }
 .wo-page .a2k-grid .wo-empty { padding:2px 6px; }
+/* fx-wo-detail-grids-display addendum (Jesse, vm/shots/
+   wo-18386-detail-panels.png): the Customer Information / Status /
+   Vehicle Information panels share ONE height = the tallest panel's
+   height — the boxes stretch (grid stretch), the content stays
+   top-aligned. Overrides the align-items:start row default scoped to
+   this page. */
+.wo-page .wo-summary { align-items:stretch; }
