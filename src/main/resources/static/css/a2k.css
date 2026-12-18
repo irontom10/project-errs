@@ -577,3 +577,8 @@ td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
   white-space:normal;
   overflow-wrap:anywhere;
 }
+/* The Expanded parts/labor detail anchors are the pane's action
+   button: toolbar button affordance (a2k-toolbtn in both themes) plus
+   breathing room so the button reads as its own control, not a chip
+   glued to the grid it expands (Jesse: clear affordance). */
+.wo-page .wo-line-action { margin-top:4px; }
