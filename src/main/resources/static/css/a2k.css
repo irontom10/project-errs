@@ -582,3 +582,11 @@ td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
    breathing room so the button reads as its own control, not a chip
    glued to the grid it expands (Jesse: clear affordance). */
 .wo-page .wo-line-action { margin-top:4px; }
+/* fx-wo-detail-grids-display item 5: the tab bars mix one content tab
+   (Work Order Parts / Work Order Labor) with action switchers (Search /
+   Print Order). Separate them: the action group sits behind a gap and
+   renders as full-bordered buttons instead of panes-attached tabs
+   (legacy frmWODetail tab bar). Native border colors live in
+   errs-native.css. */
+.wo-page .a2k-tabbar .wo-tab-actions { display:flex; gap:2px; margin-left:10px; }
+.wo-page .a2k-tabbar .wo-tab-actions .a2k-tab { border:1px outset var(--a2k-chrome-light); }

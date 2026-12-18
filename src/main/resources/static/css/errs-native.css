@@ -125,3 +125,9 @@ html[data-errs-theme="native"] .a2k-menubar .a2k-dropdown .off {
 html[data-errs-theme="native"] .part-detail-toolbar .part-toolbar-stock {
   color:#e5e7eb;
 }
+/* fx-wo-detail-grids-display item 5 (native theme): the tab-bar action
+   switchers take the toolbar-button border color (gold) while the
+   content tab keeps the slate tab border; an open action keeps the
+   gold open-state border. */
+html[data-errs-theme="native"] .wo-page .a2k-tabbar .wo-tab-actions .a2k-tab { border-color:#bda523; }
+html[data-errs-theme="native"] .wo-page .a2k-tabbar .wo-tab-actions .a2k-tab.open { border-color:#ffd700; }

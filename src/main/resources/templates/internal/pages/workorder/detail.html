@@ -347,10 +347,17 @@
             <div class="a2k-tabbar">
               <button type="button" class="a2k-tab open"
                       data-pane="wo-parts" aria-pressed="true">Work Order Parts</button>
-              <button type="button" class="a2k-tab"
-                      th:if="${linesEditable}" data-pane="parts-search" aria-pressed="false">Parts Search</button>
-              <button type="button" class="a2k-tab"
-                      data-pane="parts-print" aria-pressed="false">Parts Print Order</button>
+              <!-- legacy frmWODetail tab bar: one content tab plus
+                   action switchers (search / print order). The action
+                   group is styled as buttons, not tabs (fx-wo-detail-
+                   grids-display item 5); the pane swap JS binds any
+                   button.a2k-tab inside the bar, wrapper included. -->
+              <span class="wo-tab-actions">
+                <button type="button" class="a2k-tab"
+                        th:if="${linesEditable}" data-pane="parts-search" aria-pressed="false">Parts Search</button>
+                <button type="button" class="a2k-tab"
+                        data-pane="parts-print" aria-pressed="false">Parts Print Order</button>
+              </span>
             </div>
             <div class="a2k-plain" data-pane="wo-parts">
               <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order parts table">
@@ -459,10 +466,14 @@
             <div class="a2k-tabbar">
               <button type="button" class="a2k-tab open"
                       data-pane="wo-labor" aria-pressed="true">Work Order Labor</button>
-              <button type="button" class="a2k-tab"
-                      th:if="${linesEditable}" data-pane="labor-search" aria-pressed="false">Labor Search</button>
-              <button type="button" class="a2k-tab"
-                      data-pane="labor-print" aria-pressed="false">Labor Print Order</button>
+              <!-- action switchers styled as buttons, not tabs (see
+                   the parts bar comment above) -->
+              <span class="wo-tab-actions">
+                <button type="button" class="a2k-tab"
+                        th:if="${linesEditable}" data-pane="labor-search" aria-pressed="false">Labor Search</button>
+                <button type="button" class="a2k-tab"
+                        data-pane="labor-print" aria-pressed="false">Labor Print Order</button>
+              </span>
             </div>
             <div class="a2k-plain" data-pane="wo-labor">
               <div class="a2k-gridwrap" tabindex="0" role="region" aria-label="Work order labor table">
