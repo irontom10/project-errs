@@ -514,7 +514,13 @@ public class WorkOrderViewService {
                     rs -> rs.getString(1), woId));
             head.put("labor", lines(conn,
                     "SELECT line_number, description,"
-                    + " COALESCE(actual_hours, estimated_hours), hourly_rate,"
+                    // Billed hours first: the invoice bills estimated_hours
+                    // × rate (WoCalculator contract), so Hours×Ext must agree
+                    // with it. Legacy lines with actual=0/est>0 (83% of the
+                    // corpus) used to show 0 hrs/$0 here while the invoice
+                    // billed the estimate (Jesse Dec 17). Fall back to recorded
+                    // actual_hours only when there is no estimate.
+                    + " COALESCE(estimated_hours, actual_hours), hourly_rate,"
                     + " taxable, employee_id FROM work_order_labor"
                     + " WHERE work_order_id = ? ORDER BY line_number",
                     woId));
@@ -607,7 +613,7 @@ public class WorkOrderViewService {
                 + " w.hourly_rate,"
                 + " COALESCE(TRIM(CONCAT(COALESCE(e.first_name, ''),"
                 + " ' ', COALESCE(e.last_name, ''))), ''),"
-                + " COALESCE(w.actual_hours, w.estimated_hours)"
+                + " COALESCE(w.estimated_hours, w.actual_hours)"
                 + " FROM work_order_labor w"
                 + " LEFT JOIN labor_codes lc"
                 + " ON lc.labor_code_id = w.labor_code_id"
@@ -766,7 +772,7 @@ public class WorkOrderViewService {
             StringBuilder sql = new StringBuilder(
                     "SELECT l.line_number, l.description,"
                     + " COALESCE(lc.code, ''), COALESCE(lc.title, ''),"
-                    + " COALESCE(l.actual_hours, l.estimated_hours),"
+                    + " COALESCE(l.estimated_hours, l.actual_hours),"
                     + " l.hourly_rate, l.completed_at"
                     + " FROM work_order_labor l"
                     + " LEFT JOIN labor_codes lc"
@@ -834,7 +840,7 @@ public class WorkOrderViewService {
                     }, woId));
             m.put("printLabor", EngineDb.queryList(conn,
                     "SELECT line_number, description,"
-                    + " COALESCE(actual_hours, estimated_hours)"
+                    + " COALESCE(estimated_hours, actual_hours)"
                     + " FROM work_order_labor WHERE work_order_id = ?"
                     + " ORDER BY line_number",
                     rs -> {
