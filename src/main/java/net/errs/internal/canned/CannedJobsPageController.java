@@ -20,10 +20,17 @@ public class CannedJobsPageController implements NavMenuContributor {
 
     private final net.errs.common.web.ShopContext shop;
 
+    /** Read-only: the Select Canned Job window is keyed by work
+     *  order, so it needs the WO's status (edit gate) and existence
+     *  (404) from the work-order view surface. */
+    private final net.errs.internal.workorder.WorkOrderViewService woView;
+
     public CannedJobsPageController(CannedJobsService canned,
-            net.errs.common.web.ShopContext shop) {
+            net.errs.common.web.ShopContext shop,
+            net.errs.internal.workorder.WorkOrderViewService woView) {
         this.canned = canned;
         this.shop = shop;
+        this.woView = woView;
     }
 
     @Override
@@ -139,5 +146,47 @@ public class CannedJobsPageController implements NavMenuContributor {
         // legacy frmCannedConfirm conformation returns to the canned
         // job with the imported work order flagged.
         return "redirect:/canned/" + id + "?imported=" + woId;
+    }
+
+    /** Legacy frmCannedSelect (Select Canned Job window, capture
+     *  vm/shots/select-canned-job-legacy.png): opened from the WO
+     *  detail's Use Canned Job toolbar button. Search For filters
+     *  the description (legacy txtFind predicate); the grid carries
+     *  the legacy columns (code / description / name / equipment /
+     *  parts total / labor total). */
+    @GetMapping("/canned/select")
+    public String select(@RequestParam long wo,
+                         @RequestParam(required = false) String q,
+                         Model model) {
+        String status = woView.lineWindowStatus(wo);
+        model.addAttribute("woId", wo);
+        model.addAttribute("linesEditable",
+                "open".equals(status) || "in_progress".equals(status)
+                || "waiting".equals(status));
+        model.addAttribute("q", q == null ? "" : q);
+        model.addAttribute("rows", canned.selectRows(q, 500));
+        model.addAttribute("title", "Select Canned Job");
+        return "internal/pages/canned/select";
+    }
+
+    /** The Select Canned Job window's toolbar buttons (legacy
+     *  cmdSave "Accept Canned Job" / cmdCannedDetail): Accept reuses
+     *  the established apply surface (CannedJobsService
+     *  .copyToWorkOrder) and returns to the work order; the detail
+     *  button opens the picked job in the canned module. */
+    @PostMapping("/canned/select")
+    public String selectAction(@RequestParam long wo,
+                               @RequestParam long cannedJobId,
+                               @RequestParam(defaultValue = "accept")
+                               String action) {
+        if ("detail".equals(action)) {
+            return "redirect:/canned/" + cannedJobId;
+        }
+        if (!"accept".equals(action)) {
+            throw new net.errs.engine.ErrsException.Validation(
+                    "unknown canned select action: " + action);
+        }
+        canned.copyToWorkOrder(cannedJobId, wo);
+        return "redirect:/workorders/" + wo;
     }
 }

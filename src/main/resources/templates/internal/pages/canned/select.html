@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{internal/layout/a2kbase :: responsiveHead('Select Canned Job')}"></head>
+<body>
+<div class="a2k-desktop">
+  <div th:replace="~{internal/fragments/a2k/menubar :: menubar}"></div>
+  <div style="padding:8px;">
+    <div class="a2k-window">
+      <div th:replace="~{internal/fragments/a2k/titlebar :: tb('Select Canned Job')}"></div>
+      <!-- legacy frmCannedSelect toolbar (capture
+           vm/shots/select-canned-job-legacy.png): Add a Canned Job /
+           Canned Job Detail / Accept Canned Job / Exit. The two
+           action buttons submit the pick form below the search row:
+           the picked radio carries the canned job, Accept reuses the
+           established copy-to-WO surface and returns to the WO,
+           Detail opens the picked job in the canned module. -->
+      <div class="a2k-toolbar">
+        <a class="a2k-toolbtn" th:href="@{/canned/new}">Add a Canned Job</a>
+        <button class="a2k-toolbtn" type="submit" form="cj-select-pick"
+                name="action" value="detail"
+                th:disabled="${!linesEditable}"
+                title="Opens the picked canned job in the canned module">Canned Job Detail</button>
+        <button class="a2k-toolbtn" type="submit" form="cj-select-pick"
+                name="action" value="accept"
+                th:disabled="${!linesEditable}"
+                title="Copies the picked canned job's parts and labor lines onto this work order">Accept Canned Job</button>
+        <a class="a2k-toolbtn"
+           th:href="@{/workorders/{id}(id=${woId})}">Exit</a>
+      </div>
+      <!-- legacy txtFind "Search For" (corpus:81719): the filter
+           matches the canned description, like the legacy list -->
+      <form method="get" action="/canned/select" id="cj-select-search"
+            class="a2k-toolbar" style="gap:6px;">
+        <input type="hidden" name="wo" th:value="${woId}"/>
+        <label class="a2k-label" for="cj-find">Search For</label>
+        <input class="a2k-input" id="cj-find" name="q"
+               th:value="${q}" style="width:220px"/>
+        <button class="a2k-toolbtn" type="submit">Search</button>
+      </form>
+      <form method="post" action="/canned/select" id="cj-select-pick">
+        <input type="hidden" name="wo" th:value="${woId}"/>
+        <div class="a2k-gridwrap" style="max-height:420px;" tabindex="0"
+             role="region" aria-label="Canned jobs selection list">
+          <table class="a2k-grid">
+            <thead>
+              <tr><th colspan="7" class="a2k-good">Please select a Canned Job</th></tr>
+              <tr>
+                <th aria-label="Select"></th>
+                <th>Code</th>
+                <th>Description</th>
+                <th>Name</th>
+                <th>Equipment</th>
+                <th class="num">Parts</th>
+                <th class="num">Labor</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="r : ${rows}">
+                <td><input type="radio" name="cannedJobId"
+                           th:value="${r.id}" required
+                           th:aria-label="'Select ' + ${r.code}"/></td>
+                <td th:text="${r.code}">c</td>
+                <td th:text="${r.description}">d</td>
+                <td th:text="${r.name}">n</td>
+                <td th:text="${r.equipment}">e</td>
+                <td class="num"
+                    th:text="${#numbers.formatDecimal(r.partsTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+                <td class="num"
+                    th:text="${#numbers.formatDecimal(r.laborTotal, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(rows)}">
+                <td colspan="7" class="a2k-center">No canned jobs match the search.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </form>
+      <p th:unless="${linesEditable}">This work order is not editable;
+        canned jobs apply only to open work orders.</p>
+    </div>
+  </div>
+  <div th:replace="~{internal/fragments/a2k/statusbar :: statusbar}"></div>
+</div>
+</body>
+</html>
