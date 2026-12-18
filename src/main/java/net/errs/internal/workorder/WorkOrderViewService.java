@@ -497,6 +497,16 @@ public class WorkOrderViewService {
                 throw new ErrsException.NotFound(
                         "work order not found: " + woId);
             }
+            // The Status panel dates render in the legacy US format
+            // (M/D/YYYY) — same shape as the head's Received. The ISO
+            // '%Y-%m-%d' strings stay on odometers() for the edit
+            // panel's <input type="date"> values (Jesse Dec 17: the
+            // panel was mixing "/" and "-").
+            head.put("required", EngineDb.querySingle(conn,
+                    "SELECT COALESCE(DATE_FORMAT(required_at,"
+                    + " '%c/%e/%Y'), '') FROM work_orders"
+                    + " WHERE work_order_id = ?",
+                    rs -> rs.getString(1), woId));
             head.put("labor", lines(conn,
                     "SELECT line_number, description,"
                     + " COALESCE(actual_hours, estimated_hours), hourly_rate,"
