@@ -629,7 +629,35 @@ public class WorkOrderPageController implements NavMenuContributor {
     }
 
     // legacy frmWorkordersEdit (Edit Current Workorder, tax1.png):
-    // schema-backed field subset of the dialog
+    // the WO detail's Edit Work Order command (acEditWorkOrder,
+    // corpus 56979-56980) opened the dialog as a separate window —
+    // GET renders it as its own page carrying the schema-backed
+    // field subset the detail panel used to host; POST below is the
+    // dialog's Update (unchanged).
+    @GetMapping("/workorders/{id}/edit")
+    public String editPage(@PathVariable long id, Model model) {
+        view.detail(id).forEach((k, v) -> model.addAttribute(k, v));
+        Map<String, Object> odo = view.odometers(id);
+        if (odo != null) {
+            odo.forEach((k, v) -> model.addAttribute(k, v));
+            Object te = odo.get("tax_exempt");
+            model.addAttribute("tax_exempt",
+                    te instanceof Boolean ? te
+                            : te != null
+                            && ((Number) te).intValue() != 0);
+        }
+        // frmPrevRec parity: Previous/Next record navigation.
+        var recNav = recordNav.nav("workorders", id);
+        model.addAttribute("recPrev", recNav.prevId());
+        model.addAttribute("recNext", recNav.nextId());
+        model.addAttribute("recBase", "/workorders");
+        model.addAttribute("linesEditable",
+                linesEditable(model.asMap().get("status")));
+        model.addAttribute("title",
+                "Edit Work Order " + model.asMap().get("number"));
+        return "internal/pages/workorder/edit";
+    }
+
     @PostMapping("/workorders/{id}/edit")
     public String edit(@PathVariable long id,
                        @RequestParam Map<String, String> form) {
