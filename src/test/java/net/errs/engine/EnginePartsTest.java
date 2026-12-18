@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers
 import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.errs.common.nav.NavRegistry;
@@ -23,6 +24,7 @@ import net.errs.common.web.GlobalExceptionHandler;
 import net.errs.common.web.ShopContext;
 import net.errs.internal.parts.PartService;
 import net.errs.internal.parts.PartsApiController;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +39,7 @@ class EnginePartsTest {
 
     private final TestEnv.Env env = TestEnv.newEnv();
     private final javax.sql.DataSource ds = TestEnv.dataSource();
+    private final List<Long> plantedParts = new ArrayList<>();
     private final ShopContext shop =
             new ShopContext(ds, env.handles().shopId());
     private final PartService parts = new PartService(ds, shop);
@@ -159,6 +162,8 @@ class EnginePartsTest {
         long compId = parts.create(new PartService.PartRequest(
                 "PCOMP-" + random8(), "component part", null, true,
                 null, null, null));
+        plantedParts.add(kitId);
+        plantedParts.add(compId);
         long aliasId = parts.addAlias(kitId, "ALT-1", "alternate");
         org.junit.jupiter.api.Assertions.assertEquals(aliasId,
                 parts.addAlias(kitId, "ALT-1", "alternate"),
@@ -235,6 +240,9 @@ class EnginePartsTest {
         long a = parts.create(new PartService.PartRequest(prefix + "-1","Zulu",null,true,null,null,Map.of("A",new BigDecimal("30"))));
         long b = parts.create(new PartService.PartRequest(prefix + "-2","Alpha",null,true,null,null,Map.of("A",new BigDecimal("20"))));
         long c = parts.create(new PartService.PartRequest(prefix + "-3","Beta",null,true,null,null,Map.of("A",new BigDecimal("10"))));
+        plantedParts.add(a);
+        plantedParts.add(b);
+        plantedParts.add(c);
         var form = Map.of("f_partNumber",prefix,"f_retailAMin","15","sort","retailA:asc");
         var first = parts.searchPage(form,false,1,1);
         var second = parts.searchPage(form,false,2,1);
@@ -249,5 +257,23 @@ class EnginePartsTest {
 
     private static String random8() {
         return java.util.UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        // fx-fix-fixture-hygiene: env closure + this class's catalog
+        // parts (kit/component/grid) and the raw PAGE- rows.
+        TestEnv.closeAll(env);
+        if (!plantedParts.isEmpty()) {
+            TestEnv.deletePartFixtures(ds, plantedParts.stream()
+                    .mapToLong(Long::longValue).toArray());
+            plantedParts.clear();
+        }
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c, "DELETE FROM parts WHERE part_number"
+                    + " LIKE 'PAGE-%'");
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

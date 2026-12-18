@@ -21,6 +21,7 @@ import net.errs.internal.reports.customers.CustomerReportSelectorService.DataFil
 import net.errs.internal.reports.customers.CustomerReportSelectorService.Output;
 import net.errs.internal.reports.customers.CustomerReportSelectorService.Target;
 import net.errs.internal.reports.customers.CustomerSourceReport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
@@ -367,5 +368,16 @@ class EngineReportsCustomerSelectorTest {
         assertEquals(srcValue, result.rows().get(0).get("source"));
         assertEquals(2L, ((Number) result.rows().get(0)
                 .get("customerCount")).longValue());
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        // fx-fix-fixture-hygiene: env closure first, then this class's
+        // second shop and its seven fixture customers (the WOs for
+        // them live in the two shops and are already closed).
+        TestEnv.closeAll(env);
+        TestEnv.deleteShopFixtures(ds, shop2Id);
+        TestEnv.deleteCustomerFixtures(ds, cSel, cOld, cS2, cNew,
+                cNewOld, cSrc, cSrc2);
     }
 }

@@ -13,6 +13,7 @@ import net.errs.engine.TestEnv.Handles;
 import net.errs.engine.ap.ApService.Allocation;
 import net.errs.engine.ap.ApService.BillLine;
 import net.errs.engine.workorder.WorkOrderService.Completion;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -290,5 +291,10 @@ class EngineArApTest {
                 "SELECT COUNT(*) FROM vendor_payments WHERE reference = ?",
                 "VPAY-ORPH");
         assertEquals(0, n);
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
     }
 }

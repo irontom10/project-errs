@@ -12,6 +12,7 @@ import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
 import net.errs.engine.ar.ArService.Allocation;
 import net.errs.engine.workorder.WorkOrderService.Completion;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -187,5 +188,10 @@ class EngineReliabilityTest {
                     rs -> rs.getLong(1), h.shopId());
             assertEquals(1, entries);
         });
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
     }
 }

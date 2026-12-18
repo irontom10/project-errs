@@ -23,6 +23,7 @@ import net.errs.internal.reports.inventory.InventorySingleRoReport;
 import net.errs.internal.reports.marketing.CustomerListReport;
 import net.errs.internal.reports.marketing.CustomerPostcardsReport;
 import net.errs.internal.reports.marketing.MailingLabelsReport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
@@ -540,5 +541,17 @@ class EngineReportsArMktFixTest {
                 "inventory-single-ro"),
                 families.stream().map(ReportFamily::reportId).toList(),
                 "report ids match the matrix ERRS routes");
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        // fx-fix-fixture-hygiene: env closure first (env shop + env
+        // customer), then this class's own planters — the second shop
+        // and the four fixture customers (their invoices/WOs/payments
+        // live in the two shops and are already closed).
+        TestEnv.closeAll(env);
+        TestEnv.deleteShopFixtures(ds, shop2Id);
+        TestEnv.deleteCustomerFixtures(ds, custTypePId, custTypeBId,
+                custStmtId, custList2Id);
     }
 }

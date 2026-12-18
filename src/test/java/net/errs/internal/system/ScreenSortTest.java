@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.errs.common.web.ShopContext;
@@ -15,6 +16,7 @@ import net.errs.engine.ErrsException;
 import net.errs.engine.TestEnv;
 import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test;
 class ScreenSortTest {
 
     private Env env;
+    private final List<Env> extraEnvs = new ArrayList<>();
     private Handles h;
     private ScreenSortService sorts;
     private long userId;
@@ -111,6 +114,7 @@ class ScreenSortTest {
     void preferencesAreShopScoped() {
         sorts.save(userId, "users", "username", "desc");
         Env other = TestEnv.newEnv();
+        extraEnvs.add(other);
         ScreenSortService otherSorts = new ScreenSortService(
                 TestEnv.dataSource(),
                 new ShopContext(TestEnv.dataSource(),
@@ -133,5 +137,12 @@ class ScreenSortTest {
                 () -> sorts.reset(userId, "nope"));
         assertFalse(sorts.all(userId).stream().anyMatch(
                 p -> p.gridKey().equals("users")));
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
+        TestEnv.closeAll(extraEnvs);
+        extraEnvs.clear();
     }
 }

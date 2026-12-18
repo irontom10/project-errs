@@ -35,6 +35,7 @@ import net.errs.internal.reports.wo.WoInvoiceClosedReport;
 import net.errs.internal.reports.wo.WoInvoiceNhReport;
 import net.errs.internal.reports.wo.WoInvoiceReport;
 import net.errs.internal.reports.wo.WoSubletFamilyReport;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
@@ -617,6 +618,20 @@ class EngineWoReportsTest {
                 "rptServiceWriter", "rptSubletDetail", "rptWarrantyParts",
                 "rptWOEstimateRevisionsSub", "rptQELaborSubCustom")) {
             assertTrue(legacy.contains(name), "missing legacy: " + name);
+        }
+    }
+
+    @AfterAll
+    static void closeFixtures() throws Exception {
+        TestEnv.closeAll(env, otherEnv);
+        // Global fixtures the static seed planted (fx-fix-fixture-hygiene).
+        try (Connection c = DS.getConnection()) {
+            EngineDb.exec(c, "DELETE FROM asset_customer_links"
+                    + " WHERE asset_id = ?", assetId);
+            EngineDb.exec(c, "DELETE FROM assets WHERE asset_id = ?",
+                    assetId);
+            EngineDb.exec(c, "DELETE FROM employees WHERE employee_id"
+                    + " IN (?, ?)", emp1Id, emp2Id);
         }
     }
 }

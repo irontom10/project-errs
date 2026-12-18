@@ -22,6 +22,7 @@ import net.errs.internal.reports.vehicle.VehicleCustomSubReport;
 import net.errs.internal.reports.vehicle.VehicleHistoryReport;
 import net.errs.internal.reports.vehicle.VehicleServiceDueReport;
 import net.errs.internal.reports.vehicle.VehicleTargetingReport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
@@ -64,6 +65,7 @@ class EngineReportsVehicleTest {
     private long customer4Id;
     private long asset1Id;
     private long asset2Id;
+    private long laborCodeId;
     private long wo1Id;
     private long wo4Id;
     private long planId;
@@ -180,7 +182,7 @@ class EngineReportsVehicleTest {
                     + " DATE_SUB(NOW(), INTERVAL 30 DAY))",
                     "TWOH4-" + suffix, h.shopId(), customer2Id, asset2Id);
 
-            long laborCodeId = TestEnv.insertReturnKey(c,
+            laborCodeId = TestEnv.insertReturnKey(c,
                     "INSERT INTO labor_codes (code, title) VALUES (?, ?)",
                     "TVLAB-" + suffix, "Test Vehicle Labor");
             EngineDb.exec(c, "INSERT INTO work_order_labor (work_order_id,"
@@ -514,5 +516,28 @@ class EngineReportsVehicleTest {
                 "vendor-list"),
                 families.stream().map(ReportFamily::reportId).toList(),
                 "report ids match the matrix ERRS routes");
+    }
+
+    @AfterEach
+    void closeFixtures() throws Exception {
+        // fx-fix-fixture-hygiene: env closure first, then this class's
+        // second shop, three fixture customers, two vehicles and the
+        // labor code (global fixtures the env closure cannot see).
+        TestEnv.closeAll(env);
+        TestEnv.deleteShopFixtures(ds, shop2Id);
+        TestEnv.deleteCustomerFixtures(ds, customer2Id, customer3Id,
+                customer4Id);
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c, "DELETE FROM asset_customer_links WHERE"
+                    + " asset_id IN (?, ?)", asset1Id, asset2Id);
+            EngineDb.exec(c, "DELETE FROM assets WHERE asset_id IN (?, ?)",
+                    asset1Id, asset2Id);
+            EngineDb.exec(c, "DELETE FROM canned_job_lines WHERE"
+                    + " labor_code_id = ?", laborCodeId);
+            EngineDb.exec(c, "DELETE FROM labor_prices WHERE"
+                    + " labor_code_id = ?", laborCodeId);
+            EngineDb.exec(c, "DELETE FROM labor_codes WHERE"
+                    + " labor_code_id = ?", laborCodeId);
+        }
     }
 }

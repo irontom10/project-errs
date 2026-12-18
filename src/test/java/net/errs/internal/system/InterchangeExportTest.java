@@ -24,6 +24,7 @@ import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import net.errs.engine.TestEnv;
 import net.errs.engine.workorder.WorkOrderService.Completion;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.io.TempDir;
 class InterchangeExportTest {
 
     private TestEnv.Env env;
+    private final List<TestEnv.Env> extraEnvs = new ArrayList<>();
     private TestEnv.Handles h;
     private DataSource ds;
     private ShopContext shop;
@@ -405,6 +407,7 @@ class InterchangeExportTest {
         seedQbAccounts();
         completedWo("QBX-8", "100.00", null, null, true);
         TestEnv.Env other = TestEnv.newEnv();
+        extraEnvs.add(other);
         other.engine().accounts();
         long otherWo = other.engine().workOrders().createWo("QBX-8-OTHER",
                 other.handles().customerId(), null, null, null, true,
@@ -497,5 +500,12 @@ class InterchangeExportTest {
         assertThrows(ErrsException.Validation.class,
                 () -> exports.export("quickbooks", today(), today(),
                         false, false, 7L));
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
+        TestEnv.closeAll(extraEnvs);
+        extraEnvs.clear();
     }
 }

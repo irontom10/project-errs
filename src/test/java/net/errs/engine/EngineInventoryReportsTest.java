@@ -35,6 +35,7 @@ import net.errs.internal.reports.inventory.PartsListReport;
 import net.errs.internal.reports.inventory.PartsPurchasedReport;
 import net.errs.internal.reports.inventory.PartsSoldRetailReport;
 import net.errs.internal.reports.inventory.PlGroupsReport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
@@ -442,6 +443,26 @@ class EngineInventoryReportsTest {
                     rs -> rs.getString(1), env.handles().partStockId());
         } catch (Exception e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    @AfterEach
+    void closeFixtures() throws Exception {
+        // fx-fix-fixture-hygiene: env closure removes the shop, the
+        // priced part and the WO/PO fixtures; the old part, the
+        // category and the labor code are global planters (the
+        // category outlives the part that references it).
+        TestEnv.closeAll(env);
+        TestEnv.deletePartFixtures(ds, oldPartId);
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c, "DELETE FROM part_categories WHERE"
+                    + " category_id = ?", categoryId);
+            EngineDb.exec(c, "DELETE FROM canned_job_lines WHERE"
+                    + " labor_code_id = ?", laborCodeId);
+            EngineDb.exec(c, "DELETE FROM labor_prices WHERE"
+                    + " labor_code_id = ?", laborCodeId);
+            EngineDb.exec(c, "DELETE FROM labor_codes WHERE"
+                    + " labor_code_id = ?", laborCodeId);
         }
     }
 }

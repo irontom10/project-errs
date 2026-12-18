@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
+import java.util.List;
+import java.util.ArrayList;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineAudit;
 import net.errs.engine.EngineDb;
@@ -15,6 +17,7 @@ import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
 import net.errs.internal.accounting.PaymentTypesService;
 import net.errs.internal.workorder.WorkOrderViewService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
@@ -28,6 +31,7 @@ import org.springframework.core.env.StandardEnvironment;
 class StartingNumbersTest {
 
     private Env env;
+    private final List<Env> extraEnvs = new ArrayList<>();
     private Handles h;
     private StartingNumbersService numbers;
     private WorkOrderViewService views;
@@ -100,6 +104,7 @@ class StartingNumbersTest {
     void startsAreShopScoped() {
         numbers.set("workorders", 77L);
         Env other = TestEnv.newEnv();
+        extraEnvs.add(other);
         StartingNumbersService otherNumbers =
                 new StartingNumbersService(TestEnv.dataSource(),
                         new ShopContext(TestEnv.dataSource(),
@@ -135,5 +140,12 @@ class StartingNumbersTest {
         assertEquals("OC40", views.nextCounterNumber());
         plantWo("OC41");
         assertEquals("OC42", views.nextCounterNumber());
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
+        TestEnv.closeAll(extraEnvs);
+        extraEnvs.clear();
     }
 }

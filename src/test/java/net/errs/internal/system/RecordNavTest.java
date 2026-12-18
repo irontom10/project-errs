@@ -5,12 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.sql.Connection;
+import java.util.List;
+import java.util.ArrayList;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import net.errs.engine.TestEnv;
 import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +26,9 @@ import org.junit.jupiter.api.Test;
 class RecordNavTest {
 
     private Env env;
+    private final List<Env> extraEnvs = new ArrayList<>();
+    private final List<Long> navCustomers = new ArrayList<>();
+    private final List<Long> navAssets = new ArrayList<>();
     private Handles h;
     private RecordNavService nav;
 
@@ -64,6 +70,7 @@ class RecordNavTest {
     void workOrderNavigationIsShopScoped() throws Exception {
         long mine = plantWo("NAV-S1");
         Env other = TestEnv.newEnv();
+        extraEnvs.add(other);
         long foreign;
         try (Connection c = TestEnv.dataSource().getConnection()) {
             foreign = EngineDb.insertReturnKey(c,
@@ -100,6 +107,8 @@ class RecordNavTest {
             c2 = EngineDb.insertReturnKey(c,
                     "INSERT INTO customers (customer_kind, company_name)"
                     + " VALUES ('business', 'NAV C2')");
+            navCustomers.add(c1);
+            navCustomers.add(c2);
         }
         RecordNavService.Nav mid = nav.nav("customers", c1);
         // c1 is not the newest customer (c2 is), so it has a next
@@ -119,6 +128,9 @@ class RecordNavTest {
             deleted = EngineDb.insertReturnKey(c,
                     "INSERT INTO assets (asset_kind, unit_number,"
                     + " deleted_at) VALUES ('vehicle', 'NAV-V3', NOW(6))");
+            navAssets.add(v1);
+            navAssets.add(v2);
+            navAssets.add(deleted);
         }
         RecordNavService.Nav v = nav.nav("vehicles", v1);
         assertEquals(v2, v.nextId());
@@ -134,5 +146,26 @@ class RecordNavTest {
     void unknownFamilyIsRejected() {
         assertThrows(ErrsException.Validation.class,
                 () -> nav.nav("nope", 1L));
+    }
+
+    @AfterEach
+    void closeFixtures() throws Exception {
+        TestEnv.closeAll(env);
+        TestEnv.closeAll(extraEnvs);
+        extraEnvs.clear();
+        // fx-fix-fixture-hygiene: the NAV customers and vehicles are
+        // global planters this class owns (no env covers them).
+        TestEnv.deleteCustomerFixtures(TestEnv.dataSource(),
+                navCustomers.stream().mapToLong(Long::longValue).toArray());
+        navCustomers.clear();
+        try (Connection c = TestEnv.dataSource().getConnection()) {
+            for (long a : navAssets) {
+                EngineDb.exec(c, "DELETE FROM asset_customer_links"
+                        + " WHERE asset_id = ?", a);
+                EngineDb.exec(c, "DELETE FROM assets WHERE asset_id = ?",
+                        a);
+            }
+            navAssets.clear();
+        }
     }
 }

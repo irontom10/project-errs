@@ -441,13 +441,23 @@ public final class TestEnv {
                 "maintenance_reminders", "maintenance_plans"}) {
             sql.add("DELETE FROM " + t + " WHERE shop_id = " + s);
         }
-        // journal + accounts (self-FKs: reversals/children first)
+        // journal + accounts (self-FKs: every child of a fixture row
+        // goes first — its own source/scope may fall outside the
+        // predicate — then fixture children, then fixture parents)
         sql.add("DELETE FROM journal_lines WHERE journal_entry_id IN"
                 + " (SELECT journal_entry_id FROM journal_entries WHERE"
-                + " shop_id =" + s + ")");
+                + " shop_id =" + s + " OR reverses_journal_entry_id IN"
+                + " (SELECT journal_entry_id FROM journal_entries WHERE"
+                + " shop_id =" + s + "))");
+        sql.add("DELETE FROM journal_entries WHERE"
+                + " reverses_journal_entry_id IN (SELECT journal_entry_id"
+                + " FROM journal_entries WHERE shop_id =" + s + ")");
         sql.add("DELETE FROM journal_entries WHERE shop_id = " + s
                 + " AND reverses_journal_entry_id IS NOT NULL");
         sql.add("DELETE FROM journal_entries WHERE shop_id = " + s);
+        sql.add("DELETE FROM ledger_accounts WHERE parent_account_id IN"
+                + " (SELECT ledger_account_id FROM ledger_accounts WHERE"
+                + " shop_id =" + s + ")");
         sql.add("DELETE FROM ledger_accounts WHERE shop_id = " + s
                 + " AND parent_account_id IS NOT NULL");
         sql.add("DELETE FROM ledger_accounts WHERE shop_id = " + s);
@@ -500,7 +510,16 @@ public final class TestEnv {
                 + ")";
         sql.add("DELETE FROM journal_lines WHERE journal_entry_id IN"
                 + " (SELECT journal_entry_id FROM journal_entries WHERE"
-                + " " + jeWhere + ")");
+                + " " + jeWhere + " OR reverses_journal_entry_id IN"
+                + " (SELECT journal_entry_id FROM journal_entries WHERE"
+                + " " + jeWhere + "))");
+        // fk_journal_reverses: drop every entry that reverses a
+        // fixture entry (its own source may fall outside the
+        // predicate), then fixture reversals, then the fixture
+        // originals.
+        sql.add("DELETE FROM journal_entries WHERE"
+                + " reverses_journal_entry_id IN (SELECT journal_entry_id"
+                + " FROM journal_entries WHERE " + jeWhere + ")");
         sql.add("DELETE FROM journal_entries WHERE (" + jeWhere
                 + ") AND reverses_journal_entry_id IS NOT NULL");
         sql.add("DELETE FROM journal_entries WHERE " + jeWhere);
@@ -579,7 +598,12 @@ public final class TestEnv {
                 + " FROM vendor_payments WHERE vendor_id = " + v + ")";
         sql.add("DELETE FROM journal_lines WHERE journal_entry_id IN"
                 + " (SELECT journal_entry_id FROM journal_entries WHERE"
-                + " " + jeWhere + ")");
+                + " " + jeWhere + " OR reverses_journal_entry_id IN"
+                + " (SELECT journal_entry_id FROM journal_entries WHERE"
+                + " " + jeWhere + "))");
+        sql.add("DELETE FROM journal_entries WHERE"
+                + " reverses_journal_entry_id IN (SELECT journal_entry_id"
+                + " FROM journal_entries WHERE " + jeWhere + ")");
         sql.add("DELETE FROM journal_entries WHERE (" + jeWhere
                 + ") AND reverses_journal_entry_id IS NOT NULL");
         sql.add("DELETE FROM journal_entries WHERE " + jeWhere);

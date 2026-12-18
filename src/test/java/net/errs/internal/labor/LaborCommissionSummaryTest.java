@@ -69,6 +69,7 @@ class LaborCommissionSummaryTest {
                         shop);
             }
         }
+        TestEnv.closeAll(env);
     }
 
     // ---- fixtures ---------------------------------------------------------

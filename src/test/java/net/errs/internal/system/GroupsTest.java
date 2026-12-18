@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.errs.common.security.UserPermissions;
@@ -17,6 +18,7 @@ import net.errs.engine.ErrsException;
 import net.errs.engine.TestEnv;
 import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.Test;
 class GroupsTest {
 
     private Env env;
+    private final List<Env> extraEnvs = new ArrayList<>();
     private Handles h;
     private GroupsService groups;
     private UserPermissions permissions;
@@ -196,6 +199,7 @@ class GroupsTest {
                 List.of("ap"));
 
         Env other = TestEnv.newEnv();
+        extraEnvs.add(other);
         long otherShop = other.handles().shopId();
         GroupsService otherGroups = new GroupsService(
                 TestEnv.dataSource(),
@@ -212,5 +216,12 @@ class GroupsTest {
                 .isEmpty() ? Set.of() : Set.of());
         // ...and the grant only resolves inside the owning shop
         assertEquals(Set.of("ap"), groups.groupKeys(staffId));
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
+        TestEnv.closeAll(extraEnvs);
+        extraEnvs.clear();
     }
 }

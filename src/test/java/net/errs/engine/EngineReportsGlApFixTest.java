@@ -33,6 +33,7 @@ import net.errs.internal.reports.system.GlSourcesOfFundsReport;
 import net.errs.internal.reports.system.CashDrawReport;
 import net.errs.internal.reports.system.CheckPrintReport;
 import net.errs.internal.reports.system.CheckRegisterReport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
@@ -899,5 +900,18 @@ class EngineReportsGlApFixTest {
         assertEquals(14, new HashSet<>(families.stream()
                 .map(ReportFamily::reportId).toList()).size(),
                 "distinct report ids");
+    }
+
+    @AfterEach
+    void closeFixtures() throws Exception {
+        // fx-fix-fixture-hygiene: env closure removes the AP fixtures
+        // (bills, payments, POs, journal entries — all shop-scoped);
+        // the second vendor and the employee are global planters.
+        TestEnv.closeAll(env);
+        TestEnv.deleteVendorFixtures(ds, vendor2Id);
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c, "DELETE FROM employees WHERE employee_id = ?",
+                    employeeId);
+        }
     }
 }

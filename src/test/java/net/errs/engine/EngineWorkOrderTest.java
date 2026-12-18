@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.errs.engine.TestEnv.Env;
@@ -15,6 +16,7 @@ import net.errs.engine.TestEnv.Handles;
 import net.errs.engine.inventory.InventoryService;
 import net.errs.engine.workorder.WoCalculator.Totals;
 import net.errs.engine.workorder.WorkOrderService.Completion;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test;
 class EngineWorkOrderTest {
 
     private Env env;
+    private final List<Env> extraEnvs = new ArrayList<>();
     private Handles h;
     private ErrsEngine engine;
 
@@ -211,6 +214,7 @@ class EngineWorkOrderTest {
         Env strict = TestEnv.newEnv(
                 InventoryService.NegativePolicy.REJECT,
                 net.errs.engine.workorder.WoCalculator.TaxPolicy.ON_GROSS);
+        extraEnvs.add(strict);
         long wo = strict.engine().workOrders().createWo("WO-NEG",
                 strict.handles().customerId(), null, null, null, false,
                 "diag", null);
@@ -572,5 +576,12 @@ class EngineWorkOrderTest {
         }
         assertTrue(caught[0] instanceof ErrsException.Duplicate,
                 "raced duplicate must be Duplicate, got " + caught[0]);
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
+        TestEnv.closeAll(extraEnvs);
+        extraEnvs.clear();
     }
 }

@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.List;
 import net.errs.common.web.ShopContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
 
@@ -16,6 +19,17 @@ import org.springframework.core.env.StandardEnvironment;
  * not hand back a half-initialized engine (null account map).
  */
 class EngineHolderTest {
+
+    private final List<Long> holderShops = new ArrayList<>();
+
+    @AfterEach
+    void closeFixtures() {
+        // fx-fix-fixture-hygiene: the TEST HOLDER shops + locations.
+        for (long s : holderShops) {
+            TestEnv.deleteShopFixtures(TestEnv.dataSource(), s);
+        }
+        holderShops.clear();
+    }
 
     private static EngineHolder holder(long shopId) {
         javax.sql.DataSource ds = TestEnv.dataSource();
@@ -43,6 +57,7 @@ class EngineHolderTest {
             shop = TestEnv.insertReturnKey(c,
                     "INSERT INTO shops (name, currency_code)"
                     + " VALUES (?, 'USD')", "TEST HOLDER " + System.nanoTime());
+            holderShops.add(shop);
             EngineDb.exec(c,
                     "INSERT INTO stock_locations (shop_id, code, description)"
                     + " VALUES (?, ?, ?)", shop, "MAIN-HOLDER", "holder test");

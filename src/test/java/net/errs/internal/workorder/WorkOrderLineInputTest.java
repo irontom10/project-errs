@@ -9,6 +9,7 @@ import net.errs.engine.ErrsException;
 import net.errs.engine.TestEnv;
 import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -78,5 +79,10 @@ class WorkOrderLineInputTest {
         assertDoesNotThrow(() ->
                 engine.workOrders().addCharge(wo, "fee", "", d("1"),
                         false));
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
     }
 }

@@ -2,12 +2,34 @@ package net.errs.engine;
 
 import static org.junit.jupiter.api.Assertions.*;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import net.errs.engine.pricing.PricingService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /** Disposable database only. Apply pricing migration 013 before running. */
 class EnginePricingPersistenceTest {
+
+    private final List<TestEnv.Env> envs = new ArrayList<>();
+    private final List<Long> categories = new ArrayList<>();
+
+    @AfterEach
+    void closeFixtures() throws Exception {
+        TestEnv.closeAll(envs);
+        envs.clear();
+        // Categories outlive the env closure: parts.category_id points
+        // at them, so the parts (env closure) go first, then the rows.
+        try (java.sql.Connection c = TestEnv.dataSource()
+                .getConnection()) {
+            for (long cat : categories) {
+                EngineDb.exec(c, "DELETE FROM part_categories"
+                        + " WHERE category_id = ?", cat);
+            }
+            categories.clear();
+        }
+    }
+
     private static BigDecimal n(String s) { return new BigDecimal(s); }
     private static List<PricingService.Tier> tier(String percent) {
         return PricingService.parseMatrix("0," + percent);
@@ -17,6 +39,7 @@ class EnginePricingPersistenceTest {
     }
     @Test void precedenceAndShopIsolation() {
         var env = TestEnv.newEnv();
+        envs.add(env);
         var e = env.engine();
         var h = env.handles();
         var p = e.pricing();
@@ -26,6 +49,7 @@ class EnginePricingPersistenceTest {
                     "INSERT INTO part_categories (category_code, name) VALUES (?, ?)",
                     "PR-" + java.util.UUID.randomUUID().toString().substring(0,8), "Pricing test");
             EngineDb.exec(c, "UPDATE parts SET category_id = ? WHERE part_id = ?", id, part);
+            categories.add(id);
             return id;
         });
         p.saveProfile(customer, "D", "B", null);
@@ -78,7 +102,9 @@ class EnginePricingPersistenceTest {
             assertEquals("contract price",p.decision("wo_part",((Number)row.get("work_order_part_id")).longValue()).source());
             return null;
         });
-        var other=TestEnv.newEnv().engine().pricing();
+        var otherEnv = TestEnv.newEnv();
+        envs.add(otherEnv);
+        var other=otherEnv.engine().pricing();
         assertEquals("A",other.profile(customer).partsLevel());
         assertTrue(other.matrix("B","vendor",vendor).isEmpty());
         assertTrue(other.contracts(customer).isEmpty());

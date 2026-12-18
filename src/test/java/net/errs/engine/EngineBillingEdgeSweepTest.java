@@ -10,6 +10,7 @@ import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
 import net.errs.engine.ar.ArService.Allocation;
 import net.errs.engine.workorder.WorkOrderService.Completion;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -74,5 +75,10 @@ class EngineBillingEdgeSweepTest {
         assertEquals(1, TestEnv.queryLong(engine.db().dataSource(),
                 "SELECT COUNT(*) FROM customer_payments WHERE reference = ?",
                 ref));
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
     }
 }

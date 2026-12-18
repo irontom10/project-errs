@@ -21,6 +21,7 @@ import net.errs.engine.inventory.InventoryService.NegativePolicy;
 import net.errs.engine.workorder.WoCalculator.TaxPolicy;
 import net.errs.internal.inventory.InventoryService;
 import net.errs.internal.inventory.InventoryApiController;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
@@ -230,5 +231,10 @@ class EngineInventoryTest {
                 .andExpect(jsonPath("$.total").value(12.50));
         Assertions.assertEquals(inventory.valuation().total(),
                 inventory.valuationTotal());
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
     }
 }

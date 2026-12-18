@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers
 import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.errs.common.nav.NavRegistry;
@@ -22,6 +23,7 @@ import net.errs.common.web.ShopContext;
 import net.errs.internal.labor.LaborService;
 import net.errs.internal.labor.LaborApiController;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,6 +37,7 @@ class EngineLaborTest {
 
     private final TestEnv.Env env = TestEnv.newEnv();
     private final javax.sql.DataSource ds = TestEnv.dataSource();
+    private final List<Long> employees = new ArrayList<>();
     private final ShopContext shop =
             new ShopContext(ds, env.handles().shopId());
     private final LaborService labor = new LaborService(ds, shop);
@@ -171,6 +174,7 @@ class EngineLaborTest {
             employeeId = TestEnv.insertReturnKey(c,
                     "INSERT INTO employees (first_name, last_name)"
                     + " VALUES ('Test', 'Tech')");
+            employees.add(employeeId);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
@@ -186,5 +190,19 @@ class EngineLaborTest {
 
     private static String random8() {
         return java.util.UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    @AfterEach
+    void closeFixtures() throws Exception {
+        // fx-fix-fixture-hygiene: env closure + the overview employee
+        // (its WO references die with the env shop, then the row).
+        TestEnv.closeAll(env);
+        try (Connection c = ds.getConnection()) {
+            for (long e : employees) {
+                EngineDb.exec(c, "DELETE FROM employees WHERE"
+                        + " employee_id = ?", e);
+            }
+            employees.clear();
+        }
     }
 }

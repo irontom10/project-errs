@@ -25,6 +25,7 @@ import net.errs.internal.reports.system.InterfaceExportsReport;
 import net.errs.internal.reports.system.PaymentMethodsSubReport;
 import net.errs.internal.reports.system.PreferencesReport;
 import net.errs.internal.reports.system.SalesTotalsReport;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.StandardEnvironment;
@@ -678,5 +679,27 @@ class EngineReportsProfitTest {
         assertEquals("System", preferences.category());
         assertEquals("GL", glTrialBalance.category());
         assertEquals("AR", arAging.category());
+    }
+
+    @AfterEach
+    void closeFixtures() throws Exception {
+        // fx-fix-fixture-hygiene: env closure first, then this class's
+        // tracked global planters — the two fixture customers (the
+        // 'Profit'/'Person' row leaked ~370 times before), the test
+        // vehicle and the labor code.
+        TestEnv.closeAll(env);
+        TestEnv.deleteCustomerFixtures(ds, business2Id, personId);
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c, "DELETE FROM asset_customer_links WHERE"
+                    + " asset_id = ?", assetId);
+            EngineDb.exec(c, "DELETE FROM assets WHERE asset_id = ?",
+                    assetId);
+            EngineDb.exec(c, "DELETE FROM canned_job_lines WHERE"
+                    + " labor_code_id = ?", laborCodeId);
+            EngineDb.exec(c, "DELETE FROM labor_prices WHERE"
+                    + " labor_code_id = ?", laborCodeId);
+            EngineDb.exec(c, "DELETE FROM labor_codes WHERE"
+                    + " labor_code_id = ?", laborCodeId);
+        }
     }
 }

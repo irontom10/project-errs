@@ -1,6 +1,7 @@
 package net.errs.engine;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -8,14 +9,26 @@ import java.util.UUID;
 import net.errs.common.web.ShopContext;
 import net.errs.common.security.UserPermissions;
 import net.errs.internal.system.ShopPreferences;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /** Requires the disposable MariaDB and company-preferences migration 012. */
 class EngineCompanyPreferencesPersistenceTest {
+
+    private final List<TestEnv.Env> envs = new ArrayList<>();
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(envs);
+        envs.clear();
+    }
+
     @Test
     void preferencesAreShopScopedAndPartialWritesPreserveOtherTabs() {
         var first = TestEnv.newEnv();
         var second = TestEnv.newEnv();
+        envs.add(first);
+        envs.add(second);
         long a = first.handles().shopId(), b = second.handles().shopId();
         first.engine().db().inTx(conn -> {
             assertTrue(ShopPreferences.read(conn, a, false).installed());
@@ -38,6 +51,8 @@ class EngineCompanyPreferencesPersistenceTest {
     void cannotAlterAnotherShopsPermissions() {
         var first = TestEnv.newEnv();
         var second = TestEnv.newEnv();
+        envs.add(first);
+        envs.add(second);
         var ds = TestEnv.dataSource();
         long id = second.engine().db().inTx(conn ->
                 EngineDb.insertReturnKey(conn,

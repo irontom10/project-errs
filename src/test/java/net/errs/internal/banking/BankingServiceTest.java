@@ -63,6 +63,7 @@ class BankingServiceTest {
                     + " = ? AND pref_key = ?", h.shopId(),
                     BankingService.USE_CASH_DRAW_KEY);
         }
+        TestEnv.closeAll(env);
     }
 
     // ---- fixtures ---------------------------------------------------------

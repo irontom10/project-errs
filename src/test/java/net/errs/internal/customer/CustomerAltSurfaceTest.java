@@ -44,6 +44,7 @@ class CustomerAltSurfaceTest {
             EngineDb.exec(c, "DELETE FROM customer_alts"
                     + " WHERE customer_id = ?", h.customerId());
         }
+        TestEnv.closeAll(env);
     }
 
     private void alt(long customerId, String company, String first,

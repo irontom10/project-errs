@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.List;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineAudit;
@@ -18,6 +19,7 @@ import net.errs.engine.ErrsException;
 import net.errs.engine.TestEnv;
 import net.errs.engine.TestEnv.Env;
 import net.errs.engine.TestEnv.Handles;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,6 +35,7 @@ import org.springframework.mock.web.MockMultipartFile;
 class AttachmentTest {
 
     private Env env;
+    private final List<Env> extraEnvs = new ArrayList<>();
     private Handles h;
     private AttachmentService service;
     private long woId;
@@ -176,6 +179,7 @@ class AttachmentTest {
                 () -> service.file(a.attachmentId()));
         // another shop sees nothing
         Env other = TestEnv.newEnv();
+        extraEnvs.add(other);
         AttachmentService otherService = new AttachmentService(
                 TestEnv.dataSource(),
                 new ShopContext(TestEnv.dataSource(),
@@ -232,5 +236,12 @@ class AttachmentTest {
                 pdf("cust.pdf", "x"), "customer", h.customerId(), 7L);
         assertFalse(a.entityLabel().isBlank());
         assertTrue(a.entityLabel().startsWith("TEST CUST"));
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
+        TestEnv.closeAll(extraEnvs);
+        extraEnvs.clear();
     }
 }

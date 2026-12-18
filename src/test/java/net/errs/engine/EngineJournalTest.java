@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import net.errs.engine.TestEnv.Env;
 import net.errs.engine.gl.JournalPoster.Line;
 import net.errs.engine.gl.JournalPoster.Request;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -158,5 +159,10 @@ class EngineJournalTest {
         assertThrows(ErrsException.Duplicate.class, () ->
                 engine.runTx(c -> engine.journal().reverse(c, entryId,
                         LocalDate.now(), "again")));
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.closeAll(env);
     }
 }
