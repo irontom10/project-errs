@@ -14,6 +14,7 @@ import net.errs.engine.AccountMap;
 import net.errs.engine.EngineHolder;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import net.errs.engine.Money;
 import net.errs.engine.ar.ArService;
 import net.errs.engine.gl.JournalPoster;
 import net.errs.internal.util.Boundary;
@@ -31,6 +32,38 @@ public class AccountingService {
     public AccountingService(DataSource ds, EngineHolder engines) {
         this.ds = ds;
         this.engines = engines;
+    }
+
+    /** Edge money for the accounting write surface: parse (Boundary)
+     *  then DECIMAL(19,2) width-check (Money.fitWidth) — every amount
+     *  column behind these mutations (customer_payments.amount,
+     *  customer_payment_allocations.amount, journal_lines
+     *  debit/credit) is DECIMAL(19,2): 17 integer digits max. An
+     *  over-width value used to surface as MySQL 1264 -> Invariant
+     *  500 (QA F4, fx-probe-accounting-writes). Exactly-at-width
+     *  stays accepted (QA-3 contract). */
+    public static BigDecimal amount(Object v, String field) {
+        return Money.fitWidth(Boundary.money(v, field), 19, 2, field);
+    }
+
+    /** QA F4: TEXT-column byte cap — utf8mb4 counts BYTES, not
+     *  characters (a char-count cap still lets CJK through to a 1406
+     *  Invariant 500; mirrors PurchasingService.capText). */
+    private static void capBytes(String s, int maxBytes, String field) {
+        if (s != null && s.getBytes(
+                java.nio.charset.StandardCharsets.UTF_8).length
+                > maxBytes) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + maxBytes + " bytes)");
+        }
+    }
+
+    /** QA F4: VARCHAR(n) character cap. */
+    private static void capChars(String s, int maxChars, String field) {
+        if (s != null && s.length() > maxChars) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + maxChars + " characters)");
+        }
     }
 
     /** AR list: every customer with the engine-owned balance. */
@@ -1097,6 +1130,11 @@ public class AccountingService {
             throw new ErrsException.Validation(
                     "reason required (legacy Reason field)");
         }
+        // QA F4 width cap (fx-probe-accounting-writes): the reason
+        // lands in journal_entries.description — TEXT, 65535 BYTES
+        // under utf8mb4; over-width used to surface as MySQL 1406 ->
+        // Invariant 500. Cap at the edge, counted in BYTES.
+        capBytes(desc, 65535, "reason");
         if (lines == null || lines.size() < 2) {
             throw new ErrsException.Validation(
                     "an adjustment requires at least two lines");
@@ -1113,6 +1151,12 @@ public class AccountingService {
                 throw new ErrsException.Validation(
                         "line amount must be greater than zero");
             }
+            // QA F4 width cap (fx-probe-accounting-writes):
+            // journal_lines debit/credit are DECIMAL(19,2) — 17
+            // integer digits max; overflow used to surface as MySQL
+            // 1264 -> Invariant 500. Checked here (the convergence
+            // point of the API and page adjustment edges).
+            Money.fitWidth(l.amount(), 19, 2, "line amount");
             Map<String, Object> acct = engines.engine().readTx(conn ->
                     EngineDb.queryRow(conn,
                             "SELECT ledger_account_id, active"
@@ -1134,6 +1178,10 @@ public class AccountingService {
             }
             String lineDesc = l.description() == null
                     || l.description().isBlank() ? desc : l.description();
+            // journal_lines.description is VARCHAR(500) CHARACTERS
+            // (both schemas); a line without its own description
+            // mirrors the reason into it — cap the mirror too.
+            capChars(lineDesc, 500, "line description");
             posterLines.add(l.debit()
                     ? JournalPoster.Line.dr(l.ledgerAccountId(),
                             l.amount(), lineDesc)

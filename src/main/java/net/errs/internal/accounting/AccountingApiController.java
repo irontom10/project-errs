@@ -56,7 +56,11 @@ public class AccountingApiController {
                     "payment reference required (check number or receipt"
                     + " number; unique per shop — idempotency key)");
         }
-        BigDecimal amount = Boundary.money(b.get("amount"), "amount");
+        // QA F4 (fx-probe-accounting-writes): customer_payments.amount
+        // and customer_payment_allocations.amount are DECIMAL(19,2);
+        // over-width used to surface as MySQL 1264 -> Invariant 500.
+        BigDecimal amount = AccountingService.amount(b.get("amount"),
+                "amount");
         String method = Boundary.text(b.get("method"));
         if (method == null) {
             method = "CHECK";
@@ -77,7 +81,7 @@ public class AccountingApiController {
                 allocations.add(new ArService.Allocation(
                         Boundary.id(m.get("invoiceId"),
                                 "allocation invoiceId"),
-                        Boundary.money(m.get("amount"),
+                        AccountingService.amount(m.get("amount"),
                                 "allocation amount")));
             }
         } else if (alloc != null) {
