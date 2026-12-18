@@ -213,6 +213,60 @@ class LaborReminderCreateTest {
                 "no miles given means no mileage due");
     }
 
+    /** fx-probe-reminders W6: the plan-name lookup that binds a labor
+     *  code to its plan must be shop-scoped. A same-named plan living
+     *  in ANOTHER shop must never be reused or updated — and the
+     *  generation must not fail on it (the create() plan check enforces
+     *  shop_id, so an unscoped lookup both corrupts the foreign row
+     *  and 400s this shop's generation). */
+    @Test
+    void laborReminderPlanLookupIsShopScoped() throws Exception {
+        long cid = plantCustomerWithVehicle(0L);
+        long code = plantCode("C", "Labor Reminder Gamma");
+        String name = "ZLR" + run + "C Labor Reminder Gamma";
+
+        // foreign shop's same-named plan, explicit id below any new
+        // insert so an unscoped ORDER BY id lookup picks it first
+        long foreign = scalar("SELECT COALESCE(MAX(maintenance_plan_id), 0)"
+                + " + 1 FROM maintenance_plans");
+        exec("INSERT INTO maintenance_plans (maintenance_plan_id, name,"
+                + " interval_days, active, shop_id)"
+                + " VALUES (?, ?, 15, 1, 999999)", foreign, name);
+        planIds.add(foreign);
+
+        mvc.perform(post("/reminders/labor")
+                .param("laborCodeId", String.valueOf(code))
+                .param("customerId", String.valueOf(cid))
+                .param("days", "45")
+                .param("run", "true"))
+                .andExpect(status().is3xxRedirection());
+
+        // the foreign plan is untouched
+        assertEquals(15L, scalar("SELECT interval_days FROM maintenance_plans"
+                + " WHERE maintenance_plan_id = " + foreign),
+                "a foreign shop's same-named plan keeps its interval");
+        assertEquals(999999L, scalar("SELECT shop_id FROM maintenance_plans"
+                + " WHERE maintenance_plan_id = " + foreign));
+
+        // this shop generated against its OWN plan: the instance's plan
+        // carries the labor-bound name and the form's interval
+        Long rem = scalar("SELECT reminder_id FROM maintenance_reminders"
+                + " WHERE customer_id = " + cid);
+        Long own = scalar("SELECT maintenance_plan_id FROM maintenance_plans"
+                + " WHERE maintenance_plan_id = (SELECT maintenance_plan_id"
+                + " FROM maintenance_reminders WHERE reminder_id = " + rem
+                + ")");
+        planIds.add(own);
+        assertEquals(name, scalarStr("SELECT name FROM maintenance_plans"
+                + " WHERE maintenance_plan_id = " + own));
+        assertEquals(45L, scalar("SELECT interval_days FROM maintenance_plans"
+                + " WHERE maintenance_plan_id = " + own),
+                "the shop's own plan carries the form interval");
+        assertEquals(1L, scalar("SELECT COUNT(*) FROM maintenance_plans"
+                + " WHERE name = '" + name + "' AND shop_id <> 999999"),
+                "exactly one plan for this shop");
+    }
+
     private Object scalar2(String sql) throws Exception {
         try (Connection c = ds.getConnection();
              java.sql.Statement s = c.createStatement();

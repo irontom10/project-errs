@@ -386,10 +386,15 @@ public class ReminderService {
                                        Integer days, Integer miles,
                                        boolean run) {}
 
-    /** Plan lookup by the labor-bound name (shared SQL, H2-proven). */
+    /** Plan lookup by the labor-bound name within this shop (shared
+     *  SQL, H2-proven). The shop filter keeps a same-named plan of
+     *  another shop from being reused or updated across shops — the
+     *  create() plan check enforces shop_id, so an unscoped lookup
+     *  would corrupt the foreign row and fail this shop's generation. */
     public static String planNameLookupSql() {
         return "SELECT maintenance_plan_id FROM maintenance_plans"
-                + " WHERE name = ? ORDER BY maintenance_plan_id LIMIT 1";
+                + " WHERE name = ? AND shop_id = ?"
+                + " ORDER BY maintenance_plan_id LIMIT 1";
     }
 
     /** Last known odometer of a vehicle (shared SQL, H2-proven);
@@ -438,7 +443,7 @@ public class ReminderService {
             }
             String name = laborPlanName(codeTitle[0], codeTitle[1]);
             Long found = EngineDb.querySingle(conn, planNameLookupSql(),
-                    rs -> rs.getLong(1), name);
+                    rs -> rs.getLong(1), name, shopId);
             if (found == null) {
                 plan = EngineDb.insertReturnKey(conn,
                         "INSERT INTO maintenance_plans (name,"
