@@ -287,8 +287,11 @@ public class BankingService {
                 "starting check number");
         LocalDate statementDate = Boundary.date(form.get("lastStatementDate"),
                 "last statement date");
-        BigDecimal statementBalance = Boundary.moneyOrNull(
+        BigDecimal parsedBalance = Boundary.moneyOrNull(
                 form.get("lastStatementBalance"), "last statement balance");
+        final BigDecimal statementBalance = parsedBalance == null ? null
+                : Money.fitWidth(parsedBalance, 19, 2,
+                        "last statement balance");
         return db.inTx(conn -> {
             List<Object> dupArgs = new ArrayList<>(
                     List.of(shopId, accountNumber));
@@ -544,8 +547,11 @@ public class BankingService {
         if (deposit == null) {
             deposit = BigDecimal.ZERO;
         }
-        payment = Money.round2(payment);
-        deposit = Money.round2(deposit);
+        // QA F4: DECIMAL(19,2) integer-part overflow is a Validation,
+        // never the database Invariant 500 (Money.fitWidth is the house
+        // shape — the 0022 import block already uses it).
+        payment = Money.fitWidth(payment, 19, 2, "payment amount");
+        deposit = Money.fitWidth(deposit, 19, 2, "deposit amount");
         if ("Check".equals(transType)) {
             if (payee == null) {
                 throw new ErrsException.Validation(
@@ -847,13 +853,14 @@ public class BankingService {
     public void saveStatementAnchor(long bankAccountId, LocalDate date,
             BigDecimal balance) {
         bankAccount(bankAccountId);
+        final BigDecimal amount = balance == null ? BigDecimal.ZERO
+                : Money.fitWidth(balance, 19, 2,
+                        "last statement balance");
         db.inTx(conn -> {
             EngineDb.exec(conn, "UPDATE bank_accounts SET"
                     + " last_statement_date = ?, last_statement_balance = ?"
                     + " WHERE shop_id = ? AND bank_account_id = ?",
-                    date, balance == null ? BigDecimal.ZERO
-                            : Money.round2(balance),
-                    shopId, bankAccountId);
+                    date, amount, shopId, bankAccountId);
             return null;
         });
     }
@@ -923,8 +930,9 @@ public class BankingService {
                 }
                 sum = sum.add(Money.round2(amount));
             }
-            BigDecimal deposit = explicit == null ? Money.round2(sum)
-                    : Money.round2(explicit);
+            BigDecimal deposit = Money.fitWidth(
+                    explicit == null ? sum : explicit, 19, 2,
+                    "deposit amount");
             long transId = EngineDb.insertReturnKey(conn,
                     "INSERT INTO check_transactions (shop_id,"
                     + " bank_account_id, trans_type, check_number,"
@@ -1028,7 +1036,8 @@ public class BankingService {
             throw new ErrsException.Validation("cash date required");
         }
         BigDecimal amount = beginningBalance == null ? BigDecimal.ZERO
-                : Money.round2(beginningBalance);
+                : Money.fitWidth(beginningBalance, 19, 2,
+                        "beginning balance");
         if (amount.signum() < 0) {
             throw new ErrsException.Validation(
                     "beginning balance cannot be negative");
