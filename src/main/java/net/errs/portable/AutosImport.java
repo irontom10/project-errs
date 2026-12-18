@@ -186,12 +186,19 @@ final class AutosImport {
         woSublets(db);
         altVendors(db);
         maintenance(db);
+        clockPunches(db);
         // The accounting carry-over (GL journal, AR, AP) runs on the
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
         Set<String> dedicated = Set.of("tblPartGroup", "tblPartsAlt",
                 "tblLaborTrackTypes", "tblCanedParts", "tblCanedLabor",
                 "tblPRPayType",
+                // The time-clock family (clockPunches: time_entries
+                // intervals). tblEmpTransType is NOT listed: the
+                // display-only enum lands nowhere, so its honest
+                // "retained only in source" line stays (the
+                // tblAPDetail precedent — report-only disposition).
+                "tblEmpTimeClock", "tblWOLaborEmpTime",
                 "tblQEstimate", "tblQEstimateCustomers", "tblQEParts",
                 "tblQELabor",
                 "tblGLChartofAccounts", "tblGLTransactions",
@@ -644,6 +651,150 @@ final class AutosImport {
         }
         System.out.printf("tblPRPayType: %d mapped, %d retained only in source%n",
                 mapped, count - mapped);
+    }
+
+    /** tblEmpTimeClock + tblWOLaborEmpTime -> time_entries: the legacy
+     *  time-clock family. frmEmpClockInOut is the shop clock ("Employee
+     *  was Clock In at / Clock OUT at", corpus:78555-78595) writing
+     *  tblEmpTimeClock; frmEmpClockInOutWO clocks labor against a WO
+     *  line, looking tblWOLaborEmpTime up by WOLaborID+EmployeeID
+     *  (corpus:78589). Every legacy row is ONE interval, not an event
+     *  pair: all four punch query surfaces compute the duration per
+     *  row — IIf(IsNull(Clockout),0,dhMinutes(Clockin,ClockOut))
+     *  (corpus:42987/43039; qryEmpPunches lists the raw Clockin/
+     *  ClockOut cells, corpus:15277) — never branching on TransTypeID,
+     *  so rows land as started_at/ended_at pairs: the time-only cells
+     *  (Jet epoch day) on the row's TransDate day (punchMoment), an
+     *  open punch (null ClockOut/StopTime) keeping ended_at NULL (the
+     *  legacy IsNull shape; the app's own punch() session rows carry
+     *  entry_kind 'shift' — the same session semantics).
+     *
+     *  Employee resolution is the importer's exact employee-code map
+     *  (ref "employees"): every legacy punch query INNER JOINs
+     *  tblEmployees ON EmployeeID = EmployeeId, so legacy hid the
+     *  unmatched free-text codes (research census: SHANE/TONY/GMG/… —
+     *  the dev-DB probe found no exact match either) exactly as the
+     *  rows stay in source here (time_entries.employee_id NOT NULL).
+     *  tblWOLaborEmpTime rows whose WOLaborID resolves to an imported
+     *  line land 'labor' with the work_order_labor_id and the line's
+     *  work_order_id (EmpPunchesReport/WorkForDayReport read through
+     *  them); zero (research: the 125 standalone shop punches) and
+     *  dangling ids (58 deleted-line rows) land 'shift' unlinked —
+     *  the dangling-ref-tolerated rule.
+     *
+     *  Source gaps: ClkHrs stays out (ERRS derives minutes from the
+     *  interval; the column disagrees with its own row's interval on
+     *  75 of 577 checked research rows — it backs the clock form's
+     *  footer total, corpus:33420, not an importable measure);
+     *  tblEmpTransType (Clock In/Out/Lunch/Break) is display-only in
+     *  legacy (the reports join it for the TransType text,
+     *  corpus:82502) and entry_kind covers the semantics — no ERRS
+     *  table (report-only recommendation in FX-TIMECLOCK.md). Rows
+     *  whose ClockOut/StopTime precedes Clockin/StartTime (research:
+     *  2 + 3 rows) stay in source rather than trip ck_time_entry_order
+     *  mid-transaction; a null TransDate or StartTime stays in source
+     *  (started_at NOT NULL — research: LineNo 166, the 58
+     *  null-start and the 9 all-null junk rows). F10-safe
+     *  structurally: time_entries carries no non-PK unique key (the
+     *  FX-IMPORT-DEDUP sweep), so nothing can reject a repeated
+     *  interval mid-transaction — exact-duplicate intervals land
+     *  both (the test pins it; the research duplicate groups,
+     *  LineNo 2/5 shape, are SHANE rows retained by the employee
+     *  rule, not by dedup), as legacy's non-DISTINCT queries showed
+     *  both. No
+     *  external_record_links entries (the labor_track_types/
+     *  part_groups precedent: sync() only walks the TABLES mappings,
+     *  so a punch link would have no consumer). */
+    private void clockPunches(Database db) throws SQLException, IOException {
+        // The imported WO labor lines' work orders, for the 'labor'
+        // link (work_order_labor.work_order_id is NOT NULL by the
+        // generic loop's own WO-resolution rule).
+        Map<Long, Long> laborWorkOrders = new HashMap<>();
+        for (Object[] r : queryList(c,
+                "SELECT work_order_labor_id, work_order_id"
+                + " FROM work_order_labor",
+                rs -> new Object[] {rs.getLong(1), rs.getLong(2)}))
+            laborWorkOrders.put((Long) r[0], (Long) r[1]);
+        Table clock = db.getTable("tblEmpTimeClock");
+        if (clock != null) {
+            int count = 0;
+            int mapped = 0;
+            for (Row row : clock) {
+                count++;
+                Long emp = ref("employees", row.get("EmployeeID"));
+                if (emp == null) continue;
+                Object day = row.get("TransDate");
+                LocalDateTime started = punchMoment(day, row.get("Clockin"));
+                if (started == null) continue;
+                LocalDateTime ended = punchMoment(day, row.get("ClockOut"));
+                if (ended != null && ended.isBefore(started)) continue;
+                exec(c, "INSERT INTO time_entries (employee_id, entry_kind,"
+                        + " started_at, ended_at) VALUES (?, 'shift', ?, ?)",
+                        emp, timestamp(started), timestamp(ended));
+                mapped++;
+            }
+            System.out.printf("tblEmpTimeClock: %d mapped, %d retained"
+                    + " only in source%n", mapped, count - mapped);
+        }
+        Table wo = db.getTable("tblWOLaborEmpTime");
+        if (wo != null) {
+            int count = 0;
+            int mapped = 0;
+            for (Row row : wo) {
+                count++;
+                Long emp = ref("employees", row.get("EmployeeID"));
+                if (emp == null) continue;
+                Object day = row.get("TransDate");
+                LocalDateTime started = punchMoment(day, row.get("StartTime"));
+                if (started == null) continue;
+                LocalDateTime ended = punchMoment(day, row.get("StopTime"));
+                if (ended != null && ended.isBefore(started)) continue;
+                // WOLaborID 0 is the standalone shop punch; a dangling
+                // id (the line was deleted) stays unlinked like every
+                // other dangling reference.
+                Long line = row.get("WOLaborID") instanceof Number n
+                        && n.longValue() > 0
+                        ? ref("work_order_labor", row.get("WOLaborID"))
+                        : null;
+                exec(c, "INSERT INTO time_entries (employee_id,"
+                        + " work_order_id, work_order_labor_id, entry_kind,"
+                        + " started_at, ended_at, notes)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        emp,
+                        line == null ? null : laborWorkOrders.get(line),
+                        line, line == null ? "shift" : "labor",
+                        timestamp(started), timestamp(ended),
+                        row.get("Notes"));
+                mapped++;
+            }
+            System.out.printf("tblWOLaborEmpTime: %d mapped, %d retained"
+                    + " only in source%n", mapped, count - mapped);
+        }
+    }
+
+    /** The Jet epoch day: the punch tables' time-only DateTime cells
+     *  (Clockin/ClockOut/StartTime/StopTime) carry their time on
+     *  1899-12-30 — OLE date zero — while the row's TransDate (always
+     *  00:00) carries the real calendar day (both corpora's census:
+     *  every cell's date part is the epoch). */
+    private static final java.time.LocalDate JET_EPOCH =
+            java.time.LocalDate.of(1899, 12, 30);
+
+    /** A punch cell as its real moment: a time-only cell (the epoch
+     *  day) lands on the row's TransDate day; a cell that already
+     *  carries a real day wins verbatim (defensive — both corpora are
+     *  all-epoch). Null/unreadable cell -> null (an open punch); an
+     *  epoch cell without a TransDate -> null (the day is
+     *  unrecoverable — the caller keeps the row in source). */
+    private static LocalDateTime punchMoment(Object day, Object cell) {
+        LocalDateTime t = cell instanceof LocalDateTime dt ? dt
+                : cell instanceof java.util.Date d
+                        ? new java.sql.Timestamp(d.getTime()).toLocalDateTime()
+                        : null;
+        if (t == null || !t.toLocalDate().equals(JET_EPOCH)) return t;
+        java.sql.Date d = dateOrNull(day);
+        return d == null ? null
+                : LocalDateTime.of(d.toLocalDate(), t.toLocalTime());
     }
 
     /** Vendor link, retail prices and the opening on-hand quantity
