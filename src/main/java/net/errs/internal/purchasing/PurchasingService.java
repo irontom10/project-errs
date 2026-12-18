@@ -250,9 +250,10 @@ public class PurchasingService {
     public void updateNotes(long poId, String notes, String expectedAt) {
         engines.engine().db().inTx(conn -> {
             java.sql.Date due = date(expectedAt);
-            // QA F4 width contract: notes TEXT (65535 bytes).
+            // QA F4 width contract: notes TEXT (65535 bytes, counted
+            // in UTF-8 — utf8mb4).
             final String trimmed = notes == null ? "" : notes.trim();
-            cap(trimmed, NOTES_MAX, "notes");
+            capText(trimmed, NOTES_MAX, "notes");
             try (java.sql.PreparedStatement ps = conn.prepareStatement(
                     due == null
                             // Notes-only save (blank date): any caller
@@ -440,7 +441,8 @@ public class PurchasingService {
                         + " 'ordered', NOW(6), ?, ?)",
                         Long.parseLong(shopId()), vendorId, number,
                         date(head.get("expectedAt")),
-                        cap(blank(head.get("notes")), NOTES_MAX, "notes"));
+                        capText(blank(head.get("notes")), NOTES_MAX,
+                                "notes"));
             } catch (SQLException e) {
                 if (net.errs.internal.support.SqlErrors.isDuplicate(e)) {
                     throw new ErrsException.Duplicate(
@@ -870,11 +872,25 @@ public class PurchasingService {
     }
 
     /** QA-7/F4: text within the column width (house QA-3 cap); null
-     *  passes through (blank already normalized upstream). */
+     *  passes through (blank already normalized upstream). VARCHAR
+     *  columns count characters. */
     private static String cap(String s, int max, String field) {
         if (s != null && s.length() > max) {
             throw new ErrsException.Validation(
                     field + " too long (max " + max + " characters)");
+        }
+        return s;
+    }
+
+    /** QA-7/F4: TEXT columns count BYTES (utf8mb4: up to 3 per
+     *  character), never characters — cap the encoded length; null
+     *  passes through. */
+    private static String capText(String s, int maxBytes, String field) {
+        if (s != null && s.getBytes(
+                java.nio.charset.StandardCharsets.UTF_8).length
+                > maxBytes) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + maxBytes + " bytes)");
         }
         return s;
     }

@@ -687,6 +687,24 @@ class PurchasingWriteProbeTest {
                 "rejected width probes must leave no PO rows behind");
     }
 
+    /** W9/W10: the notes TEXT cap counts UTF-8 bytes (utf8mb4), not
+     *  characters: 21845 CJK chars are exactly 65535 bytes (accepted);
+     *  one more is a labelled 400 — a char-count cap alone would let
+     *  the database raise 1406 (Invariant 500). */
+    @Test
+    void f4TextCapsCountUtf8Bytes() throws Exception {
+        long vendor = fixtureVendor();
+        long part = fixturePart();
+        String cjk = "\u6c49".repeat(21845); // 65535 bytes
+        assertEquals(201, apiCreate(vendor, "FXW9-" + run,
+                partNumbers.get(part), null, "1", "1.00", null, cjk),
+                "65535-byte notes must be accepted");
+        assertEquals(400, apiCreate(vendor, "FXW10-" + run,
+                partNumbers.get(part), null, "1", "1.00", null,
+                cjk + "\u6c49"),
+                "65538-byte notes must be Validation 400, not 500");
+    }
+
     // ---- F9: garbage dates and numbers --------------------------------
 
     /** D1-D10: garbage expectedAt dates, garbage quantities and ids are

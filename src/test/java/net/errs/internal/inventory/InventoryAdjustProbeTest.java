@@ -239,5 +239,16 @@ class InventoryAdjustProbeTest {
                         + ",\"delta\":\"1\",\"reason\":\""
                         + "R".repeat(65535) + "\"}"),
                 "exactly-65535-char reason must be accepted");
+
+        // The reason cap counts UTF-8 bytes (utf8mb4): 21845 CJK chars
+        // are exactly 65535 bytes (accepted); one more is a 400.
+        String cjk = "\u6c49".repeat(21845);
+        assertEquals(200, apiAdjust("{\"partId\":" + part
+                        + ",\"delta\":\"1\",\"reason\":\"" + cjk + "\"}"),
+                "65535-byte reason must be accepted");
+        assertEquals(400, apiAdjust("{\"partId\":" + part
+                        + ",\"delta\":\"1\",\"reason\":\"" + cjk
+                        + "\u6c49\"}"),
+                "65538-byte reason must be Validation 400, not 500");
     }
 }

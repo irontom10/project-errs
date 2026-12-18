@@ -635,14 +635,15 @@ public class InventoryService {
         final BigDecimal qty =
                 Money.fitWidth(delta, 18, 4, "adjustment quantity");
         // QA F4 width contract: the reason lands in movement notes
-        // TEXT (65535 bytes); over-width is a Validation, not a
-        // database Invariant.
+        // TEXT (65535 bytes, counted in UTF-8 — utf8mb4); over-width
+        // is a Validation, not a database Invariant.
         final String note = reason == null || reason.isBlank()
                 ? "manual count correction"
                 : reason.trim();
-        if (note.length() > NOTES_MAX) {
+        if (note.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                > NOTES_MAX) {
             throw new ErrsException.Validation(
-                    "reason too long (max " + NOTES_MAX + " characters)");
+                    "reason too long (max " + NOTES_MAX + " bytes)");
         }
         return engines.engine().db().inTx(conn -> {
             Long stock = EngineDb.querySingle(conn,
