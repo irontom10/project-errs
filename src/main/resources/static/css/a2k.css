@@ -590,3 +590,10 @@ td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
    errs-native.css. */
 .wo-page .a2k-tabbar .wo-tab-actions { display:flex; gap:2px; margin-left:10px; }
 .wo-page .a2k-tabbar .wo-tab-actions .a2k-tab { border:1px outset var(--a2k-chrome-light); }
+/* fx-wo-detail-grids-display item 6: balance the stacked inline
+   sections — tighter pane padding and section gap so the empty parts
+   pane leaves no dead band between the two grids. The legacy
+   "No parts entered." row stays as-is. */
+.wo-page .wo-items { gap:6px; }
+.wo-page [data-section] > .a2k-plain { padding:4px 6px; }
+.wo-page .a2k-grid .wo-empty { padding:2px 6px; }
