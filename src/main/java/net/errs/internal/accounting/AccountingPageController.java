@@ -124,7 +124,11 @@ public class AccountingPageController implements NavMenuContributor {
                               @RequestParam(name = "allocAmount",
                                       required = false)
                                       List<String> allocAmounts) {
-        BigDecimal amount = Boundary.money(form.get("amount"), "amount");
+        // QA F4 (fx-probe-accounting-writes): DECIMAL(19,2) money
+        // columns — over-width must be a labelled 400, never a MySQL
+        // 1264 Invariant 500.
+        BigDecimal amount = AccountingService.amount(form.get("amount"),
+                "amount");
         String reference = Boundary.text(form.get("reference"));
         if (reference == null) {
             throw new ErrsException.Validation(
@@ -147,7 +151,7 @@ public class AccountingPageController implements NavMenuContributor {
                 if (Boundary.text(inv) != null && Boundary.text(amt) != null) {
                     allocations.add(new ArService.Allocation(
                             Boundary.id(inv, "invoiceId"),
-                            Boundary.money(amt, "allocAmount")));
+                            AccountingService.amount(amt, "allocAmount")));
                 }
             }
         }
