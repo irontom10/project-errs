@@ -256,9 +256,10 @@ public class ReminderService {
             }
             final Long cust = (customerId != null && customerId != 0)
                     ? customerId : null;
+            // F7: existence only — soft-deleted vehicles remain valid
+            // references (stale forms, API callers).
             Long assets = EngineDb.querySingle(conn,
-                    "SELECT COUNT(*) FROM assets WHERE asset_id = ?"
-                    + " AND deleted_at IS NULL",
+                    "SELECT COUNT(*) FROM assets WHERE asset_id = ?",
                     rs -> rs.getLong(1), assetId);
             if (assets == null || assets == 0) {
                 throw new ErrsException.Validation(
@@ -433,9 +434,11 @@ public class ReminderService {
                 throw new ErrsException.Validation(
                         "unknown labor type " + req.laborCodeId());
             }
+            // F7: existence only — soft-deleted customers remain valid
+            // references (stale forms, API callers).
             Long cust = EngineDb.querySingle(conn,
                     "SELECT COUNT(*) FROM customers"
-                    + " WHERE customer_id = ? AND deleted_at IS NULL",
+                    + " WHERE customer_id = ?",
                     rs -> rs.getLong(1), req.customerId());
             if (cust == null || cust == 0) {
                 throw new ErrsException.Validation(
