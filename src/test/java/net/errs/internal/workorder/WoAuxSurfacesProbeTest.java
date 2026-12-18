@@ -478,20 +478,28 @@ class WoAuxSurfacesProbeTest {
     }
 
     @Test
-    void ocFormNotesBeyondTheTextWidthSurfaceTheCustomerDomainGap()
+    void ocFormNotesOverTextWidthKeepThe400Contract()
             throws Exception {
-        // customers.notes is TEXT (65535 BYTES); CustomerService
-        // create/update cap the VARCHAR widths (QA-7) but never cap
-        // the two TEXT columns — an over-width note reaches MySQL
-        // strict mode and escapes as Invariant 500. Customer domain:
-        // HANDOFF (FX-WO-AUX.md), pinned here as the observed shape.
-        String huge = "N".repeat(65536);
+        // customers.notes is TEXT (65535 BYTES); CustomerService now
+        // caps the TEXT pair by UTF-8 byte count on both write paths
+        // (fx-fix-oc-notes-width, FX-WO-AUX HANDOFF #1). The probe
+        // posted here pinned the observed defect shape (MySQL 1406 ->
+        // Invariant 500); flipped to the 400 contract. CJK payload:
+        // 21845 chars = 65535 bytes, +1 ASCII = 65536 bytes — a
+        // character-count cap would leak through.
+        String huge = "\u6f22".repeat(21845) + "X";
+        assertEquals(65536,
+                huge.getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                        .length);
         mvc.perform(post("/workorders/oc/customers")
                         .param("customerKind", "business")
                         .param("companyName", token("FXOCNT"))
                         .param("notes", huge))
-                .andExpect(status().isInternalServerError())
-                .andExpect(model().attribute("kind", "Invariant"));
+                .andExpect(status().isBadRequest())
+                .andExpect(model().attribute("kind", "Validation"))
+                .andExpect(model().attribute("message",
+                        containsString(
+                                "notes too long (max 65535 bytes)")));
     }
 
     @Test
