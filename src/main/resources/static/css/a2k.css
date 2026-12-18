@@ -218,7 +218,7 @@ html, body {
   background: transparent;
   border: 0;
   color: var(--a2k-white);
-  font-size: 11px;
+  font-size: inherit;
   line-height: 1.15;
   text-align: left;
   padding: 2px 8px;
@@ -277,7 +277,6 @@ html, body {
   border: 1px outset var(--a2k-chrome-light);
   border-bottom: 0;
   font: inherit;
-  font-size: 11px;
   color: var(--a2k-black);
   padding: 2px 8px;
   cursor: default;
@@ -389,6 +388,24 @@ html, body {
   width: 180px;
 }
 .a2k-textarea { width: 360px; height: 48px; resize: vertical; }
+
+/* ── Unified control sizing (Jesse Dec 17: "consistent sizing for the
+   entire website") ──
+   Every single-line control shares ONE height so toolbar rows align;
+   buttons/anchors center their content; the 11px toolbar/tab outliers
+   inherit the body font like every other control. box-sizing:border-box
+   is global, so min-height gives an exact, consistent box. The mobile
+   touch rules (errs-adaptive/wo-page 16px inputs, min-height:36px) layer
+   on top without conflict — 36px is the one size at every breakpoint. */
+.a2k-btn, .a2k-toolbtn, .a2k-tbbtn, .a2k-tab,
+.a2k-input, .a2k-select {
+  min-height: 36px;
+}
+.a2k-btn, .a2k-toolbtn, .a2k-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .a2k-input[readonly] { background: #e8e8e8; }
 
 /* legacy form labels: black, normal weight (vm/shots/custsearch.png) */
