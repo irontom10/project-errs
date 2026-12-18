@@ -250,12 +250,17 @@ public class BankingService {
     }
 
     /** frmBankAccounts Save (cmdNew/boxAdd + Detail fields). Duplicate
-     *  account number per shop is a Duplicate (uq_bank_account_number). */
+     *  account number per shop is a Duplicate (uq_bank_account_number).
+     *  QA F4: the VARCHAR(50) columns (0022) carry the same service-side
+     *  caps as the address fields — over-width input is a labelled
+     *  Validation (400), never the MySQL 1406 / H2 strict-VARCHAR
+     *  Invariant 500 (the OC-notes lane's shape, banking half). */
     public long saveBankAccount(Map<String, String> form, Long id) {
-        String accountNumber = Boundary.requiredText(
-                form.get("accountNumber"), "bank account number");
-        String bankName = Boundary.requiredText(form.get("bankName"),
-                "bank name");
+        String accountNumber = trimText(Boundary.requiredText(
+                form.get("accountNumber"), "bank account number"),
+                50, "bank account number");
+        String bankName = trimText(Boundary.requiredText(
+                form.get("bankName"), "bank name"), 50, "bank name");
         String accountType = Boundary.text(form.get("accountType"));
         if (accountType != null && accountType.length() > 50) {
             throw new ErrsException.Validation("account type is too long");
