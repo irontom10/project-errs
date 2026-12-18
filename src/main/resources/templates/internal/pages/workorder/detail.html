@@ -361,7 +361,8 @@
                   <tr th:if="${#lists.isEmpty(parts)}"><td colspan="5" class="wo-empty">No parts entered.</td></tr>
                   <tr th:each="p : ${parts}">
                     <td class="num" th:text="${p.line}">1</td>
-                    <td th:text="${p.description}">d</td>
+                    <td><span class="wo-desc-clamp" th:text="${p.description}"
+                          th:title="${p.description}">d</span></td>
                     <td class="num" th:text="${p.qty == null} ? '—' : ${p.qty.stripTrailingZeros().toPlainString()}">q</td>
                     <td class="num" th:text="'$' + ${#numbers.formatDecimal(p.price, 1, 'COMMA', 2, 'POINT')}">r</td>
                     <td class="num" th:text="${p.qty == null} ? '—' : '$' + ${#numbers.formatDecimal(p.qty * p.price, 1, 'COMMA', 2, 'POINT')}">e</td>
@@ -472,7 +473,8 @@
                   <tr th:if="${#lists.isEmpty(labor)}"><td colspan="5" class="wo-empty">No labor entered.</td></tr>
                   <tr th:each="l : ${labor}">
                     <td class="num" th:text="${l.line}">1</td>
-                    <td th:text="${l.description}">d</td>
+                    <td><span class="wo-desc-clamp" th:text="${l.description}"
+                          th:title="${l.description}">d</span></td>
                     <td class="num" th:text="${l.qty == null} ? '—' : ${l.qty.stripTrailingZeros().toPlainString()}">h</td>
                     <td class="num" th:text="'$' + ${#numbers.formatDecimal(l.price, 1, 'COMMA', 2, 'POINT')}">r</td>
                     <td class="num" th:text="${l.qty == null} ? '—' : '$' + ${#numbers.formatDecimal(l.qty * l.price, 1, 'COMMA', 2, 'POINT')}">e</td>

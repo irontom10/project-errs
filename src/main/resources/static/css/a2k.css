@@ -565,3 +565,15 @@ td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
 .wo-page .wo-lines-grid th:nth-child(4) { width:7.5em; }
 .wo-page .wo-lines-grid th:nth-child(5) { width:7.5em; }
 .wo-page .wo-lines-grid thead th { white-space:nowrap; }
+/* The inline grids truncate; the blow-up windows carry the full text
+   (legacy frmWODetail grid-truncates/blow-up-shows-full pattern, see
+   the wo-desc wrap in labor-window.html / parts-window.html). The
+   title attribute keeps the full text on hover. */
+.wo-page .wo-desc-clamp {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:3;
+  overflow:hidden;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
