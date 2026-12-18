@@ -176,16 +176,23 @@ class WoStatusDisplayTest {
     }
 
     @Test
-    void detailLockMessageAndStatusComboUseLegacyWording() throws Exception {
+    void editLockMessageAndDetailStatusComboUseLegacyWording() throws Exception {
         long wo = plantWo("LK", "invoiced");
+        // fx-wo-edit-own-page: the Edit Current Workorder panel —
+        // lock message included — moved to the WO's own edit page.
+        String edit = mvc.perform(get("/workorders/" + wo + "/edit"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(edit.contains("not editable in status")
+                        && edit.matches("(?s).*not editable in status\\s*<span>Invoice</span>.*"),
+                "the lock message must name the status in legacy wording");
+        assertFalse(edit.contains(">invoiced<"),
+                "stored token leaked into the edit lock message");
         String html = mvc.perform(get("/workorders/" + wo))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertTrue(html.contains("not editable in status")
-                        && html.matches("(?s).*not editable in status\\s*<span>Invoice</span>.*"),
-                "the lock message must name the status in legacy wording");
         assertFalse(html.contains(">invoiced<"),
-                "stored token leaked into the detail lock message");
+                "stored token leaked into the detail page");
         assertTrue(html.contains(">In Work</option>"),
                 "the status combo options must carry legacy wording");
     }
