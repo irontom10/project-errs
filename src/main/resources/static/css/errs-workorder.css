@@ -79,3 +79,22 @@
 .wo-line-pad .a2k-window { flex:1 1 auto; display:flex; flex-direction:column; min-height:0; }
 .wo-line-pad .a2k-gridwrap { flex:1 1 auto; min-height:0; }
 .a2k-grid.wo-win tfoot td { border-top:1px solid var(--a2k-black); font-weight:bold; }
+
+/* Jesse Dec 17: the detail panels' key/value rows read as a table —
+   span.k left-justified, value spans right-justified, table rules
+   between rows and between the two row4 pairs. --a2k-grid-line is
+   theme-aware (#000 light / #4b5563 dark). */
+.wo-page .a2k-panelbox .row > .k,
+.wo-page .a2k-panelbox .row4 > .k { text-align:left; }
+.wo-page .a2k-panelbox .row > span:not(.k),
+.wo-page .a2k-panelbox .row4 > span:not(.k) { text-align:right; }
+.wo-page .a2k-panelbox .row,
+.wo-page .a2k-panelbox .row4 { border-bottom:1px solid var(--a2k-grid-line); }
+.wo-page .a2k-panelbox .row4 > *:nth-child(3) {
+  border-left:1px solid var(--a2k-grid-line); padding-left:8px;
+}
+@media (max-width:640px) {
+  .wo-page .a2k-panelbox .row4 > *:nth-child(3) {
+    border-left:none; padding-left:0;
+  }
+}
