@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import net.errs.engine.ErrsException;
-import net.errs.common.web.ShopContext;
+import net.errs.engine.TestEnv;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,15 +42,26 @@ class GlAdjustmentTest {
     @Autowired
     AccountingService accounting;
     @Autowired
-    ShopContext shopContext;
-    @Autowired
     DataSource ds;
 
     private final List<Long> entries = new ArrayList<>();
     private final List<Long> accounts = new ArrayList<>();
 
-    private long shopId() {
-        return shopContext.shopId();
+    /** One ledger account of a planted foreign shop: TestEnv.newEnv
+     *  seeds every new shop with a full chart, so the foreign-shop
+     *  guard never reads ambient data (fx-fix-scoping-tests). */
+    private long accountOf(long shopId) throws Exception {
+        try (Connection c = ds.getConnection();
+             PreparedStatement ps = c.prepareStatement(
+                     "SELECT ledger_account_id FROM ledger_accounts"
+                     + " WHERE shop_id = ? ORDER BY ledger_account_id"
+                     + " LIMIT 1")) {
+            ps.setLong(1, shopId);
+            try (var rs = ps.executeQuery()) {
+                assertTrue(rs.next(), "the planted foreign shop has accounts");
+                return rs.getLong(1);
+            }
+        }
     }
 
     private long fixtureAccount(String run, String type) throws Exception {
@@ -194,22 +205,12 @@ class GlAdjustmentTest {
     @Test
     void foreignShopAccountRejected() throws Exception {
         String run = String.valueOf(System.nanoTime());
+        // The foreign account is PLANTED by the test (random shop id
+        // + seeded chart), never read from ambient data.
+        TestEnv.Env foreign = TestEnv.newEnv();
         try {
             long dr = fixtureAccount(run, "asset");
-            long foreign;
-            try (Connection c = ds.getConnection();
-                 PreparedStatement ps = c.prepareStatement(
-                         "SELECT ledger_account_id FROM ledger_accounts"
-                         + " WHERE shop_id <> ? LIMIT 1")) {
-                // shop_id <> served shop — bind it so the probe is
-                // correct even if the dev shop id changes.
-                ps.setLong(1, shopId());
-                try (var rs = ps.executeQuery()) {
-                    assertTrue(rs.next(),
-                            "another shop's account must exist");
-                    foreign = rs.getLong(1);
-                }
-            }
+            long foreignAccount = accountOf(foreign.handles().shopId());
             String reason = "foreign fixture " + run;
             ErrsException.Validation v = assertThrows(
                     ErrsException.Validation.class,
@@ -219,11 +220,13 @@ class GlAdjustmentTest {
                                             dr, new BigDecimal("10"), true,
                                             reason),
                                     new AccountingService.AdjustmentLine(
-                                            foreign, new BigDecimal("10"),
+                                            foreignAccount,
+                                            new BigDecimal("10"),
                                             false, reason))));
             assertTrue(v.getMessage().contains("not in the served shop"),
                     v.getMessage());
         } finally {
+            TestEnv.closeAll(foreign);
             cleanup();
         }
     }
