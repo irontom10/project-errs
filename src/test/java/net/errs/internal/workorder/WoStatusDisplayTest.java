@@ -32,8 +32,12 @@ import org.springframework.test.web.servlet.MockMvc;
  * render through the shared legacy wording formatter.
  *
  * Fixtures are planted per test and removed in cleanup (dev-profile
- * multi-shop population; page-1 ordering is work_order_id DESC so the
- * planted rows are always in the rendered window).
+ * multi-shop population). The grids sort WO # descending (string), not
+ * work_order_id, so the shared ambient backlog can push unscoped
+ * fixtures off page 1 (driver suite-verify 2026-12-17: 103 open rows
+ * sorted above the R8SD* fixtures against a 50-row page). Unscoped
+ * window assertions therefore scope q to the fixture prefix — the same
+ * trap the closed-grid filter test documents.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -136,7 +140,11 @@ class WoStatusDisplayTest {
     void openWoGridRendersLegacyStatusWording() throws Exception {
         plantWo("IP", "in_progress");
         plantWo("WH", "waiting");
-        String html = mvc.perform(get("/workorders"))
+        // q scopes the window to the fixtures: the open grid sorts WO #
+        // descending, so unscoped fixtures fall off page 1 under the
+        // ambient backlog (fx-fix-wo-status-grid-wording).
+        String html = mvc.perform(get("/workorders")
+                        .param("q", "R8S"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertTrue(html.contains(">In Work<"),
