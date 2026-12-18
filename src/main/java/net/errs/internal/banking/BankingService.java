@@ -933,6 +933,15 @@ public class BankingService {
             BigDecimal deposit = Money.fitWidth(
                     explicit == null ? sum : explicit, 19, 2,
                     "deposit amount");
+            // QA: the CHECK ck_check_deposit floor (>= 0) — a negative
+            // explicit amount escaped as the CHECK-violation Invariant
+            // 500 on both profiles; zero stays the documented schema
+            // floor (the service-level Deposit rule keeps > 0 for
+            // register-written deposits).
+            if (deposit.signum() < 0) {
+                throw new ErrsException.Validation(
+                        "deposit amount cannot be negative");
+            }
             long transId = EngineDb.insertReturnKey(conn,
                     "INSERT INTO check_transactions (shop_id,"
                     + " bank_account_id, trans_type, check_number,"
