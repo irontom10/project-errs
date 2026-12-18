@@ -430,11 +430,16 @@ public class WorkOrderViewService {
         });
     }
 
-    /** Odometer in/out + frmWorkordersEdit field subset for the WO
-     *  detail (Mileage row + Edit Current Workorder panel). */
+    /** Odometer in/out + engine hours in/out + frmWorkordersEdit field
+     *  subset for the WO detail (Mileage row + Edit Current Workorder
+     *  panel + the routed engine-hours band; fx-wo-complaint-hrs-
+     *  routing — legacy tblWorkorders has no hours column, the shop
+     *  typed machine readings into the Problem memo and AutosImport
+     *  routes bare readings to work_orders.engine_hours_in). */
     public Map<String, Object> odometers(long woId) {
         return engines.engine().readTx(conn -> EngineDb.queryRow(conn,
-                "SELECT odometer_in, odometer_out, sales_tax_rate,"
+                "SELECT odometer_in, odometer_out,"
+                + " engine_hours_in, engine_hours_out, sales_tax_rate,"
                 + " tax_exempt,"
                 + " DATE_FORMAT(received_at, '%Y-%m-%d') AS received_at,"
                 + " DATE_FORMAT(required_at, '%Y-%m-%d') AS required_at,"

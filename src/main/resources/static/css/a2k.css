@@ -552,3 +552,12 @@ td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
 .wo-prevrecs { margin-top:6px; border-top:1px dotted var(--a2k-chrome-dark); padding-top:4px; }
 .wo-prevrec { font-size:12px; margin-top:2px; }
 .wo-prevrec b { margin-right:4px; }
+/* fx-wo-complaint-hrs-routing: the Vehicle Problems edit box (legacy
+   frmWOProblem parity — read-only box + edit box + Save) rendered a
+   disproportionately tall textarea for a one-line complaint (capture
+   vm/shots/wo-vehicle-problems-hrs.png). Size it to a sane two-line
+   default; a longer memo scrolls inside the box and the box stays
+   vertically resizable (errs-workorder.css keeps resize:vertical).
+   Three-class selector so the additive override beats the page rule
+   regardless of stylesheet order. */
+.wo-page .a2k-panelbox .wo-complaint-input { min-height: 2.6em; }
