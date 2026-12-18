@@ -220,6 +220,28 @@ final class AutosImport {
     private Long ref(String table, Object key) { return ids.get(table).get(Objects.toString(key,"")); }
     private static boolean yes(Row r,String field) { return Boolean.TRUE.equals(r.get(field)); }
 
+    /** fx-wo-complaint-hrs-routing: a bare machine-hour reading typed
+     *  into a legacy Problem memo (the shop's HRS habit — carryover MDB
+     *  census: 18 shop-363 work orders, variants 'HRS:1552',
+     *  'hrs: 4045', 'hrs: 1133', 'HRS:4443.33'). {@code hours} is null
+     *  when the memo is not a bare reading (the complaint passes
+     *  through unchanged); otherwise it carries the reading and the
+     *  complaint remainder — null, because the bare pattern consumes
+     *  the whole memo (the proper empty state). */
+    record HrsRoute(BigDecimal hours, String complaint) {}
+
+    private static final java.util.regex.Pattern BARE_HRS =
+            java.util.regex.Pattern.compile(
+                    "^hrs:\\s*([0-9]+(?:\\.[0-9]+)?)$",
+                    java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static HrsRoute routeHrs(String problem) {
+        if (problem==null) return new HrsRoute(null,null);
+        var m = BARE_HRS.matcher(problem);
+        if (!m.matches()) return new HrsRoute(null,problem);
+        return new HrsRoute(new BigDecimal(m.group(1)),null);
+    }
+
     /** A legacy lookup table (key column -> text column) as a map,
      *  trimmed on both sides; an absent table yields an empty map
      *  (the callers fall back to the raw code). */
@@ -408,6 +430,19 @@ final class AutosImport {
                 f.put("picked_up_at",r.get("DatePickedUp"));
                 f.put("odometer_in",r.get("VehicleMilage"));
                 f.put("odometer_out",r.get("VehicleMilageOut"));
+                // fx-wo-complaint-hrs-routing: the legacy shop typed
+                // machine-hour readings into the Problem memo (WO 18386
+                // 'HRS:4443.33'; kb/03 tblWorkorders carries no hours
+                // column — only VehicleMilage/VehicleMilageOut). A bare
+                // HRS reading routes to engine_hours_in (the check-in
+                // reading) and the complaint keeps the remainder; every
+                // other memo (including NULL) passes through untouched.
+                HrsRoute hrs = routeHrs(Objects.toString(
+                        f.get("complaint"), null));
+                if (hrs.hours()!=null) {
+                    f.put("complaint",hrs.complaint());
+                    f.put("engine_hours_in",hrs.hours());
+                }
             }
             case "work_order_labor","work_order_parts" -> {
                 Long wo = ref("work_orders",r.get("WorkOrderID"));
