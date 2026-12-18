@@ -6,9 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import net.errs.internal.customer.CustomerService;
 import net.errs.internal.vehicle.VehicleService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +48,33 @@ class EngineCustomerTest {
     @Autowired
     ObjectMapper mapper;
 
+    private final List<Long> plantedCustomers = new ArrayList<>();
+    private final List<Long> plantedAssets = new ArrayList<>();
+
+    @AfterEach
+    void closeFixtures() throws Exception {
+        // fx-fix-fixture-hygiene: every customer this class planted
+        // (plus the ApiCustomer row created through MockMvc — its
+        // name is this class's own) and the ownership-link vehicle.
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c, "DELETE FROM asset_customer_links WHERE"
+                    + " customer_id IN (SELECT customer_id FROM customers"
+                    + " WHERE last_name = 'ApiCustomer')");
+            EngineDb.exec(c, "DELETE FROM customers WHERE last_name ="
+                    + " 'ApiCustomer'");
+            for (long a : plantedAssets) {
+                EngineDb.exec(c, "DELETE FROM asset_customer_links"
+                        + " WHERE asset_id = ?", a);
+                EngineDb.exec(c, "DELETE FROM assets WHERE asset_id = ?",
+                        a);
+            }
+            plantedAssets.clear();
+        }
+        TestEnv.deleteCustomerFixtures(ds, plantedCustomers.stream()
+                .mapToLong(Long::longValue).toArray());
+        plantedCustomers.clear();
+    }
+
     private net.errs.engine.EngineHolder engineHolder() {
         return new net.errs.engine.EngineHolder(ds,
                 new net.errs.common.web.ShopContext(ds, shopContext.shopId()),
@@ -57,6 +88,7 @@ class EngineCustomerTest {
                 "customerKind", "business",
                 "companyName", "ENGINE TEST CUSTOMER " + System.nanoTime(),
                 "lastName", "Testson"));
+        plantedCustomers.add(id);
         assertTrue(id > 0);
         var row = customers.get(id);
         assertEquals("business", row.kind());
@@ -86,6 +118,7 @@ class EngineCustomerTest {
         long id = customers.create(Map.of(
                 "customerKind", "person", "lastName", "Contactee",
                 "firstName", "Cy"));
+        plantedCustomers.add(id);
         customers.addContact(id, Map.of("name", "Primary Contact",
                 "phone", "555-0100", "primary", "true"));
         customers.addAddress(id, Map.of("kind", "billing",
@@ -104,6 +137,7 @@ class EngineCustomerTest {
     void badAddressKindRejected() {
         long id = customers.create(Map.of(
                 "customerKind", "person", "lastName", "Addr"));
+        plantedCustomers.add(id);
         assertThrows(ErrsException.Validation.class,
                 () -> customers.addAddress(id,
                         Map.of("kind", "parking", "line1", "x")));
@@ -150,6 +184,7 @@ class EngineCustomerTest {
         long ok = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "Z".repeat(200)));
+        plantedCustomers.add(ok);
         assertTrue(ok > 0);
     }
 
@@ -158,9 +193,11 @@ class EngineCustomerTest {
         long cust = customers.create(Map.of(
                 "customerKind", "person", "lastName", "Owner",
                 "firstName", "Op"));
+        plantedCustomers.add(cust);
         long veh = vehicles.create(Map.of(
                 "kind", "vehicle", "vin", "TESTVIN" + System.nanoTime(),
                 "make", "Testmake", "model", "Testmodel", "year", "2001"));
+        plantedAssets.add(veh);
         vehicles.addLink(veh, cust, "owner", "2000-01-01", null);
         assertEquals(1, vehicles.byCustomer(cust, 0, 10).size());
         long linkId = (Long) vehicles.links(veh).get(0).get("id");

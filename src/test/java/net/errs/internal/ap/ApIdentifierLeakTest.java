@@ -1,5 +1,8 @@
 package net.errs.internal.ap;
 
+import java.util.ArrayList;
+import net.errs.engine.TestEnv;
+import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -32,6 +35,11 @@ import org.springframework.test.web.servlet.MockMvc;
 class ApIdentifierLeakTest {
 
     @Autowired
+    javax.sql.DataSource ds;
+
+    private final List<Long> planted = new ArrayList<>();
+
+    @Autowired
     MockMvc mvc;
     @Autowired
     ApModuleService ap;
@@ -40,10 +48,12 @@ class ApIdentifierLeakTest {
 
     private long newVendor() {
         String suffix = String.valueOf(System.nanoTime());
-        return vendors.create(Map.of(
+        long id = vendors.create(Map.of(
                 "vendorCode", "LEAKV-" + suffix,
                 "name", "LEAK VENDOR " + suffix,
                 "active", "true"));
+        planted.add(id);
+        return id;
     }
 
     private long newBill(long vendor, String invoiceNumber) {
@@ -114,5 +124,13 @@ class ApIdentifierLeakTest {
                 "the invoice number column renders");
         assertTrue(html.contains("name=\"amount_" + bill + "\""),
                 "the bill id stays a routing value in the form");
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.deleteVendorFixtures(ds, planted.stream()
+                .mapToLong(Long::longValue).toArray());
+        planted.clear();
+
     }
 }

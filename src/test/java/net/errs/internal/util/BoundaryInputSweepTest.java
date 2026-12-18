@@ -1,5 +1,6 @@
 package net.errs.internal.util;
 
+import net.errs.engine.TestEnv;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,6 +38,8 @@ import tools.jackson.databind.ObjectMapper;
 @ActiveProfiles("dev")
 class BoundaryInputSweepTest {
 
+    private final List<Long> planted = new ArrayList<>();
+
     @Autowired
     MockMvc mvc;
     @Autowired
@@ -69,9 +72,11 @@ class BoundaryInputSweepTest {
     }
 
     private long customer(String tag) {
-        return customers.create(Map.of(
+        long id = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "R2SWEEP-" + tag + "-" + System.nanoTime()));
+        planted.add(id);
+        return id;
     }
 
     private long wo() throws Exception {
@@ -331,5 +336,13 @@ class BoundaryInputSweepTest {
                 java.time.LocalDate.of(2026, 12, 15),
                 java.time.LocalDate.of(2026, 12, 15),
                 Map.of(), 0, 100, "", "asc");
+    }
+
+    @AfterEach
+    void closeCustomers() {
+        TestEnv.deleteCustomerFixtures(ds, planted.stream()
+                .mapToLong(Long::longValue).toArray());
+        planted.clear();
+
     }
 }

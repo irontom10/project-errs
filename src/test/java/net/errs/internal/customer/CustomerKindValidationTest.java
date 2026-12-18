@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.sql.Connection;
 import java.util.HashMap;
 import java.util.Map;
+import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,6 +26,22 @@ class CustomerKindValidationTest {
 
     @Autowired
     CustomerService customers;
+
+    @Autowired
+    javax.sql.DataSource ds;
+
+    @AfterEach
+    void closeFixtures() throws Exception {
+        // fx-fix-fixture-hygiene: the kind-validation fixtures. The
+        // create lambdas discard the ids; the two name shapes are
+        // this class's own (no dependents are planted).
+        try (Connection c = ds.getConnection()) {
+            EngineDb.exec(c, "DELETE FROM customers WHERE company_name"
+                    + " LIKE 'Kind Test Business %'");
+            EngineDb.exec(c, "DELETE FROM customers WHERE last_name"
+                    + " LIKE 'KindTest%'");
+        }
+    }
 
     private Map<String, String> form(String kind) {
         Map<String, String> f = new HashMap<>();

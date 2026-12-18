@@ -1,5 +1,9 @@
 package net.errs.internal.accounting;
 
+import java.util.ArrayList;
+import java.util.List;
+import net.errs.engine.TestEnv;
+import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -30,6 +34,11 @@ import tools.jackson.databind.JsonNode;
 class AccountingIdentifierLeakTest {
 
     @Autowired
+    javax.sql.DataSource ds;
+
+    private final List<Long> planted = new ArrayList<>();
+
+    @Autowired
     MockMvc mvc;
     @Autowired
     ObjectMapper mapper;
@@ -44,6 +53,7 @@ class AccountingIdentifierLeakTest {
         long cust = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "LEAKCUST"));
+        planted.add(cust);
         MvcResult wo = mvc.perform(post("/api/v1/workorders")
                 .contentType("application/json")
                 .content(mapper.writeValueAsString(
@@ -81,6 +91,7 @@ class AccountingIdentifierLeakTest {
         long cust = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "LEAKCUSTNOPAY"));
+        planted.add(cust);
         MvcResult wo = mvc.perform(post("/api/v1/workorders")
                 .contentType("application/json")
                 .content(mapper.writeValueAsString(
@@ -191,6 +202,7 @@ class AccountingIdentifierLeakTest {
         long bare = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "LEAKCUSTBARE"));
+        planted.add(bare);
         html = mvc.perform(get("/accounting/ar/" + bare))
                 .andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString();
@@ -238,5 +250,13 @@ class AccountingIdentifierLeakTest {
             }
         }
         assertTrue(found, "q still finds the customer by name");
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.deleteCustomerFixtures(ds, planted.stream()
+                .mapToLong(Long::longValue).toArray());
+        planted.clear();
+
     }
 }

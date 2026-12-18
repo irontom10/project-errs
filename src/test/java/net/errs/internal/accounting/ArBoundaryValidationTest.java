@@ -1,5 +1,8 @@
 package net.errs.internal.accounting;
 
+import java.util.ArrayList;
+import net.errs.engine.TestEnv;
+import org.junit.jupiter.api.AfterEach;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -30,6 +33,11 @@ import tools.jackson.databind.ObjectMapper;
 class ArBoundaryValidationTest {
 
     @Autowired
+    javax.sql.DataSource ds;
+
+    private final List<Long> planted = new ArrayList<>();
+
+    @Autowired
     MockMvc mvc;
     @Autowired
     ObjectMapper mapper;
@@ -43,6 +51,7 @@ class ArBoundaryValidationTest {
         long cust = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "ARBOUND " + System.nanoTime()));
+        planted.add(cust);
         MvcResult wo = mvc.perform(post("/api/v1/workorders")
                 .contentType("application/json")
                 .content(mapper.writeValueAsString(
@@ -281,5 +290,13 @@ class ArBoundaryValidationTest {
         mvc.perform(get("/api/v1/accounting/trial")
                 .param("from", "abc"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.deleteCustomerFixtures(ds, planted.stream()
+                .mapToLong(Long::longValue).toArray());
+        planted.clear();
+
     }
 }

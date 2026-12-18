@@ -1,5 +1,9 @@
 package net.errs.engine;
 
+import java.util.ArrayList;
+import java.util.List;
+import net.errs.engine.TestEnv;
+import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -24,6 +28,11 @@ import tools.jackson.databind.ObjectMapper;
 class EngineEstimateTest {
 
     @Autowired
+    javax.sql.DataSource ds;
+
+    private final List<Long> planted = new ArrayList<>();
+
+    @Autowired
     MockMvc mvc;
     @Autowired
     ObjectMapper mapper;
@@ -35,9 +44,11 @@ class EngineEstimateTest {
     net.errs.engine.EngineHolder engines;
 
     private long newCustomer() {
-        return customers.create(Map.of(
+        long id = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "EST TEST " + System.nanoTime()));
+        planted.add(id);
+        return id;
     }
 
     private MvcResult call(String url, Object body, int expected)
@@ -168,5 +179,13 @@ class EngineEstimateTest {
                         .name("internal/pages/workorder/open-tickets"));
         engines.engine().estimates().deleteOpen(id);
         assertEquals(0,view.tickets(number,1,25,Map.of()).total());
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.deleteCustomerFixtures(ds, planted.stream()
+                .mapToLong(Long::longValue).toArray());
+        planted.clear();
+
     }
 }

@@ -1,5 +1,9 @@
 package net.errs.internal.accounting;
 
+import java.util.ArrayList;
+import java.util.List;
+import net.errs.engine.TestEnv;
+import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -25,6 +29,11 @@ import tools.jackson.databind.ObjectMapper;
 class ArPaymentFormTest {
 
     @Autowired
+    javax.sql.DataSource ds;
+
+    private final List<Long> planted = new ArrayList<>();
+
+    @Autowired
     MockMvc mvc;
     @Autowired
     ObjectMapper mapper;
@@ -39,6 +48,7 @@ class ArPaymentFormTest {
         long cust = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "ARFORM " + System.nanoTime()));
+        planted.add(cust);
         MvcResult wo = mvc.perform(post("/api/v1/workorders")
                 .contentType("application/json")
                 .content(mapper.writeValueAsString(
@@ -91,5 +101,13 @@ class ArPaymentFormTest {
         BigDecimal balance = engines.engine().readTx(
                 c -> engines.engine().ar().customerBalance(c, cust));
         assertEquals(0, balance.compareTo(BigDecimal.ZERO));
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.deleteCustomerFixtures(ds, planted.stream()
+                .mapToLong(Long::longValue).toArray());
+        planted.clear();
+
     }
 }

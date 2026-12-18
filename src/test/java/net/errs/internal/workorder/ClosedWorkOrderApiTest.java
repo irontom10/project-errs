@@ -1,5 +1,9 @@
 package net.errs.internal.workorder;
 
+import java.util.ArrayList;
+import java.util.List;
+import net.errs.engine.TestEnv;
+import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -29,6 +33,11 @@ import tools.jackson.databind.ObjectMapper;
 class ClosedWorkOrderApiTest {
 
     @Autowired
+    javax.sql.DataSource ds;
+
+    private final List<Long> planted = new ArrayList<>();
+
+    @Autowired
     MockMvc mvc;
     @Autowired
     ObjectMapper mapper;
@@ -42,6 +51,7 @@ class ClosedWorkOrderApiTest {
         long cust = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "CLOSEDTOT " + System.nanoTime()));
+        planted.add(cust);
         String number = "CLOSEDQ-" + System.nanoTime();
         MvcResult wo = mvc.perform(post("/api/v1/workorders")
                 .contentType("application/json")
@@ -116,6 +126,7 @@ class ClosedWorkOrderApiTest {
         long cust = customers.create(Map.of(
                 "customerKind", "business",
                 "companyName", "CLOSEDOPEN " + System.nanoTime()));
+        planted.add(cust);
         MvcResult wo = mvc.perform(post("/api/v1/workorders")
                 .contentType("application/json")
                 .content(mapper.writeValueAsString(
@@ -157,5 +168,13 @@ class ClosedWorkOrderApiTest {
                 .andExpect(content().string(
                         org.hamcrest.Matchers.containsString(
                                 (String) t[2])));
+    }
+
+    @AfterEach
+    void closeFixtures() {
+        TestEnv.deleteCustomerFixtures(ds, planted.stream()
+                .mapToLong(Long::longValue).toArray());
+        planted.clear();
+
     }
 }
