@@ -49,7 +49,7 @@
                 <tr><td>Unresolved Difference</td><td class="num" th:text="${recon.unresolvedDifference}">0.00</td></tr>
                 <tr><td>Uncleared checks</td><td class="num" th:text="${recon.countUnclearedChecks}">0</td></tr>
                 <tr><td>Uncleared deposits</td><td class="num" th:text="${recon.countUnclearedDeposits}">0</td></tr>
-                <tr><td>Last statement</td><td class="num" th:text="${recon.lastStatementDate != null ? recon.lastStatementDate + ' / ' + recon.lastStatementBalance : '(none)'}">(none)</td></tr>
+                <tr><td>Last statement</td><td class="num" th:text="${recon.lastStatementDate != null ? recon.lastStatementDate.toString() + ' / ' + recon.lastStatementBalance : '(none)'}">(none)</td></tr>
               </tbody>
             </table>
             <form method="post" th:action="@{/accounting/banking/recon/anchor}"
