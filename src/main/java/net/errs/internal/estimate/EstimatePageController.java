@@ -196,9 +196,11 @@ public class EstimatePageController implements NavMenuContributor {
         long woId = engines.engine().estimates().convertToWo(id,
                 number == null || number.isBlank() ? wos.nextWoNumber() : number.trim(),
                 blankId(form.get("employeeId")),
-                form.get("taxRate") == null || form.get("taxRate").isBlank()
-                        ? null : new java.math.BigDecimal(
-                                form.get("taxRate")));
+                // QA F9: the tax rate is an edge parse (the API twin
+                // already used Boundary.moneyOrNull); a raw
+                // BigDecimal constructor leaked NumberFormatException
+                // as a 500 — garbage input is a labelled 400.
+                Boundary.moneyOrNull(form.get("taxRate"), "taxRate"));
         return "redirect:/workorders/" + woId;
     }
 
