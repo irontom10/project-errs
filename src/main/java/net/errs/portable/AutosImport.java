@@ -180,6 +180,7 @@ final class AutosImport {
         }
         groups(db);
         partAlts(db);
+        partKits(db);
         laborTracks(db);
         cannedLines(db);
         estimates(db);
@@ -192,6 +193,7 @@ final class AutosImport {
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
         Set<String> dedicated = Set.of("tblPartGroup", "tblPartsAlt",
+                "tblPartsKits",
                 "tblLaborTrackTypes", "tblCanedParts", "tblCanedLabor",
                 "tblPRPayType",
                 // The time-clock family (clockPunches: time_entries
@@ -951,6 +953,69 @@ final class AutosImport {
         }
         System.out.printf("tblPartsAlt: %d mapped, %d retained only in source%n",
                 mapped, count - mapped);
+    }
+
+    /** tblPartsKits -> part_kit_components: the legacy kit associations
+      *  (the frmParts "Associated Items" subform / frmPartsKits: the
+      *  record source is the table verbatim — SELECT ID, PartNumber,
+      *  KitPartNumber, Quantity, UsePart FROM tblPartsKits,
+      *  kb/05-query-sql.sql:477; PartNumber is the kit part,
+      *  KitPartNumber the component — the legacy join
+      *  tblParts.PartID = tblPartsKits.KitPartNumber and the
+      *  frmPartsKits component combo reads tblParts.PartID,
+      *  corpus:83956/24904 — both sides free text against
+      *  tblParts.PartID). part_kit_components carries a composite PK,
+      *  so the generic TABLES loop would throw "insert produced no
+      *  key": rows land through exec() (the part_groups precedent)
+      *  with an F10 seen-set on the resolved id pair — a repeated pair
+      *  would violate the PK mid-transaction (the live census carries
+      *  the FLUID/+1400/2000 repeat, quantities 2 then 1; keep-first
+      *  lands the 2, never a fabricated sum — the FX-PARTS-KITS.md
+      *  RECOMMENDATION puts the sum question to Jesse). Quantity=0/null
+      *  violates ck_part_kit_qty (the tblWOParts/estimate-line
+      *  zero-skip rule — checked BEFORE the seen-set so a zero first
+      *  occurrence does not block a valid repeat), a self-reference
+      *  violates ck_part_kit_no_self, and an unresolvable side stays
+      *  in source (the clockPunches employee-resolution rule — the
+      *  live census's seven rows are ALL unresolvable: FLUID/+1200/99
+      *  and their components match no tblParts.PartID, so all seven
+      *  stay "retained only in source" on the research MDB). UsePart
+      *  is dropped: its only legacy consumer is the WO-expansion
+      *  filter (frmWODetail's UsePart=-1 kit expansion;
+      *  qryPartsKitsUncheck lists the unchecked ones), a surface ERRS
+      *  does not have — the part-detail Kit Components list
+      *  (PartService.partDetail) is the reference view, the parity of
+      *  the unfiltered Associated Items subform (FX-PARTS-KITS.md
+      *  HANDOFF carries the column proposal). No
+      *  external_record_links entries (the part_groups/part_aliases
+      *  precedent: sync() only walks the TABLES mappings). */
+    private void partKits(Database db) throws SQLException, IOException {
+        Table t = db.getTable("tblPartsKits");
+        if (t == null) return;
+        int count = 0;
+        int mapped = 0;
+        Set<String> seen = new HashSet<>();
+        for (Row row : t) {
+            count++;
+            String kit = Objects.toString(row.get("PartNumber"), "")
+                    .trim();
+            String comp = Objects.toString(row.get("KitPartNumber"), "")
+                    .trim();
+            if (kit.isEmpty() || comp.isEmpty()) continue;
+            Long kitId = ref("parts", kit);
+            Long compId = ref("parts", comp);
+            if (kitId == null || compId == null || kitId.equals(compId))
+                continue;
+            if (!(row.get("Quantity") instanceof Number q)
+                    || q.doubleValue() <= 0) continue;
+            if (!seen.add(kitId + "\u0000" + compId)) continue;
+            exec(c, "INSERT INTO part_kit_components (kit_part_id,"
+                    + " component_part_id, quantity) VALUES (?, ?, ?)",
+                    kitId, compId, q);
+            mapped++;
+        }
+        System.out.printf("tblPartsKits: %d mapped, %d retained only"
+                + " in source%n", mapped, count - mapped);
     }
 
     /** tblLaborTrackTypes -> labor_track_types: the legacy track
