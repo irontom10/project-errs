@@ -1200,6 +1200,19 @@ public class BankingService {
                             + defaultExpAcct);
                 }
             }
+            // QA F7: the OT reference matters (the delete guard counts
+            // ot_pay_type_id consumers) — an existence check before
+            // INSERT, the same requireRef shape as defaultExpAcct.
+            if (otPayTypeId != null) {
+                Long ot = EngineDb.querySingle(conn,
+                        "SELECT pay_type_id FROM pay_types WHERE"
+                        + " shop_id = ? AND pay_type_id = ?",
+                        rs -> rs.getLong(1), shopId, otPayTypeId);
+                if (ot == null) {
+                    throw new ErrsException.Validation(
+                            "unknown OT pay type: " + otPayTypeId);
+                }
+            }
             if (id == null) {
                 return EngineDb.insertReturnKey(conn,
                         "INSERT INTO pay_types (shop_id, pay_desc,"
