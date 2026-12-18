@@ -13,6 +13,7 @@ import javax.sql.DataSource;
 import net.errs.common.web.ShopContext;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
+import net.errs.engine.Money;
 import org.springframework.stereotype.Service;
 
 /**
@@ -520,7 +521,15 @@ public class InspectionService {
                     return;
                 }
                 try {
-                    number = new BigDecimal(value);
+                    // inspection_results.number_value is DECIMAL(20,5)
+                    // (portable-v1.sql + errs_db_2, identical widths):
+                    // exactly-at-width stays accepted; a value that
+                    // overflows the column is a Validation 400, never
+                    // the MySQL 1264 / H2 22001 Invariant 500. The
+                    // fitted value is what both engines would have
+                    // stored anyway (scale rounding is HALF_UP on both).
+                    number = Money.fitWidth(new BigDecimal(value),
+                            20, 5, "item " + item.code());
                 } catch (NumberFormatException e) {
                     throw new ErrsException.Validation(
                             "item " + item.code()

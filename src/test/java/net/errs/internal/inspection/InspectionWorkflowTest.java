@@ -311,6 +311,50 @@ class InspectionWorkflowTest {
     }
 
     @Test
+    void numberValueOverflowKeepsThe400Contract() throws Exception {
+        long[] f = woFixture("R8WSOVR" + (System.nanoTime() % 10000000));
+        long template = safetyTemplate();
+        // 16 integer digits overflow number_value DECIMAL(20,5) — MySQL
+        // 1264 / H2 22001 both surface as Invariant 500 today; a
+        // Validation 400 is owed (F4-family width cap, profile-neutral).
+        mvc.perform(post("/workorders/" + f[2] + "/safety-inspection")
+                        .param("templateId", String.valueOf(template))
+                        .param("item.RFPSI", "9999999999999999"))
+                .andExpect(status().isBadRequest())
+                .andExpect(view().name("internal/pages/home/error"))
+                .andExpect(model().attribute("kind", "Validation"));
+        // Exponent garbage overflows the column too.
+        mvc.perform(post("/workorders/" + f[2] + "/safety-inspection")
+                        .param("templateId", String.valueOf(template))
+                        .param("item.RFPSI", "1E+30"))
+                .andExpect(status().isBadRequest())
+                .andExpect(model().attribute("kind", "Validation"));
+        // Negative overflow is the same class.
+        mvc.perform(post("/workorders/" + f[2] + "/safety-inspection")
+                        .param("templateId", String.valueOf(template))
+                        .param("item.RFPSI", "-9999999999999999"))
+                .andExpect(status().isBadRequest())
+                .andExpect(model().attribute("kind", "Validation"));
+        assertEquals(0, countInspectionsForWo(f[2]),
+                "rejected values must not leave a partial inspection");
+        // Exactly-at-width (15 integer digits) stays accepted — the
+        // QA-3 contract.
+        mvc.perform(post("/workorders/" + f[2] + "/safety-inspection")
+                        .param("templateId", String.valueOf(template))
+                        .param("item.RFPSI", "999999999999999"))
+                .andExpect(status().is3xxRedirection());
+        long id = latestInspectionForWo(f[2]);
+        inspectionsToDelete.add(id);
+        InspectionService.InspectionDetail detail =
+                inspections.inspection(id, f[2]);
+        assertEquals(0, detail.results().stream()
+                .filter(r -> "RFPSI".equals(r.itemCode()))
+                .map(r -> r.numberValue())
+                .findFirst().orElseThrow()
+                .compareTo(new java.math.BigDecimal("999999999999999")));
+    }
+
+    @Test
     void foreignShopWorkOrderIsInvisible() throws Exception {
         long foreignShop = insert("INSERT INTO shops (name)"
                 + " VALUES ('TEST SHOP R8WOS isolation')");
