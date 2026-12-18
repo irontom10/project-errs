@@ -294,8 +294,11 @@ public final class EstimateService {
                     rs->rs.getString(1),estimateId,shopId);
             var pricing=new net.errs.engine.pricing.PricingService(db,shopId);
             if (pricing.installed()) EngineDb.exec(conn,
-                    "DELETE d FROM pricing_decisions d JOIN estimate_lines l ON l.estimate_line_id=d.line_id"
-                    + " WHERE d.shop_id=? AND d.line_kind='estimate' AND l.estimate_id=?",shopId,estimateId);
+                    "DELETE FROM pricing_decisions"
+                    + " WHERE shop_id=? AND line_kind='estimate'"
+                    + " AND line_id IN (SELECT l.estimate_line_id"
+                    + " FROM estimate_lines l WHERE l.estimate_id=?)",
+                    shopId,estimateId);
             EngineDb.exec(conn,"DELETE FROM estimate_lines WHERE estimate_id=?",estimateId);
             EngineDb.exec(conn,"DELETE FROM estimates WHERE estimate_id=? AND shop_id=?",estimateId,shopId);
             EngineDb.exec(conn,"INSERT INTO audit_events (entity_type,entity_id,action,origin,after_data)"
