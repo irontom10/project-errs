@@ -480,6 +480,9 @@ td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
 .a2k-grid td.a2k-sel, .a2k-grid tr:nth-child(even) td.a2k-sel,
 .a2k-grid tr:hover td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
 .a2k-input.a2k-hl { background: var(--a2k-hl-bg); color: var(--a2k-hl-fg); }
+/* Select Canned Job dialog band (legacy green listbox header,
+   capture vm/shots/select-canned-job-legacy.png) */
+.a2k-grid th.a2k-good { background: var(--a2k-good-bg); color: var(--a2k-good-fg); }
 .a2k-balance-badge {
   background: var(--a2k-badge-bg);
   color: var(--a2k-badge-fg);

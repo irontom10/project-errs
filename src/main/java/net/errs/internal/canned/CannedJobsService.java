@@ -425,6 +425,87 @@ public class CannedJobsService {
         }
     }
 
+    /** Legacy frmCannedSelect (Select Canned Job dialog, capture
+     *  vm/shots/select-canned-job-legacy.png): the listbox rows are
+     *  the canned header plus one total per line kind — legacy
+     *  qryCannedList carries Parts/Labor columns from
+     *  qryCannedTotals (corpus:39730). The two price columns in the
+     *  capture are therefore PARTS total and LABOR total (verified
+     *  against the DB: 161991PMIA 195.41/540.00 etc.), not cost vs
+     *  retail — the canned schema carries a single price per line
+     *  (unit_price_override, the legacy sell price tblCanedParts.
+     *  Price / tblCanedLabor.LaborRate). Search For filters the
+     *  description contains (corpus:81719 frmCannedSelect txtFind
+     *  predicate); rows sort by Name (qryCannedList ORDER BY Name).
+     *  Totals use the ERRS canned price source: qty x
+     *  unit_price_override per kind, same as frmCannedTotals. */
+    public List<Map<String, Object>> selectRows(String q, int limit) {
+        String like = "%" + escapeLike(q == null ? "" : q.trim()) + "%";
+        return engines.engine().readTx(conn -> EngineDb.queryList(conn,
+                "SELECT j.canned_job_id, j.code, COALESCE(j.description, ''),"
+                + " j.name,"
+                + " TRIM(CONCAT(COALESCE(j.manufacturer, ''), ' ',"
+                + " COALESCE(j.model, ''))),"
+                + " COALESCE((SELECT SUM(l.quantity * l.unit_price_override)"
+                + " FROM canned_job_lines l WHERE l.canned_job_id ="
+                + " j.canned_job_id AND l.line_kind = 'part'), 0),"
+                + " COALESCE((SELECT SUM(l.quantity * l.unit_price_override)"
+                + " FROM canned_job_lines l WHERE l.canned_job_id ="
+                + " j.canned_job_id AND l.line_kind = 'labor'), 0)"
+                + " FROM canned_jobs j"
+                + " WHERE j.active = TRUE"
+                + " AND COALESCE(j.description, '') LIKE ? ESCAPE '!'"
+                + " ORDER BY j.name LIMIT ?",
+                rs -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong(1));
+                    m.put("code", rs.getString(2));
+                    m.put("description", rs.getString(3));
+                    m.put("name", rs.getString(4));
+                    m.put("equipment", rs.getString(5));
+                    m.put("partsTotal", rs.getBigDecimal(6));
+                    m.put("laborTotal", rs.getBigDecimal(7));
+                    return m;
+                }, like, Math.min(limit, 500)));
+    }
+
+    /** LIKE wildcard escape for the ESCAPE '!' predicate (the %/_ in
+     *  a typed search term must match literally). */
+    private static String escapeLike(String v) {
+        return v.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
+    /** Legacy frmWODetail txtCannedQC (corpus:32615 field, 83226 row
+     *  source keyed on tblCaned*.CanedID): the Canned Job Quick Code
+     *  field carries the canned job's code — the importer maps the
+     *  legacy CanedID verbatim into canned_jobs.code — and applying
+     *  it copies the job's lines onto the work order exactly like the
+     *  Select Canned Job dialog's Accept (same copyToWorkOrder
+     *  surface). An unknown or deactivated code is a 400, never a
+     *  silent no-op (F8: a zero-row lookup must not read as success). */
+    public void applyByCode(long woId, String code) {
+        if (code == null || code.isBlank()) {
+            throw new ErrsException.Validation(
+                    "canned job code required");
+        }
+        String trimmed = code.trim();
+        Long id;
+        try (Connection conn = ds.getConnection()) {
+            id = EngineDb.querySingle(conn,
+                    "SELECT canned_job_id FROM canned_jobs"
+                    + " WHERE code = ? AND active = TRUE",
+                    rs -> rs.getLong(1), trimmed);
+        } catch (SQLException e) {
+            throw new ErrsException.Invariant(
+                    "canned code lookup failed", e);
+        }
+        if (id == null) {
+            throw new ErrsException.Validation(
+                    "canned job code not found: " + trimmed);
+        }
+        copyToWorkOrder(id, woId);
+    }
+
     /** Legacy frmCannedSelectQE: copy a canned job's lines onto a
      *  quick estimate (same line mapping as copyToWorkOrder). */
     public void copyToEstimate(long cannedJobId, long estimateId) {
