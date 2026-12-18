@@ -203,6 +203,29 @@ class AttachmentTest {
     }
 
     @Test
+    void declaredContentTypeIsCappedAtTheColumnWidth() throws Exception {
+        // F4 probe (QA D2): the csv text/* exception passes any
+        // text/* declared type through; a 101-char type overflowed
+        // content_type VARCHAR(100) as a MySQL 1406 Invariant 500.
+        // The stored type is capped at the column width (the same
+        // text() shape file_name already uses).
+        String wide = "text/" + "z".repeat(96); // 101 chars
+        AttachmentService.Attachment a = service.upload(
+                new MockMultipartFile("file", "wide.csv", wide,
+                        "a,b\n1,2\n".getBytes(StandardCharsets.UTF_8)),
+                "workorder", woId, 7L);
+        assertEquals(wide.substring(0, 100), a.contentType());
+        try (var c = TestEnv.dataSource().getConnection()) {
+            String stored = EngineDb.querySingle(c,
+                    "SELECT content_type FROM attachments WHERE"
+                    + " attachment_id = ?", rs -> rs.getString(1),
+                    a.attachmentId());
+            assertEquals(100, stored.length(), "stored type fits the column");
+        }
+        assertEquals(1, service.list("workorder", woId).size());
+    }
+
+    @Test
     void entityLabelsResolveAcrossTheAllowlist() throws Exception {
         // customer/asset/part/vendor resolve without shop scoping
         AttachmentService.Attachment a = service.upload(

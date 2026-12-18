@@ -202,6 +202,11 @@ public class AttachmentService {
         if (bytes.length == 0) {
             throw new ErrsException.Validation("Select a file to attach.");
         }
+        // The csv text/* exception passes any declared text/* type
+        // through; cap it at the content_type column width (the same
+        // text() shape file_name uses) so a fat header can never
+        // reach the database as a truncation Invariant (QA D2).
+        String contentType = text(declared, 100);
         // Prove the record exists before touching the disk: a bad
         // entity id must never orphan a stored file.
         String label;
@@ -230,14 +235,14 @@ public class AttachmentService {
                     + " sha256, storage_name, uploaded_by)"
                     + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     shop.shopId(), entityType, entityId,
-                    text(original, 255), declared, bytes.length, sha,
+                    text(original, 255), contentType, bytes.length, sha,
                     storageName, userId);
             EngineAudit.detail(conn, "ATTACH_UPLOAD",
                     entityType + "/" + entityId,
                     "file=" + original + "; sha256=" + sha,
                     "attachment=" + id);
             return new Attachment(id, entityType, entityId, original,
-                    declared, bytes.length, sha, userId,
+                    contentType, bytes.length, sha, userId,
                     LocalDateTime.now(), label);
         } catch (SQLException e) {
             try {
