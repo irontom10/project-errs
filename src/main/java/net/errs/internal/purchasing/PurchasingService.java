@@ -842,16 +842,27 @@ public class PurchasingService {
         }
     }
 
+    /** Strict YYYY-MM-DD parse (QA F9: no lenient rollover — 2026-02-30
+     *  is a rejected input, never a silently stored 2026-03-02) within
+     *  the MariaDB DATETIME range 1000-01-01 .. 9999-12-31 (java.sql
+     *  Date happily parses year 1; the column does not accept it). */
     private static java.sql.Date date(String s) {
         if (s == null || s.isBlank()) {
             return null;
         }
+        java.time.LocalDate d;
         try {
-            return java.sql.Date.valueOf(s.trim());
-        } catch (IllegalArgumentException e) {
+            d = java.time.LocalDate.parse(s.trim());
+        } catch (java.time.format.DateTimeParseException e) {
             throw new ErrsException.Validation(
                     "invalid date (expected YYYY-MM-DD): " + s);
         }
+        if (d.isBefore(java.time.LocalDate.of(1000, 1, 1))
+                || d.isAfter(java.time.LocalDate.of(9999, 12, 31))) {
+            throw new ErrsException.Validation(
+                    "date out of range (1000-01-01..9999-12-31): " + s);
+        }
+        return java.sql.Date.valueOf(d);
     }
 
     private static String blank(String s) {
