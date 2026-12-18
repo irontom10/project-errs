@@ -142,7 +142,8 @@ class EstimatePageProbeTest {
     private long plantCanned(boolean withLines) throws Exception {
         long id = insertReturnKey(
                 "INSERT INTO canned_jobs (code, name, active)"
-                + " VALUES (?, ?, TRUE)", run + "-CJ" + cannedIds.size());
+                + " VALUES (?, ?, TRUE)",
+                run + "-CJ" + cannedIds.size(), run + " canned job");
         cannedIds.add(id);
         if (withLines) {
             exec("INSERT INTO canned_job_lines (canned_job_id,"
@@ -345,5 +346,260 @@ class EstimatePageProbeTest {
         call("/api/v1/estimates/" + est + "/lines", Map.of(
                 "kind", "fee", "description", "",
                 "quantity", "1", "unitPrice", "1"), 200);
+    }
+
+    // ------------------------------------------------------------------
+    // CONVERT state machine (kb/08 §4.2: legacy prompt "Would you like
+    // to convert this Estimate into a Work Order?" — the guard is the
+    // estimate status; the FK is the ERRS improvement over legacy).
+    // ------------------------------------------------------------------
+
+    @Test
+    void convertStateMachine() throws Exception {
+        // zero-line convert: a WO is still created, empty
+        long zero = plantEstimate(run + " zero-line convert");
+        MvcResult z = pageConvert(zero, "");
+        assertEquals(302, z.getResponse().getStatus());
+        long zwo = Long.parseLong(z.getResponse().getHeader("Location")
+                .replaceAll("\\D+", ""));
+        woIds.add(zwo);
+        assertEquals(0, longQuery("SELECT COUNT(*) FROM work_order_labor"
+                + " WHERE work_order_id=" + zwo)
+                + longQuery("SELECT COUNT(*) FROM work_order_parts"
+                + " WHERE work_order_id=" + zwo),
+                "zero-line convert carries no lines");
+        // second convert is refused by the status guard
+        assertEquals(409, pageConvert(zero, "").getResponse().getStatus(),
+                "convert twice -> 409 (estimate no longer draft/sent)");
+        // convert after delete -> unknown estimate (400)
+        long gone = plantEstimate(run + " delete-then-convert");
+        mvc.perform(post("/estimates/" + gone + "/delete"))
+                .andExpect(status().isFound());
+        assertEquals(400, pageConvert(gone, "").getResponse().getStatus(),
+                "convert after delete -> 400");
+        // missing employee reference (F7) at convert
+        long emp = plantEstimate(run + " missing employee");
+        call("/api/v1/estimates/" + emp + "/convert",
+                Map.of("employeeId", "999999999"), 400);
+        // and the estimate stays convertible after the failed convert
+        long ewo = Long.parseLong(lastLocation(emp));
+        woIds.add(ewo);
+    }
+
+    /** Convert once and return the WO id from the redirect (asserts
+     *  the 302 — a prior failed convert must not have moved the
+     *  estimate off draft/sent). */
+    private String lastLocation(long est) throws Exception {
+        MvcResult r = pageConvert(est, "");
+        assertEquals(302, r.getResponse().getStatus(),
+                "the estimate is still convertible");
+        return r.getResponse().getHeader("Location")
+                .replaceAll("\\D+", "");
+    }
+
+    // ------------------------------------------------------------------
+    // DELETE state machine: open estimate with lines cascades + audits;
+    // second delete is unknown (400); converted estimate is state-
+    // protected (409).
+    // ------------------------------------------------------------------
+
+    @Test
+    void deleteStateMachine() throws Exception {
+        long est = plantEstimate(run + " delete cascade");
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "labor", "description", run + " del line",
+                "quantity", "1", "unitPrice", "7", "taxable", "false"),
+                200);
+        mvc.perform(post("/estimates/" + est + "/delete"))
+                .andExpect(status().isFound());
+        assertEquals(0, longQuery("SELECT COUNT(*) FROM estimates"
+                + " WHERE estimate_id=" + est), "estimate row gone");
+        assertEquals(0, longQuery("SELECT COUNT(*) FROM estimate_lines"
+                + " WHERE estimate_id=" + est), "lines cascade");
+        assertEquals(1, longQuery("SELECT COUNT(*) FROM audit_events"
+                + " WHERE entity_type='estimate' AND entity_id=" + est
+                + " AND action='delete'"), "delete leaves an audit event");
+        assertEquals(400, mvc.perform(post("/estimates/" + est + "/delete"))
+                .andReturn().getResponse().getStatus(),
+                "delete twice -> 400 (unknown estimate)");
+        // a converted estimate is not deletable
+        long conv = plantEstimate(run + " delete converted");
+        call("/api/v1/estimates/" + conv + "/convert",
+                Map.of("woNumber", run + "-DCWO"), 200);
+        woIds.add(longQuery("SELECT work_order_id FROM work_orders"
+                + " WHERE estimate_id=" + conv));
+        assertEquals(409, mvc.perform(post("/estimates/" + conv + "/delete"))
+                .andReturn().getResponse().getStatus(),
+                "delete converted -> 409 (state guard)");
+    }
+
+    // ------------------------------------------------------------------
+    // CANNED apply (legacy frmCannedSelectQE): lines copy onto the
+    // estimate; a second apply duplicates them (documented semantics);
+    // an empty job and an approved estimate are refused.
+    // ------------------------------------------------------------------
+
+    @Test
+    void cannedApplySemantics() throws Exception {
+        long cj = plantCanned(true);
+        long cjEmpty = plantCanned(false);
+        long est = plantEstimate(run + " canned apply");
+        mvc.perform(post("/estimates/" + est + "/canned")
+                .param("cannedJobId", String.valueOf(cj)))
+                .andExpect(status().isFound());
+        assertEquals(2, longQuery("SELECT COUNT(*) FROM estimate_lines"
+                + " WHERE estimate_id=" + est), "canned lines landed");
+        mvc.perform(post("/estimates/" + est + "/canned")
+                .param("cannedJobId", String.valueOf(cj)))
+                .andExpect(status().isFound());
+        assertEquals(4, longQuery("SELECT COUNT(*) FROM estimate_lines"
+                + " WHERE estimate_id=" + est),
+                "a second apply duplicates the lines (no dedup guard)");
+        mvc.perform(post("/estimates/" + est + "/canned")
+                .param("cannedJobId", String.valueOf(cjEmpty)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/estimates/" + est + "/canned")
+                .param("cannedJobId", "999999999"))
+                .andExpect(status().isNotFound());
+        // an approved estimate refuses the apply (draft/sent guard)
+        long conv = plantEstimate(run + " canned approved");
+        call("/api/v1/estimates/" + conv + "/convert",
+                Map.of("woNumber", run + "-CCWO"), 200);
+        woIds.add(longQuery("SELECT work_order_id FROM work_orders"
+                + " WHERE estimate_id=" + conv));
+        assertEquals(409, mvc.perform(post("/estimates/" + conv + "/canned")
+                .param("cannedJobId", String.valueOf(cj)))
+                .andReturn().getResponse().getStatus(),
+                "canned apply on approved -> 409");
+    }
+
+    // ------------------------------------------------------------------
+    // READ surfaces: list filter + negative control, detail totals,
+    // print, API list/detail (JSON).
+    // ------------------------------------------------------------------
+
+    @Test
+    void listDetailPrintAndApiReads() throws Exception {
+        long est = plantEstimate(run + " read surface");
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "labor", "description", run + " read labor",
+                "quantity", "2", "unitPrice", "50", "taxable", "false"),
+                200);
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "part", "description", run + " read part",
+                "quantity", "1", "unitPrice", "25.50", "taxable", "true"),
+                200);
+        // page list: the marker customer matches; the negative control
+        // matches nothing
+        String html = mvc.perform(get("/estimates").param("q", run))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(html.contains(run + " Co"),
+                "the marker fixture renders in the list");
+        String none = mvc.perform(get("/estimates").param("q", "zzznomatch"))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(none.contains("No matching tickets."),
+                "the negative control renders an empty grid");
+        // detail totals: 2x50 + 1x25.50 = 125.50 (no tax at estimate)
+        String detail = mvc.perform(get("/estimates/" + est))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        java.util.regex.Matcher total = java.util.regex.Pattern.compile(
+                "TOTAL:</span>\\s*<span class=\"a2k-heading-blue\"[^>]*>"
+                + "([\\d.,]+)").matcher(detail);
+        assertTrue(total.find(), "the detail total band renders");
+        assertEquals(0, new BigDecimal(total.group(1)).compareTo(
+                new BigDecimal("125.50")), "detail total = line math");
+        // print document carries the same total
+        String print = mvc.perform(get("/estimates/" + est + "/print"))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        assertTrue(print.contains("125.50"), "print carries the total");
+        // API reads
+        String apiDetail = mvc.perform(get("/api/v1/estimates/" + est))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString();
+        var tree = mapper.readTree(apiDetail);
+        assertEquals(2, tree.get("lines").size(), "API detail lines");
+        assertEquals(0, tree.get("total").decimalValue()
+                .compareTo(new BigDecimal("125.50")), "API detail total");
+        var empty = mapper.readTree(mvc.perform(
+                get("/api/v1/estimates").param("q", "zzznomatch"))
+                .andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString());
+        assertEquals(0, empty.get("rows").size(),
+                "API negative control -> 0 rows");
+    }
+
+    // ------------------------------------------------------------------
+    // F9 parses + F7 refs + F8 bind parity + unknown/duplicate edges.
+    // ------------------------------------------------------------------
+
+    @Test
+    void parseRefAndBindEdges() throws Exception {
+        long est = plantEstimate(run + " edge parses");
+        // F9: date + money parses at the page edge
+        mvc.perform(post("/estimates")
+                .param("customerId", String.valueOf(plantCustomer()))
+                .param("validUntil", "not-a-date"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/estimates/" + est + "/lines")
+                .param("kind", "labor").param("description", "x")
+                .param("quantity", "abc").param("unitPrice", "5"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/estimates/" + est + "/lines")
+                .param("kind", "labor").param("description", "x")
+                .param("quantity", "-1").param("unitPrice", "5"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/estimates/" + est + "/lines")
+                .param("kind", "labor").param("description", "x")
+                .param("quantity", "0").param("unitPrice", "5"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/estimates/" + est + "/lines")
+                .param("kind", "labor").param("description", "x")
+                .param("quantity", "1").param("unitPrice", "-5"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/estimates/" + est + "/lines")
+                .param("kind", "labor").param("description", "x")
+                .param("quantity", "1").param("unitPrice", "0")
+                .param("taxable", "false"))
+                .andExpect(status().isFound());
+        // sublet/fee/discount carry no auto price — blank is refused
+        mvc.perform(post("/estimates/" + est + "/lines")
+                .param("kind", "sublet").param("description", "x")
+                .param("quantity", "1").param("unitPrice", ""))
+                .andExpect(status().isBadRequest());
+        // F7: line refs validated at the edge
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "part", "partId", "999999999",
+                "description", "x", "quantity", "1", "unitPrice", "1"),
+                400);
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "labor", "laborCodeId", "999999999",
+                "description", "x", "quantity", "1", "unitPrice", "1"),
+                400);
+        // F8: a JSON number coerces into the String body slots (seeded
+        // fixture first — a zero-row probe hides F8); a blank customerId
+        // on the page create is a labelled 400
+        long f8Cust = plantCustomer();
+        call("/api/v1/estimates", Map.of(
+                "customerId", f8Cust,
+                "estimateNumber", run + "-F8"), 200);
+        estIds.add(longQuery("SELECT estimate_id FROM estimates WHERE"
+                + " estimate_number='" + run + "-F8'"));
+        mvc.perform(post("/estimates").param("customerId", ""))
+                .andExpect(status().isBadRequest());
+        // unknown ids -> 404 across the read surfaces
+        mvc.perform(get("/estimates/999999999"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/estimates/999999999/print"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/estimates/999999999"))
+                .andExpect(status().isNotFound());
+        // duplicate estimate number -> 409
+        call("/api/v1/estimates", Map.of(
+                "customerId", String.valueOf(f8Cust),
+                "estimateNumber", run + "-F8"), 409);
     }
 }
