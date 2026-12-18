@@ -26,7 +26,7 @@ final class AutosImport {
                 "internal_comments","InternalComments","tax_exemption_reference","ResaleNo"),
         new Mapping("tblVehicles","Vehicle ID","assets","asset_id",
                 "manufacturer","Make","model","Model","unit_number","VehicleTagID","vin","Vin","color","Color",
-                "engine","Engine","transmission","Trans","license_plate","License","license_region","LicState","notes","Comments"),
+                "engine","Engine","transmission","Trans","license_plate","License","license_region","LicState","drive_axel","DriveAxel","notes","Comments"),
         new Mapping("tblEmployees","EmployeeId","employees","employee_id","phone","OfficePhone"),
         new Mapping("tblVendors","VendorID","vendors","vendor_id",
                 "vendor_code","VendorID","contact_name","ContactName","phone","Phone","email","email",
@@ -303,9 +303,17 @@ final class AutosImport {
                     f.put("credit_limit",cl);
             }
             case "assets" -> {
-                String year = Objects.toString(r.get("Year"),"").trim();
-                if (year.matches("[0-9]{4}")) f.put("model_year",Integer.valueOf(year));
-                f.put("manufacture_date",r.get("ManufactureDate"));
+                String year = Objects.toString(r.get("Year"), "").trim();
+                if (year.matches("[0-9]{4}")) f.put("model_year", Integer.valueOf(year));
+                f.put("manufacture_date", r.get("ManufactureDate"));
+                // 0025: legacy AirCond is a Boolean; the frmWODetail
+                // Vehicle Information panel shows Yes/No (International
+                // capture), so the import stores the display form.
+                Object airCond = r.get("AirCond");
+                if (airCond != null) {
+                    f.put("air_cond", Boolean.parseBoolean(
+                            airCond.toString()) ? "Yes" : "No");
+                }
             }
             case "employees" -> {
                 f.put("employee_code",key);

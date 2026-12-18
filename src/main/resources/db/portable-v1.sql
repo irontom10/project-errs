@@ -121,6 +121,10 @@ CREATE TABLE assets (
   license_plate VARCHAR(30),
   license_region VARCHAR(40),
   color VARCHAR(50),
+  -- 0025: legacy tblVehicles DriveAxel/AirCond parity (Jesse Dec 17);
+  -- the effect probe records 0025 without re-running on the baseline.
+  drive_axel VARCHAR(20),
+  air_cond VARCHAR(10),
   manufacture_date DATE,
   notes TEXT,
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

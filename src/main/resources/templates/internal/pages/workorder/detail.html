@@ -336,8 +336,10 @@
               <span th:text="${odometer_in != null ? odometer_in : ''}"></span>
               <span class="k">Color</span>
               <span th:text="${color}">c</span></div>
-            <div class="row4"><span class="k">Dry Axle</span><span></span>
-              <span class="k">Air Cond</span><span></span></div>
+            <div class="row4"><span class="k">Drv Axle</span>
+              <span th:text="${drv_axle} ?: ''"></span>
+              <span class="k">Air Cond</span>
+              <span th:text="${air_cond} ?: ''"></span></div>
           </div>
       </section>
       <div class="wo-workspace">

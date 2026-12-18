@@ -54,7 +54,8 @@ public class WorkOrderViewService {
             + " w.asset_id,"
             + " COALESCE(a.engine, ''), COALESCE(a.transmission, ''),"
             + " COALESCE(a.license_plate, ''), COALESCE(a.color, ''),"
-            + " COALESCE(a.vin, '')"
+            + " COALESCE(a.vin, ''), COALESCE(a.drive_axel, ''),"
+            + " COALESCE(a.air_cond, '')"
             + " FROM work_orders w"
             + " JOIN customers c ON c.customer_id = w.customer_id"
             + " LEFT JOIN assets a ON a.asset_id = w.asset_id"
@@ -496,6 +497,8 @@ public class WorkOrderViewService {
                         m.put("license", rs.getString(17));
                         m.put("color", rs.getString(18));
                         m.put("vin", rs.getString(19));
+                        m.put("drv_axle", rs.getString(20));
+                        m.put("air_cond", rs.getString(21));
                         return m;
                     }, engines.engine().config().shopId(), woId);
             if (head == null) {

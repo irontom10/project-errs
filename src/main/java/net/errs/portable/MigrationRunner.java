@@ -106,7 +106,10 @@ public class MigrationRunner implements InitializingBean {
                     "SELECT lcomp FROM work_order_labor LIMIT 1"),
             new Migration("0024_employee_parity",
                     "/db/employee-parity-migration-0024.sql",
-                    "SELECT supervisor FROM employees LIMIT 1"));
+                    "SELECT supervisor FROM employees LIMIT 1"),
+            new Migration("0025_vehicle_axle_aircond",
+                    "/db/vehicle-axle-aircond-migration-0025.sql",
+                    "SELECT drive_axel FROM assets LIMIT 1"));
 
     private final javax.sql.DataSource dataSource;
     private final long shopId;

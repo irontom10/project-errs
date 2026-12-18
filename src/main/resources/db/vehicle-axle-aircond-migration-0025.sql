@@ -1,0 +1,25 @@
+-- 0025: vehicle DriveAxel/AirCond legacy parity (Jesse Dec 17:
+-- "dry axel should be drv as in drive" on the frmWODetail Vehicle
+-- Information panel).
+--
+-- Legacy evidence (carryover autosdata.mdb, jackcess census):
+--  * tblVehicles (2287 rows) carries DriveAxel (1491 set: R=1368,
+--    4=46, F=15, N/A=19, -=23, r=10, ALL/D/A/N/O/Y/f/OC SALE) and
+--    AirCond (Boolean, 2287 set: 1538 true / 749 false). The legacy
+--    Vehicle Information panel shows "Drv Axle" + "Air Cond"
+--    (International 7400 capture: Drv Axle = R, Air Cond = Yes).
+--  * ERRS rendered both fields as empty placeholders and the label
+--    was misspelled "Dry Axle"; the import (AutosImport assets
+--    mapping) carried engine/trans/license/color/vin but skipped
+--    DriveAxel/AirCond, and assets had no columns for them.
+--
+-- drive_axel stores the legacy code as-is; air_cond stores the
+-- display form (Yes/No) converted from the legacy Boolean at import
+-- (the panel shows Yes/No, matching the legacy capture).
+--
+-- assets is a portable-v1 baseline table: the H2 store bakes the new
+-- columns into the baseline (the effect probe records 0025 without
+-- re-running, the 0024 pattern); errs_db_2 gains them through these
+-- ALTERs. One column per ALTER (H2 2.x grammar).
+ALTER TABLE assets ADD COLUMN drive_axel VARCHAR(20) NULL;
+ALTER TABLE assets ADD COLUMN air_cond VARCHAR(10) NULL;
