@@ -6,6 +6,7 @@ import java.util.List;
 import net.errs.engine.EngineDb;
 import net.errs.engine.EngineDb.RowMapper;
 import net.errs.engine.ErrsException;
+import net.errs.engine.Money;
 
 /**
  * Estimates and work-order conversion (kb/08 §4.2).
@@ -34,6 +35,11 @@ public final class EstimateService {
     private final long shopId;
     private final net.errs.engine.workorder.WorkOrderService workOrders;
 
+    /** QA F4: estimates.problem / estimate_lines.description are TEXT —
+     *  65535 BYTES under utf8mb4, counted in bytes, never characters
+     *  (house pattern: CustomerService.capText). */
+    private static final int TEXT_MAX = 65535;
+
     public EstimateService(EngineDb db, long shopId,
                            net.errs.engine.workorder.WorkOrderService workOrders) {
         this.db = db;
@@ -47,6 +53,12 @@ public final class EstimateService {
         if (estimateNumber == null || estimateNumber.isBlank()) {
             throw new ErrsException.Validation("estimate number required");
         }
+        // QA F4: estimates.estimate_number is VARCHAR(50) and
+        // estimates.problem is TEXT (65535 BYTES, utf8mb4) —
+        // over-width input used to surface as a MySQL 1406 / H2
+        // strict-length Invariant 500 instead of a labelled 400.
+        cap(estimateNumber, 50, "estimate number");
+        capText(problem, TEXT_MAX, "problem");
         return db.inTx(conn -> {
             Long dup = EngineDb.querySingle(conn,
                     "SELECT estimate_id FROM estimates"
@@ -104,6 +116,28 @@ public final class EstimateService {
         }
     }
 
+    /** QA F4: VARCHAR width cap — overlong input is a labelled 400 at
+     *  the edge, never a MySQL 1406 / H2 strict-VARCHAR Invariant
+     *  (house pattern: CustomerService.cap). */
+    private static void cap(String s, int max, String field) {
+        if (s != null && s.length() > max) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + max + " characters)");
+        }
+    }
+
+    /** QA F4: TEXT columns count BYTES (utf8mb4: up to 3 per
+     *  character), never characters (house pattern:
+     *  CustomerService.capText). */
+    private static void capText(String s, int maxBytes, String field) {
+        if (s != null && s.getBytes(
+                java.nio.charset.StandardCharsets.UTF_8).length
+                > maxBytes) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + maxBytes + " bytes)");
+        }
+    }
+
     public long addLine(long estimateId, Line line) {
         if (!List.of("part", "labor", "sublet", "fee", "discount")
                 .contains(line.kind())) {
@@ -119,6 +153,18 @@ public final class EstimateService {
             throw new ErrsException.Validation(
                     "estimate unit price must be >= 0");
         }
+        // QA F4: schema widths — estimate_lines.description is TEXT
+        // (65535 BYTES, utf8mb4), quantity DECIMAL(18,4), unit_price
+        // DECIMAL(19,4). fitWidth rounds HALF_UP to the column scale
+        // (matching MariaDB's insert-time rounding) and rejects
+        // integer-part overflow; over-width input used to surface as a
+        // 1406/1264 Invariant 500. The caps are service-side so they
+        // hold on H2 MODE=MySQL exactly as on MariaDB.
+        capText(line.description(), TEXT_MAX, "description");
+        BigDecimal quantity = Money.fitWidth(line.quantity(), 18, 4,
+                "quantity");
+        BigDecimal unitPrice = Money.fitWidth(line.unitPrice(), 19, 4,
+                "unitPrice");
         return db.inTx(conn -> {
             requireDraft(conn, estimateId);
             // QA-8 FK-existence sweep: line refs validated at the edge
@@ -145,7 +191,7 @@ public final class EstimateService {
                     + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     estimateId, (max == null ? 0 : max) + 1, line.kind(),
                     line.partId(), line.laborCodeId(), line.description(),
-                    line.quantity(), line.unitPrice(), line.taxable);
+                    quantity, unitPrice, line.taxable);
             return id;
         });
     }

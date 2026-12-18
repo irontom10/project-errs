@@ -246,4 +246,85 @@ class EstimatePageProbeTest {
             return rs.getBigDecimal(1);
         }
     }
+
+    // ------------------------------------------------------------------
+    // F4: column-width caps at the service edge — MySQL strict mode
+    // (1406/1264) and H2 strict VARCHAR/CLOB used to surface the
+    // overflow as an Invariant 500; over-width input is a labelled 400
+    // and exactly-at-width persists in BOTH profiles. Widths from
+    // errs_db_2 + db/portable-v1.sql: estimates.estimate_number
+    // VARCHAR(50), estimates.problem TEXT (65535 bytes),
+    // estimate_lines.description TEXT (65535 bytes), quantity
+    // DECIMAL(18,4), unit_price DECIMAL(19,4).
+    // ------------------------------------------------------------------
+
+    @Test
+    void estimateNumberWidthCapIs400AtTheEdge() throws Exception {
+        long cust = plantCustomer();
+        call("/api/v1/estimates", Map.of(
+                "customerId", String.valueOf(cust),
+                "estimateNumber", "N".repeat(51)), 400);
+        MvcResult at = call("/api/v1/estimates", Map.of(
+                "customerId", String.valueOf(cust),
+                "estimateNumber", "N".repeat(50)), 200);
+        long id = Long.parseLong(at.getResponse().getContentAsString()
+                .replaceAll("\\D+", ""));
+        estIds.add(id);
+        assertEquals(1, longQuery("SELECT COUNT(*) FROM estimates"
+                + " WHERE estimate_number='" + "N".repeat(50) + "'"
+                + " AND shop_id=" + shop.shopId()),
+                "exactly-at-width estimate number persists");
+    }
+
+    @Test
+    void problemTextWidthCapIs400AtTheEdge() throws Exception {
+        long cust = plantCustomer();
+        call("/api/v1/estimates", Map.of(
+                "customerId", String.valueOf(cust),
+                "estimateNumber", run + "-PW1",
+                "problem", "P".repeat(70000)), 400);
+        MvcResult at = call("/api/v1/estimates", Map.of(
+                "customerId", String.valueOf(cust),
+                "estimateNumber", run + "-PW2",
+                "problem", "P".repeat(65535)), 200);
+        estIds.add(Long.parseLong(at.getResponse().getContentAsString()
+                .replaceAll("\\D+", "")));
+    }
+
+    @Test
+    void lineDescriptionWidthCapIs400AtTheEdge() throws Exception {
+        long est = plantEstimate(run + " desc width");
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "fee", "description", "D".repeat(70000),
+                "quantity", "1", "unitPrice", "1"), 400);
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "fee", "description", "D".repeat(65535),
+                "quantity", "1", "unitPrice", "1"), 200);
+        // the page path carries the same service-side cap
+        mvc.perform(post("/estimates/" + est + "/lines")
+                .param("kind", "fee")
+                .param("description", "D".repeat(70000))
+                .param("quantity", "1").param("unitPrice", "1")
+                .param("taxable", "false"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void lineMoneyWidthCapsAre400AtTheEdge() throws Exception {
+        long est = plantEstimate(run + " money width");
+        // quantity DECIMAL(18,4): 14 integer digits at width
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "fee", "description", run + " qty over",
+                "quantity", "1234567890123456", "unitPrice", "1"), 400);
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "fee", "description", run + " qty at",
+                "quantity", "99999999999999", "unitPrice", "1"), 200);
+        // unit_price DECIMAL(19,4): 15 integer digits at width
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "fee", "description", run + " price over",
+                "quantity", "1", "unitPrice", "12345678901234567"), 400);
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "fee", "description", run + " price at",
+                "quantity", "1", "unitPrice", "999999999999999"), 200);
+    }
 }
