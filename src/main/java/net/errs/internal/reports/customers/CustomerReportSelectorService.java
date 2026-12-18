@@ -9,7 +9,6 @@ import java.util.Set;
 import net.errs.engine.EngineDb;
 import net.errs.engine.ErrsException;
 import net.errs.engine.EngineHolder;
-import net.errs.internal.reports.ReportService;
 import net.errs.internal.reports.marketing.MktSql;
 import org.springframework.stereotype.Service;
 
@@ -57,6 +56,20 @@ public class CustomerReportSelectorService {
 
     /** Legacy cboFileType value list (value -> label). */
     public static final Map<String, String> FILE_TYPES = new LinkedHashMap<>();
+
+    /** Staging bound for the population feed — deliberately NOT
+     *  ReportService.MAX_EXPORT_ROWS (the per-shop document-export
+     *  cap): customers has no shop_id — a global pool across all
+     *  shops (the shop-scoping decision is pending, QA-OFFICE QA-2)
+     *  — so a legitimately staged population scales with the whole
+     *  pool (import history + fixture growth), not with one shop's
+     *  documents. The bound keeps the feed fail-closed like every
+     *  export (the count check and the LIMIT share it; an oversized
+     *  set is a Validation, never a silent truncation) with 10x the
+     *  document cap as headroom for the pool's ambient growth. When
+     *  customers gain a shop_id, populations shrink per shop and the
+     *  headroom simply stops being exercised. */
+    private static final int POPULATION_MAX_ROWS = 100000;
 
     static {
         FILE_TYPES.put("txt", "txt");
@@ -218,8 +231,9 @@ public class CustomerReportSelectorService {
     /**
      * The staged customer population (legacy tblTempCustomerReports
      * feed): one row per customer with the label/postcard/data-file
-     * fields. Bounded by MAX_EXPORT_ROWS like every export; an
-     * oversized set is a Validation, never a silent truncation.
+     * fields. Bounded by POPULATION_MAX_ROWS (the global pool's
+     * staging cap); an oversized set is a Validation, never a silent
+     * truncation.
      */
     public List<Map<String, Object>> population(Criteria criteria) {
         List<Object> args = new ArrayList<>();
@@ -282,14 +296,14 @@ public class CustomerReportSelectorService {
         return engines.engine().readTx(conn -> {
             Long total = EngineDb.querySingle(conn, countSql,
                     rs -> rs.getLong(1), args.toArray());
-            if (total != null && total > ReportService.MAX_EXPORT_ROWS) {
+            if (total != null && total > POPULATION_MAX_ROWS) {
                 throw new ErrsException.Validation(
                         "Customer population exceeds "
-                        + ReportService.MAX_EXPORT_ROWS
+                        + POPULATION_MAX_ROWS
                         + " rows; narrow the criteria.");
             }
             List<Object> pageArgs = new ArrayList<>(args);
-            pageArgs.add(ReportService.MAX_EXPORT_ROWS);
+            pageArgs.add(POPULATION_MAX_ROWS);
             return EngineDb.queryList(conn,
                     baseSql + " LIMIT ?",
                     rs -> {

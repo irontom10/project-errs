@@ -84,7 +84,14 @@ class EngineReportsCustomerSelectorTest {
             cSel = customer(c, "TEST CSEL-" + suffix, null, null);
             cOld = customer(c, "TEST COLD-" + suffix, null, null);
             cS2 = customer(c, "TEST CS2-" + suffix, null, null);
-            cNew = customer(c, "TEST CNEW-" + suffix, dbToday, null);
+            // cNew/cNewOld acquisitions sit in the PAST: the new-cust
+            // window below is a frozen historical window, so the
+            // fixtures — not the ambient pool's recent created_at
+            // fallback (customers has no shop_id; QA-2) — decide the
+            // staged set, keeping the test fixture-safe at any
+            // ambient pool size.
+            cNew = customer(c, "TEST CNEW-" + suffix,
+                    dbToday.minusDays(50), null);
             cNewOld = customer(c, "TEST CNOLD-" + suffix,
                     dbToday.minusDays(100), null);
             cSrc = customer(c, "TEST CSRC-" + suffix, null, srcValue);
@@ -163,12 +170,18 @@ class EngineReportsCustomerSelectorTest {
 
     @Test
     void newPopulationUsesCustomerSinceWindow() {
+        // Frozen historical window (40-60 days back): only this
+        // fixture's customer_since lands in it — the ambient pool's
+        // customer_since-NULL rows fall back to created_at (recent,
+        // post-import), so a window around "today" would stage the
+        // whole global pool and trip the staging cap.
         List<Map<String, Object>> rows = selector.population(
-                new Criteria("new", dbToday.minusDays(10), dbToday,
-                        null, null, null));
+                new Criteria("new", dbToday.minusDays(60),
+                        dbToday.minusDays(40), null, null, null));
         Set<Long> ids = ids(rows);
         assertTrue(ids.contains(cNew), "new customer in");
-        assertFalse(ids.contains(cNewOld), "100-day-old acquisition out");
+        assertFalse(ids.contains(cNewOld),
+                "100-day-old acquisition out");
     }
 
     @Test
