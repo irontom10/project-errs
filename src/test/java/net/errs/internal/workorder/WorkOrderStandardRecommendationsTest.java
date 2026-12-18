@@ -2,6 +2,7 @@ package net.errs.internal.workorder;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -190,7 +191,7 @@ class WorkOrderStandardRecommendationsTest {
     }
 
     @Test
-    void woDetailOpensTheLibrary() throws Exception {
+    void woDetailRecommendationsPanelDropsTheLibraryLink() throws Exception {
         // plant a minimal WO to render the detail page
         long cid = -1;
         long wo = -1;
@@ -206,8 +207,11 @@ class WorkOrderStandardRecommendationsTest {
             String html = mvc.perform(get("/workorders/" + wo))
                     .andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString();
-            assertTrue(html.contains("/workorders/standard-recommendations"),
-                    "WO detail recommendations panel must open the library");
+            assertTrue(html.contains("name=\"recommendations\""),
+                    "WO detail recommendations panel carries the note form");
+            assertFalse(html.contains("/workorders/standard-recommendations"),
+                    "the Standard Recommendations library link is gone "
+                    + "(Jesse Dec 17: remove it; the library page itself stays)");
         } finally {
             if (wo > 0) {
                 exec("DELETE FROM work_orders WHERE work_order_id = ?", wo);
