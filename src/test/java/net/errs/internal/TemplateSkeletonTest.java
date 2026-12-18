@@ -15,7 +15,10 @@ import org.springframework.test.web.servlet.MockMvc;
  *  replace. These pages had head+menubar+titlebar but dropped it.
  *  (group-form and mileconfirm carry the fix too; they need a
  *  fixture-bound route — /parts/groups/{id} edit — or the mileage
- *  confirm prompt — to render.) */
+ *  confirm prompt — to render.) fx-probe-reminders: /reminders/labor
+ *  (frmCRLaborSel picker) joined the list — same dropped-statusbar
+ *  class as the original four; its siblings in the reminders module
+ *  all carried the fragment. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
@@ -27,7 +30,8 @@ class TemplateSkeletonTest {
     @Test
     void pagesCarryTheStatusbar() throws Exception {
         for (String url : new String[] {"/parts/groups", "/parts/usage",
-                "/system/zip-codes", "/system/vehicle-catalog"}) {
+                "/system/zip-codes", "/system/vehicle-catalog",
+                "/reminders/labor"}) {
             String html = mvc.perform(get(url))
                     .andExpect(status().isOk()).andReturn()
                     .getResponse().getContentAsString();
