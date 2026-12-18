@@ -153,6 +153,15 @@ public final class EstimateService {
             throw new ErrsException.Validation(
                     "estimate unit price must be >= 0");
         }
+        // QA F7 class: estimate_lines.description is NOT NULL — a
+        // missing description is a caller error (400), never a raw
+        // SQLException escaping as Invariant (500); the same shape
+        // WorkOrderService.addLabor already enforces. An empty
+        // string stays legal (the page form submits it).
+        if (line.description() == null) {
+            throw new ErrsException.Validation(
+                    "estimate line description required");
+        }
         // QA F4: schema widths — estimate_lines.description is TEXT
         // (65535 BYTES, utf8mb4), quantity DECIMAL(18,4), unit_price
         // DECIMAL(19,4). fitWidth rounds HALF_UP to the column scale

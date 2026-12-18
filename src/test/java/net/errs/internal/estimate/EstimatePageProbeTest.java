@@ -327,4 +327,23 @@ class EstimatePageProbeTest {
                 "kind", "fee", "description", run + " price at",
                 "quantity", "1", "unitPrice", "999999999999999"), 200);
     }
+
+    // ------------------------------------------------------------------
+    // F7 class: estimate_lines.description is NOT NULL — a missing
+    // description fell through to the constraint violation and
+    // surfaced as an Invariant 500; it is a caller error (400), the
+    // same shape WorkOrderService.addLabor already enforces for
+    // work_order_labor.description. An empty string stays legal (the
+    // page form submits it).
+    // ------------------------------------------------------------------
+
+    @Test
+    void lineDescriptionRequiredAtTheEdge() throws Exception {
+        long est = plantEstimate(run + " desc required");
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "fee", "quantity", "1", "unitPrice", "1"), 400);
+        call("/api/v1/estimates/" + est + "/lines", Map.of(
+                "kind", "fee", "description", "",
+                "quantity", "1", "unitPrice", "1"), 200);
+    }
 }
