@@ -616,6 +616,9 @@ public class InventoryService {
         });
     }
 
+    /** notes TEXT width (errs_db_2 / portable-v1.sql parity). */
+    private static final int NOTES_MAX = 65535;
+
     /**
      * Stock count correction: one compensating 'adjustment' movement
      * through the engine InventoryService (NegativePolicy respected,
@@ -631,6 +634,17 @@ public class InventoryService {
         // Invariant.
         final BigDecimal qty =
                 Money.fitWidth(delta, 18, 4, "adjustment quantity");
+        // QA F4 width contract: the reason lands in movement notes
+        // TEXT (65535 bytes, counted in UTF-8 — utf8mb4); over-width
+        // is a Validation, not a database Invariant.
+        final String note = reason == null || reason.isBlank()
+                ? "manual count correction"
+                : reason.trim();
+        if (note.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                > NOTES_MAX) {
+            throw new ErrsException.Validation(
+                    "reason too long (max " + NOTES_MAX + " bytes)");
+        }
         return engines.engine().db().inTx(conn -> {
             Long stock = EngineDb.querySingle(conn,
                     "SELECT COUNT(*) FROM parts WHERE part_id = ?"
@@ -642,10 +656,7 @@ public class InventoryService {
             net.errs.engine.inventory.InventoryService inv =
                     engines.engine().inventory();
             net.errs.engine.inventory.InventoryService.MovementResult res =
-                    inv.adjust(conn, partId, qty,
-                            reason == null || reason.isBlank()
-                                    ? "manual count correction"
-                                    : reason.trim());
+                    inv.adjust(conn, partId, qty, note);
             return res.newOnHand();
         });
     }
