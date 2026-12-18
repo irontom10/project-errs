@@ -187,6 +187,7 @@ final class AutosImport {
         altVendors(db);
         maintenance(db);
         clockPunches(db);
+        banking(db);
         // The accounting carry-over (GL journal, AR, AP) runs on the
         // same transaction and the same mapped legacy ids.
         new AutosAccountingImport(c, db, ids, shopId).run();
@@ -208,7 +209,17 @@ final class AutosImport {
                 "tblReminders", "tblRemindersSet",
                 // Consumed as the customer type/source lookup maps,
                 // not imported as tables (the Python reference rule).
-                "tblCustomerTypes", "tblSourceofCustomer");
+                "tblCustomerTypes", "tblSourceofCustomer",
+                // fx-import-banking-cw-family: the banking() block
+                // lands the three check-writer masters the banking
+                // module READS. The rest of the CW family
+                // (tblCWCheckWriter / tblCWFirstTime /
+                // tblCWPreferences / tblCashDraw) is the scope-
+                // decision set (FX-BANKING-CW.md RECOMMENDATION) —
+                // it deliberately stays out of both lists so the
+                // census below prints it as retained-in-source.
+                "tblCWBankAccounts", "tblCWTypeofAccount",
+                "tblCWPayees");
         for (String name : db.getTableNames())
             if (TABLES.stream().noneMatch(m -> m.source().equalsIgnoreCase(name))
                     && dedicated.stream().noneMatch(name::equalsIgnoreCase))
@@ -1355,6 +1366,131 @@ final class AutosImport {
                 + " source%n", mapped, count - mapped);
         System.out.printf("tblRemindersSet: %d mapped, %d retained only"
                 + " in source%n", rmapped, rcount - rmapped);
+    }
+
+    /** Banking CW* family (fx-import-banking-cw-family; migration
+     *  0022): the check-writer masters the banking module READS —
+     *  tblCWTypeofAccount -> bank_account_types (the By-Account-Type
+     *  list, BankingService.accountTypes), tblCWBankAccounts ->
+     *  bank_accounts (the account master with check-print identity +
+     *  statement anchors, BankingService.bankAccounts) and
+     *  tblCWPayees -> check_payees (the payee list,
+     *  BankingService.payees). Live-MDB census (snap20, probed
+     *  2026-12-17): the type table carries 24 rows = 12 unique values
+     *  twice each, the account master 2 rows, the payee list 2.
+     *  F10: all three targets carry a utf8mb4_unicode_ci unique key
+     *  (uq_bank_account_type / uq_bank_account_number /
+     *  uq_check_payee), so every seen-set case-folds — the snap20
+     *  type table repeats all twelve values verbatim and a second
+     *  pass would violate the unique key mid-transaction. Blank NOT
+     *  NULL cells (type name, account number, bank name, payee name)
+     *  keep the row in source; blank optional text lands NULL (the
+     *  service's emptyToNull rule). Starting Check Number is a legacy
+     *  DOUBLE against a BIGINT column — whole checks only, the
+     *  fraction truncates. The MONEY balance rounds HALF_UP to the
+     *  DECIMAL(19,2) column (fitWidth; a genuine Access Currency
+     *  cell cannot overflow the integer part). No
+     *  external_record_links entries (BankingService owns all three
+     *  maintenance surfaces and their ids — the pay_types /
+     *  part_groups / labor_track_types precedent). tblCWCheckWriter /
+     *  tblCWFirstTime / tblCWPreferences / tblCashDraw are the
+     *  scope-decision family (FX-BANKING-CW.md RECOMMENDATION): the
+     *  import fills nothing there. */
+    private void banking(Database db) throws SQLException, IOException {
+        Table types = db.getTable("tblCWTypeofAccount");
+        if (types != null) {
+            int count = 0;
+            int mapped = 0;
+            Set<String> seen = new HashSet<>();
+            for (Row row : types) {
+                count++;
+                String name = Objects.toString(row.get("Type of Account"),
+                        "").trim();
+                if (name.isEmpty()
+                        || !seen.add(name.toLowerCase(Locale.ROOT)))
+                    continue;
+                exec(c, "INSERT INTO bank_account_types (shop_id,"
+                        + " type_name) VALUES (?, ?)", shopId, name);
+                mapped++;
+            }
+            System.out.printf("tblCWTypeofAccount: %d mapped, %d"
+                    + " retained only in source%n", mapped, count - mapped);
+        }
+        Table accounts = db.getTable("tblCWBankAccounts");
+        if (accounts != null) {
+            int count = 0;
+            int mapped = 0;
+            Set<String> seen = new HashSet<>();
+            for (Row row : accounts) {
+                count++;
+                String number = Objects.toString(
+                        row.get("Bank Account Number"), "").trim();
+                String bank = Objects.toString(row.get("Bank Name"), "")
+                        .trim();
+                if (number.isEmpty() || bank.isEmpty()
+                        || !seen.add(number.toLowerCase(Locale.ROOT)))
+                    continue;
+                exec(c, "INSERT INTO bank_accounts (shop_id,"
+                        + " account_number, account_type, bank_name,"
+                        + " aba_number, street, suite, city,"
+                        + " state_province, zip_postal_code, country,"
+                        + " contact_name, phone_number, fax_number,"
+                        + " starting_check_number, last_statement_date,"
+                        + " last_statement_balance)"
+                        + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        shopId, number, textOrNull(row.get("Type")),
+                        bank, textOrNull(row.get("ABA Number")),
+                        textOrNull(row.get("Street")),
+                        textOrNull(row.get("Suite")),
+                        textOrNull(row.get("City")),
+                        textOrNull(row.get("State/Province")),
+                        textOrNull(row.get("Zip/Postal Code")),
+                        textOrNull(row.get("Country")),
+                        textOrNull(row.get("Contact Name")),
+                        textOrNull(row.get("Phone Number")),
+                        textOrNull(row.get("Fax Number")),
+                        row.get("Starting Check Number") instanceof Number n
+                                ? n.longValue() : null,
+                        datePart(row.get("Last Bank Statement Date")),
+                        row.get("Last Bank Statement Balance")
+                                instanceof Number b
+                                        ? fitWidth(new BigDecimal(
+                                                b.toString()), 19, 2,
+                                                "last statement balance")
+                                        : null);
+                mapped++;
+            }
+            System.out.printf("tblCWBankAccounts: %d mapped, %d"
+                    + " retained only in source%n", mapped, count - mapped);
+        }
+        Table payees = db.getTable("tblCWPayees");
+        if (payees != null) {
+            int count = 0;
+            int mapped = 0;
+            Set<String> seen = new HashSet<>();
+            for (Row row : payees) {
+                count++;
+                String name = Objects.toString(row.get("Payees"), "")
+                        .trim();
+                if (name.isEmpty()
+                        || !seen.add(name.toLowerCase(Locale.ROOT)))
+                    continue;
+                exec(c, "INSERT INTO check_payees (shop_id, payee_name)"
+                        + " VALUES (?, ?)", shopId, name);
+                mapped++;
+            }
+            System.out.printf("tblCWPayees: %d mapped, %d retained only"
+                    + " in source%n", mapped, count - mapped);
+        }
+    }
+
+    /** A legacy text cell as a trimmed nullable value (the
+     *  BankingService emptyToNull rule); blank stays unset. Legacy
+     *  Text(50)/Text(20) cells cannot exceed the VARCHAR(50) targets,
+     *  so no width guard is needed. */
+    private static String textOrNull(Object v) {
+        String s = Objects.toString(v, "").trim();
+        return s.isEmpty() ? null : s;
     }
 
     /** A legacy datetime's DATE part (the Python reference stores
