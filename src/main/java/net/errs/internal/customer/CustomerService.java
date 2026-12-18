@@ -20,6 +20,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class CustomerService {
 
+    /** customers.notes / customers.internal_comments are TEXT:
+     *  65535 BYTES under utf8mb4 — the only customer-domain columns
+     *  without a QA-7 width cap before fx-fix-oc-notes-width. */
+    private static final int NOTES_MAX = 65535;
+
     private final DataSource ds;
 
     public CustomerService(DataSource ds) {
@@ -256,6 +261,13 @@ public class CustomerService {
                 "customer type");
         String custSource = cap(blank(f.get("customerSource")), 64,
                 "customer source");
+        // FX-WO-AUX HANDOFF #1: the two TEXT columns count BYTES,
+        // never characters — over-width input used to reach MySQL
+        // strict mode and escape as Invariant 500.
+        String notes = capText(blank(f.get("notes")), NOTES_MAX,
+                "notes");
+        String comments = capText(blank(f.get("internalComments")),
+                NOTES_MAX, "internal comments");
         try (Connection c = ds.getConnection()) {
             return EngineDb.insertReturnKey(c,
                     "INSERT INTO customers (customer_kind, company_name,"
@@ -268,8 +280,7 @@ public class CustomerService {
                     decimal(f.get("creditLimit")),
                     Boolean.parseBoolean(f.get("taxExempt")),
                     taxRef,
-                    blank(f.get("notes")),
-                    blank(f.get("internalComments")),
+                    notes, comments,
                     custType, custSource);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer insert failed", e);
@@ -289,6 +300,11 @@ public class CustomerService {
                 "customer type");
         String custSource = cap(blank(f.get("customerSource")), 64,
                 "customer source");
+        // Same TEXT byte cap on the update write path (fx-fix-oc-notes-width).
+        String notes = capText(blank(f.get("notes")), NOTES_MAX,
+                "notes");
+        String comments = capText(blank(f.get("internalComments")),
+                NOTES_MAX, "internal comments");
         try (Connection c = ds.getConnection()) {
             EngineDb.exec(c,
                     "UPDATE customers SET customer_kind = ?,"
@@ -303,8 +319,7 @@ public class CustomerService {
                     decimal(f.get("creditLimit")),
                     Boolean.parseBoolean(f.get("taxExempt")),
                     taxRef,
-                    blank(f.get("notes")),
-                    blank(f.get("internalComments")),
+                    notes, comments,
                     custType, custSource, id);
         } catch (SQLException e) {
             throw new ErrsException.Invariant("customer update failed", e);
@@ -571,6 +586,19 @@ public class CustomerService {
         if (s != null && s.length() > max) {
             throw new ErrsException.Validation(
                     field + " too long (max " + max + " characters)");
+        }
+        return s;
+    }
+
+    /** FX-WO-AUX HANDOFF #1: TEXT columns count BYTES (utf8mb4: up to
+     *  3 per character), never characters — cap the encoded length;
+     *  null passes through (house QA-3/F4 pattern, PurchasingService). */
+    private static String capText(String s, int maxBytes, String field) {
+        if (s != null && s.getBytes(
+                java.nio.charset.StandardCharsets.UTF_8).length
+                > maxBytes) {
+            throw new ErrsException.Validation(
+                    field + " too long (max " + maxBytes + " bytes)");
         }
         return s;
     }
