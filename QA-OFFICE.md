@@ -721,6 +721,20 @@ remaining 5 = transient full-suite collisions (green alone).
 
 ## OPEN (FX-1)
 
+- **2026-12-18 driver merge + post-sweep DB repair**: fx-fix-fixture-hygiene
+  merged FF 821bac4 (TestEnv AutoCloseable/closeAll + fixture-sweep.sql;
+  sweep purged ~37k fixture shops) and fx-probe-purchasing-inventory-writes
+  merged 01a0fda (F4 UTF-8 byte-counted width caps + F9 strict ISO dates).
+  The sweep left the DB single-shop, reddening 9 ambient-foreign-shop tests
+  (ShopScopingTest/ReportShopScopingTest/MileagePromptShopScopingTest FK to
+  shop 365; GlChartEditTest/GlAdjustmentTest foreign ledger_accounts query).
+  Repaired by DATA, not code: re-seeded shop 365 ('Shop Scoping Fixture
+  365', sweep-proof name) + one shop-365 ledger account; the 5 classes went
+  16/16 green; merged-main full suite 894 run / 1 failure = the documented
+  pre-existing EngineWorkorderTest.fullLifecycleWithArPosting. 8090/8091
+  restarted from merged main (pids verified, /purchasing /accounting
+  /inventory 200 on 8091). CANDIDATE for a future lane: make the scoping
+  tests plant their own foreign shop instead of reading the ambient floor.
 - Shop 363 is empty pending the owner's Wipe & Import re-run (the
   importer fix landed; the two red-at-HEAD tests above should clear
   after re-import). Owner-gated — VEGA did not run it.
