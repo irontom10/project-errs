@@ -552,3 +552,16 @@ td.a2k-sel { background: var(--a2k-sel-bg); color: var(--a2k-sel-fg); }
 .wo-prevrecs { margin-top:6px; border-top:1px dotted var(--a2k-chrome-dark); padding-top:4px; }
 .wo-prevrec { font-size:12px; margin-top:2px; }
 .wo-prevrec b { margin-right:4px; }
+
+/* fx-wo-detail-grids-display: the INLINE WO parts/labor grids (Jesse
+   Dec 17 re-flag, vm/shots/wo-detail-parts-labor-inline.png). The two
+   stacked grids share one column rhythm (# / name / qty-or-hours /
+   price-or-rate / ext): fixed numeric column widths under table-layout
+   fixed so "Hours" cannot wrap vertically letter-by-letter and both
+   grids align column-for-column. Numeric headers stay on one line. */
+.wo-page .wo-lines-grid { table-layout:fixed; }
+.wo-page .wo-lines-grid th:nth-child(1) { width:3.5em; }
+.wo-page .wo-lines-grid th:nth-child(3) { width:5.5em; }
+.wo-page .wo-lines-grid th:nth-child(4) { width:7.5em; }
+.wo-page .wo-lines-grid th:nth-child(5) { width:7.5em; }
+.wo-page .wo-lines-grid thead th { white-space:nowrap; }
