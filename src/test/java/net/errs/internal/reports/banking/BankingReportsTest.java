@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -95,7 +96,15 @@ class BankingReportsTest {
     @Test
     void bankingFamiliesExecuteOnEmptyAndPlantedData() throws Exception {
         // plant: one check, one deposit (linked receipt), one drawer
-        // day + a Cash tender row for today
+        // day + a Cash tender row, all anchored to ONE DB-clock date.
+        // The dev JDBC session pins the host timezone
+        // (connectionTimeZone=LOCAL&forceConnectionTimeZoneToSession)
+        // while TestEnv.dbToday() reads the container's CURDATE(): a
+        // NOW(6) tender and a CURDATE() drawer day disagree on the
+        // date between 19:00 and midnight host time, dropping the
+        // planted tender out of the drawer bucket's DATE(received_at)
+        // = cash_date window.
+        LocalDate fixtureDay = TestEnv.dbToday();
         long todayReceipt;
         try (Connection c = ds.getConnection()) {
             EngineDb.exec(c,
@@ -104,28 +113,29 @@ class BankingReportsTest {
                     + " check_date, payee, payment_amount,"
                     + " deposit_amount) VALUES (?, ?, 'Check', 1, ?,"
                     + " 'BRT Payee', 25.00, 0)",
-                    shopId, accountId, TestEnv.dbToday());
+                    shopId, accountId, fixtureDay);
             todayReceipt = EngineDb.insertReturnKey(c,
                     "INSERT INTO customer_payments (shop_id,"
                     + " customer_id, payment_kind, payment_method,"
                     + " amount, received_at, reference) VALUES (?, ?,"
-                    + " 'receipt', 'Cash', 10.00, NOW(6), 'BRT-REC')",
+                    + " 'receipt', 'Cash', 10.00, ?, 'BRT-REC')",
                     shopId, EngineDb.querySingle(c,
                             "SELECT MIN(customer_id) FROM customers",
-                            rs -> rs.getLong(1)));
+                            rs -> rs.getLong(1)),
+                    fixtureDay.atTime(12, 0));
             long depositTrans = EngineDb.insertReturnKey(c,
                     "INSERT INTO check_transactions (shop_id,"
                     + " bank_account_id, trans_type, check_number,"
                     + " check_date, payee, payment_amount,"
                     + " deposit_amount, memo) VALUES (?, ?,"
                     + " 'Deposit', 0, ?, NULL, 0, 10.00, 'BRT deposit')",
-                    shopId, accountId, TestEnv.dbToday());
+                    shopId, accountId, fixtureDay);
             EngineDb.exec(c, "INSERT INTO deposit_links (shop_id,"
                     + " trans_id, customer_payment_id) VALUES (?, ?, ?)",
                     shopId, depositTrans, todayReceipt);
             EngineDb.exec(c, "INSERT INTO cash_drawer_days (shop_id,"
                     + " cash_date, beginning_balance) VALUES (?, ?, 50.00)",
-                    shopId, TestEnv.dbToday());
+                    shopId, fixtureDay);
         }
 
         // 1. register: planted check surfaces with the legacy windowed
@@ -155,7 +165,7 @@ class BankingReportsTest {
         ReportService.ReportResult drawer =
                 family("banking-cash-draw").execute(defaults());
         Map<String, Object> day = drawer.rows().stream()
-                .filter(r -> TestEnv.dbToday().toString()
+                .filter(r -> fixtureDay.toString()
                         .equals(String.valueOf(r.get("cashDate"))))
                 .findFirst().orElseThrow();
         assertEquals(0, ((BigDecimal) day.get("beginBalance"))
@@ -198,7 +208,7 @@ class BankingReportsTest {
         ReportService.ReportResult ranged =
                 family("banking-cash-draw").execute(
                         new ReportService.ReportParams(
-                                TestEnv.dbToday(), TestEnv.dbToday(),
+                                fixtureDay, fixtureDay,
                                 Map.of(), 0, 10, "", "asc"));
         assertEquals(ranged.totalCount(), ranged.rows().size());
         assertTrue(ranged.totalCount() >= 1);
