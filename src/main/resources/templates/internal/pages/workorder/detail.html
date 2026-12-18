@@ -628,6 +628,31 @@
               <button class="a2k-btn" type="submit">Save</button>
             </form>
           </div>
+          <!-- fx-wo-complaint-hrs-routing: the routed engine-hour
+               reading in its real home — the hours band. Legacy
+               tblWorkorders carries no hours column (kb/03 schema:
+               only VehicleMilage/VehicleMilageOut + the Problem memo);
+               the shop typed machine readings into Problem
+               (frmWOProblem; capture vm/shots/wo-vehicle-problems-
+               hrs.png, WO 18386 'HRS:4443.33'). AutosImport routes
+               bare readings to work_orders.engine_hours_in and this
+               band shows them beside the complaint they were typed
+               into. Read-only: no ERRS write path for these columns
+               exists yet. -->
+          <div class="a2k-panelbox" th:if="${engine_hours_in != null
+                    or engine_hours_out != null}"
+               aria-label="Engine hours">
+            <span class="t">Engine Hours</span>
+            <div class="row4"><span class="k">In</span>
+              <span th:text="${engine_hours_in != null
+                        ? #numbers.formatDecimal(engine_hours_in, 1, 'COMMA', 2, 'POINT')
+                        : '—'}">i</span>
+              <span class="k">Out</span>
+              <span th:text="${engine_hours_out != null
+                        ? #numbers.formatDecimal(engine_hours_out, 1, 'COMMA', 2, 'POINT')
+                        : '—'}">o</span>
+            </div>
+          </div>
           <div class="a2k-panelbox">
             <span class="t">Canned Job Quick Code:</span>
             <input class="a2k-input" disabled="disabled"
